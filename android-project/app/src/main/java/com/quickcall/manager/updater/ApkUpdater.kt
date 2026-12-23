@@ -48,8 +48,7 @@ sealed class UpdateDownloadResult {
 object ApkUpdater {
 
     const val PREF_KEY_SOURCE_URL = "apk_updater_source_url"
-    const val DEFAULT_SERVER_URL =
-        "https://ais-pre-2jzq23qbqlvlwuwxnccwrj-35838166773.asia-southeast1.run.app"
+    const val DEFAULT_SERVER_URL = "rlawjdtn616-spec/-1"
     private const val UPDATE_CACHE_DIR = "apk_updates"
     private const val MAX_REDIRECTS = 5
     private const val CONNECT_TIMEOUT_MS = 12_000
