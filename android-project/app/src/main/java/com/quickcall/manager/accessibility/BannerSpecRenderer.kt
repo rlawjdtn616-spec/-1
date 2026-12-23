@@ -721,9 +721,9 @@ object BannerSpecRenderer {
             )
         }
 
-        // 1) 최상단 8모듈 광학 LED 라이트 바 (Fold5에서도 또렷한 높이 확보)
+        // 1) 최상단 8모듈 광학 LED 라이트 바 (Fold5에서도 또렷한 높이 + 블룸 여백 확보)
         val opticalBar = if (config.opticalBarEnabled) {
-            val barH = ((if (m.isNarrow) 38 else if (m.isWide) 48 else 43) * d).roundToInt()
+            val barH = ((if (m.isNarrow) 44 else if (m.isWide) 54 else 48) * d).roundToInt()
             OpticalLightbarView(context, config, calm).apply {
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -2963,9 +2963,159 @@ object BannerSpecRenderer {
         override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
     }
 
+    internal fun drawOpticalLensGlyph(
+        canvas: Canvas,
+        style: String,
+        cx: Float,
+        cy: Float,
+        s: Float,
+        fillPaint: Paint,
+        strokePaint: Paint,
+        path: Path = Path()
+    ) {
+        when (style) {
+            "double_strobe" -> {
+                canvas.drawRoundRect(cx - s * 0.92f, cy - s * 0.85f, cx - s * 0.18f, cy + s * 0.85f, s * 0.16f, s * 0.16f, strokePaint)
+                canvas.drawRoundRect(cx + s * 0.18f, cy - s * 0.85f, cx + s * 0.92f, cy + s * 0.85f, s * 0.16f, s * 0.16f, strokePaint)
+                canvas.drawRoundRect(cx - s * 0.92f, cy - s * 0.85f, cx - s * 0.18f, cy + s * 0.85f, s * 0.16f, s * 0.16f, fillPaint)
+                canvas.drawRoundRect(cx + s * 0.18f, cy - s * 0.85f, cx + s * 0.92f, cy + s * 0.85f, s * 0.16f, s * 0.16f, fillPaint)
+            }
+            "linear" -> {
+                canvas.drawRoundRect(cx - s * 1.15f, cy - s * 0.34f, cx + s * 1.15f, cy + s * 0.34f, s * 0.2f, s * 0.2f, strokePaint)
+                canvas.drawRoundRect(cx - s * 1.15f, cy - s * 0.34f, cx + s * 1.15f, cy + s * 0.34f, s * 0.2f, s * 0.2f, fillPaint)
+            }
+            "beacon" -> {
+                canvas.drawCircle(cx, cy - s * 0.12f, s * 0.62f, strokePaint)
+                canvas.drawRect(cx - s * 0.84f, cy + s * 0.42f, cx + s * 0.84f, cy + s * 0.88f, strokePaint)
+                canvas.drawCircle(cx, cy - s * 0.12f, s * 0.62f, fillPaint)
+                canvas.drawRect(cx - s * 0.84f, cy + s * 0.42f, cx + s * 0.84f, cy + s * 0.88f, fillPaint)
+            }
+            "chevron" -> {
+                path.reset()
+                path.moveTo(cx - s * 0.72f, cy - s * 0.78f)
+                path.lineTo(cx + s * 0.08f, cy)
+                path.lineTo(cx - s * 0.72f, cy + s * 0.78f)
+                path.lineTo(cx - s * 0.2f, cy + s * 0.78f)
+                path.lineTo(cx + s * 0.72f, cy)
+                path.lineTo(cx - s * 0.2f, cy - s * 0.78f)
+                path.close()
+                canvas.drawPath(path, strokePaint)
+                canvas.drawPath(path, fillPaint)
+            }
+            "octagon" -> {
+                val k = s * 0.42f
+                path.reset()
+                path.moveTo(cx - k, cy - s); path.lineTo(cx + k, cy - s)
+                path.lineTo(cx + s, cy - k); path.lineTo(cx + s, cy + k)
+                path.lineTo(cx + k, cy + s); path.lineTo(cx - k, cy + s)
+                path.lineTo(cx - s, cy + k); path.lineTo(cx - s, cy - k)
+                path.close()
+                canvas.drawPath(path, strokePaint)
+                canvas.drawPath(path, fillPaint)
+            }
+            "diamond" -> {
+                path.reset()
+                path.moveTo(cx, cy - s); path.lineTo(cx + s, cy)
+                path.lineTo(cx, cy + s); path.lineTo(cx - s, cy)
+                path.close()
+                canvas.drawPath(path, strokePaint)
+                canvas.drawPath(path, fillPaint)
+            }
+            "biohazard", "radiation" -> {
+                for (a in 0 until 3) {
+                    val rad = Math.toRadians((a * 120 - 90).toDouble())
+                    val px = cx + (cos(rad) * s * 0.46f).toFloat()
+                    val py = cy + (sin(rad) * s * 0.46f).toFloat()
+                    canvas.drawCircle(px, py, s * 0.36f, strokePaint)
+                    canvas.drawCircle(px, py, s * 0.36f, fillPaint)
+                }
+                val prevStyle = strokePaint.style
+                strokePaint.style = Paint.Style.FILL
+                canvas.drawCircle(cx, cy, s * 0.24f, strokePaint)
+                strokePaint.style = prevStyle
+            }
+            "siren" -> {
+                path.reset()
+                path.moveTo(cx - s * 0.8f, cy + s * 0.55f)
+                path.lineTo(cx - s * 0.42f, cy - s * 0.72f)
+                path.lineTo(cx + s * 0.42f, cy - s * 0.72f)
+                path.lineTo(cx + s * 0.8f, cy + s * 0.55f)
+                path.close()
+                canvas.drawPath(path, strokePaint)
+                canvas.drawRect(cx - s, cy + s * 0.55f, cx + s, cy + s * 0.88f, strokePaint)
+                canvas.drawPath(path, fillPaint)
+                canvas.drawRect(cx - s, cy + s * 0.55f, cx + s, cy + s * 0.88f, fillPaint)
+            }
+            "bell" -> {
+                canvas.drawCircle(cx, cy - s * 0.2f, s * 0.55f, strokePaint)
+                canvas.drawRect(cx - s * 0.75f, cy - s * 0.1f, cx + s * 0.75f, cy + s * 0.62f, strokePaint)
+                canvas.drawCircle(cx, cy + s * 0.75f, s * 0.22f, strokePaint)
+                canvas.drawCircle(cx, cy - s * 0.2f, s * 0.55f, fillPaint)
+                canvas.drawRect(cx - s * 0.75f, cy - s * 0.1f, cx + s * 0.75f, cy + s * 0.62f, fillPaint)
+                canvas.drawCircle(cx, cy + s * 0.75f, s * 0.22f, fillPaint)
+            }
+            "protocol" -> {
+                canvas.drawCircle(cx, cy, s * 0.88f, strokePaint)
+                canvas.drawCircle(cx, cy, s * 0.88f, fillPaint)
+                val prevStyle = strokePaint.style
+                strokePaint.style = Paint.Style.FILL
+                canvas.drawRect(cx - s * 0.16f, cy - s * 0.52f, cx + s * 0.16f, cy + s * 0.18f, strokePaint)
+                canvas.drawCircle(cx, cy + s * 0.44f, s * 0.16f, strokePaint)
+                strokePaint.style = prevStyle
+            }
+            "lockdown" -> {
+                canvas.drawCircle(cx, cy, s * 0.82f, strokePaint)
+                canvas.drawCircle(cx, cy, s * 0.82f, fillPaint)
+                val prevW = strokePaint.strokeWidth
+                strokePaint.strokeWidth = (s * 0.34f).coerceAtLeast(2f)
+                canvas.drawLine(cx - s * 0.56f, cy - s * 0.56f, cx + s * 0.56f, cy + s * 0.56f, strokePaint)
+                strokePaint.strokeWidth = prevW
+            }
+            "dispatch" -> {
+                canvas.drawRect(cx - s * 0.24f, cy - s * 0.88f, cx + s * 0.24f, cy + s * 0.88f, strokePaint)
+                canvas.drawRect(cx - s * 0.88f, cy - s * 0.24f, cx + s * 0.88f, cy + s * 0.24f, strokePaint)
+                canvas.drawRect(cx - s * 0.24f, cy - s * 0.88f, cx + s * 0.24f, cy + s * 0.88f, fillPaint)
+                canvas.drawRect(cx - s * 0.88f, cy - s * 0.24f, cx + s * 0.88f, cy + s * 0.24f, fillPaint)
+            }
+            "voltage" -> {
+                path.reset()
+                path.moveTo(cx + s * 0.18f, cy - s)
+                path.lineTo(cx - s * 0.58f, cy + s * 0.08f)
+                path.lineTo(cx + s * 0.06f, cy + s * 0.08f)
+                path.lineTo(cx - s * 0.18f, cy + s)
+                path.lineTo(cx + s * 0.58f, cy - s * 0.08f)
+                path.lineTo(cx - s * 0.06f, cy - s * 0.08f)
+                path.close()
+                canvas.drawPath(path, strokePaint)
+                canvas.drawPath(path, fillPaint)
+            }
+            "shield" -> {
+                path.reset()
+                path.moveTo(cx, cy - s)
+                path.lineTo(cx + s * 0.85f, cy - s * 0.55f)
+                path.lineTo(cx + s * 0.65f, cy + s * 0.35f)
+                path.lineTo(cx, cy + s)
+                path.lineTo(cx - s * 0.65f, cy + s * 0.35f)
+                path.lineTo(cx - s * 0.85f, cy - s * 0.55f)
+                path.close()
+                canvas.drawPath(path, strokePaint)
+                canvas.drawPath(path, fillPaint)
+            }
+            else -> { // triangle
+                path.reset()
+                path.moveTo(cx, cy - s)
+                path.lineTo(cx + s * 0.96f, cy + s * 0.84f)
+                path.lineTo(cx - s * 0.96f, cy + s * 0.84f)
+                path.close()
+                canvas.drawPath(path, strokePaint)
+                canvas.drawPath(path, fillPaint)
+            }
+        }
+    }
+
     /**
      * 갤럭시 Z 폴드5 실기기 네이티브 8모듈 광학 LED 바
-     * (18종 발광 패턴 · 4종 프레임 모드 · 9종 프레임 색 · 16종 단색 경보 렌즈 · 4x3 도트 매트릭스 · 균일 휘도 M1~M8)
+     * (18종 발광 패턴 · 4종 프레임 모드 · 9종 프레임 색 · 16종 단색 경보 렌즈 · 4x3 도트 매트릭스 · 다층 방사형 네온 블룸)
      */
     internal class OpticalLightbarView(
         context: Context,
@@ -2975,10 +3125,13 @@ object BannerSpecRenderer {
         private var phase = 0f
         private var settled = false
         private val housingPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val bloomPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        private val bezelGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
         private val bezelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
         private val cellPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         private val cellStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
         private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        private val dotCorePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         private val stripePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
         private val emblemPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
@@ -2986,13 +3139,13 @@ object BannerSpecRenderer {
         }
         private val emblemStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            color = 0xFF06090E.toInt()
+            color = 0xDD04060B.toInt()
             strokeJoin = Paint.Join.ROUND
             strokeCap = Paint.Cap.ROUND
         }
         private val boltPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
-            color = 0xFFD1DAE8.toInt()
+            color = 0xFFCBD5E1.toInt()
         }
         private val rectF = RectF()
         private val modRect = RectF()
@@ -3133,7 +3286,7 @@ object BannerSpecRenderer {
                 }
                 "tactical_3" -> {
                     val burst = tick.mod(6)
-                    if (burst < 3 && burst % 1 == 0) if (idx < 4 && tick % 2 == 0 || idx >= 4 && tick % 2 == 1) 1.0f else 0.22f else 0.14f
+                    if (burst < 3) if (idx < 4 && tick % 2 == 0 || idx >= 4 && tick % 2 == 1) 1.0f else 0.22f else 0.14f
                 }
                 "quad_slam" -> {
                     val q = tick.mod(2)
@@ -3167,51 +3320,98 @@ object BannerSpecRenderer {
             val h = height.toFloat()
             if (w <= 0f || h <= 0f) return
             val d = resources.displayMetrics.density
+            val insetY = 4f * d
+            val insetX = 3f * d
+            val barLeft = insetX
+            val barTop = insetY
+            val barRight = w - insetX
+            val barBottom = h - insetY
+            val barW = (barRight - barLeft).coerceAtLeast(16f)
+            val barH = (barBottom - barTop).coerceAtLeast(16f)
             val radius = 7f * d
+            val glowFactor = (config.opticalGlowPct / 140f).coerceIn(0.45f, 1.7f)
+            val brightFactor = (config.opticalBrightnessPct / 130f).coerceIn(0.60f, 1.55f)
+            val isFrameOnly = config.opticalFrameMode == "frame_only"
 
             // 1) 다크 메탈릭 하우징
             housingPaint.shader = LinearGradient(
-                0f, 0f, 0f, h,
-                intArrayOf(0xFF1A222E.toInt(), 0xFF080C12.toInt()),
+                0f, barTop, 0f, barBottom,
+                intArrayOf(0xFF141C2B.toInt(), 0xFF04070D.toInt()),
                 null,
                 Shader.TileMode.CLAMP
             )
-            rectF.set(0f, 0f, w, h)
+            rectF.set(barLeft, barTop, barRight, barBottom)
             canvas.drawRoundRect(rectF, radius, radius, housingPaint)
 
-            // 외곽 하우징 발광 테두리 (frame_off가 아닐 때)
-            val glowFactor = (config.opticalGlowPct / 140f).coerceIn(0.45f, 1.6f)
+            val padX = 7f * d
+            val padY = 5f * d
+            val gap = 3.2f * d
+            val availW = (barW - padX * 2f - gap * 7f).coerceAtLeast(16f)
+            val modW = availW / 8f
+            val modH = (barH - padY * 2f).coerceAtLeast(8f)
+
+            // 2) 활성 모듈마다 방사형 네온 글로우 후광(Bloom) 선행 렌더링 (시뮬레이터 동급 화사함)
+            for (idx in 0 until 8) {
+                val enabled = !isFrameOnly && ((config.opticalModuleMask shr idx) and 1) == 1
+                if (!enabled) continue
+                val left = barLeft + padX + idx * (modW + gap)
+                val cx = left + modW * 0.5f
+                val cy = barTop + padY + modH * 0.5f
+                val baseColor = when (config.opticalCellFillMode) {
+                    "cycle" -> cycleColor(phase * 0.5f + idx * 0.12f)
+                    else -> moduleBaseColor(idx)
+                }
+                val rawLevel = (moduleIntensity(idx) * brightFactor).coerceIn(0.10f, 1.0f)
+                if (rawLevel > 0.25f) {
+                    val haloR = max(modW, modH) * (0.95f * glowFactor).coerceIn(0.6f, 1.45f)
+                    val haloAlpha = (rawLevel * 125f * glowFactor).roundToInt().coerceIn(20, 175)
+                    val haloMid = Color.argb(haloAlpha, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor))
+                    val haloSoft = Color.argb(haloAlpha / 3, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor))
+                    bloomPaint.shader = RadialGradient(
+                        cx, cy, haloR,
+                        intArrayOf(haloMid, haloSoft, Color.TRANSPARENT),
+                        floatArrayOf(0f, 0.55f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                    canvas.drawCircle(cx, cy, haloR, bloomPaint)
+                }
+            }
+            bloomPaint.shader = null
+
+            // 3) 외곽 하우징 다층 발광 테두리
             if (config.opticalFrameMode != "frame_off") {
                 val (fcL, fcR) = frameColorPair()
-                bezelPaint.strokeWidth = (1.6f * d * glowFactor).coerceIn(1.2f * d, 3.2f * d)
-                bezelPaint.shader = LinearGradient(0f, 0f, w, 0f, fcL, fcR, Shader.TileMode.CLAMP)
-                rectF.set(1.2f * d, 1.2f * d, w - 1.2f * d, h - 1.2f * d)
+                val glowFcL = Color.argb(95, Color.red(fcL), Color.green(fcL), Color.blue(fcL))
+                val glowFcR = Color.argb(95, Color.red(fcR), Color.green(fcR), Color.blue(fcR))
+                bezelGlowPaint.strokeWidth = (4.2f * d * glowFactor).coerceIn(2.5f * d, 6.5f * d)
+                bezelGlowPaint.shader = LinearGradient(barLeft, 0f, barRight, 0f, glowFcL, glowFcR, Shader.TileMode.CLAMP)
+                rectF.set(barLeft + 1f * d, barTop + 1f * d, barRight - 1f * d, barBottom - 1f * d)
+                canvas.drawRoundRect(rectF, radius, radius, bezelGlowPaint)
+                bezelGlowPaint.shader = null
+
+                bezelPaint.strokeWidth = (1.5f * d * glowFactor.coerceAtMost(1.25f)).coerceIn(1.2f * d, 2.6f * d)
+                bezelPaint.shader = LinearGradient(barLeft, 0f, barRight, 0f, fcL, fcR, Shader.TileMode.CLAMP)
+                rectF.set(barLeft + 1f * d, barTop + 1f * d, barRight - 1f * d, barBottom - 1f * d)
                 canvas.drawRoundRect(rectF, radius, radius, bezelPaint)
                 bezelPaint.shader = null
             }
 
-            // 모서리 볼트 4개
-            val bOff = 4f * d
-            val bRad = 1.2f * d
-            canvas.drawCircle(bOff, bOff, bRad, boltPaint)
-            canvas.drawCircle(w - bOff, bOff, bRad, boltPaint)
-            canvas.drawCircle(bOff, h - bOff, bRad, boltPaint)
-            canvas.drawCircle(w - bOff, h - bOff, bRad, boltPaint)
+            // 모서리 육각 볼트 4개
+            val bOffX = barLeft + 4f * d
+            val bOffR = barRight - 4f * d
+            val bOffT = barTop + 4f * d
+            val bOffB = barBottom - 4f * d
+            val bRad = 1.25f * d
+            canvas.drawCircle(bOffX, bOffT, bRad, boltPaint)
+            canvas.drawCircle(bOffR, bOffT, bRad, boltPaint)
+            canvas.drawCircle(bOffX, bOffB, bRad, boltPaint)
+            canvas.drawCircle(bOffR, bOffB, bRad, boltPaint)
 
-            // 2) 균일 크기·균일 휘도 M1~M8 모듈 8개
-            val padX = 7f * d
-            val padY = 4f * d
-            val gap = 3f * d
-            val availW = (w - padX * 2f - gap * 7f).coerceAtLeast(16f)
-            val modW = availW / 8f
-            val modH = (h - padY * 2f).coerceAtLeast(8f)
-            val brightFactor = (config.opticalBrightnessPct / 130f).coerceIn(0.60f, 1.45f)
-            val isFrameOnly = config.opticalFrameMode == "frame_only"
-
+            // 4) 균일 크기·고휘도 M1~M8 광학 모듈 8개
             for (idx in 0 until 8) {
                 val enabled = !isFrameOnly && ((config.opticalModuleMask shr idx) and 1) == 1
-                val left = padX + idx * (modW + gap)
-                modRect.set(left, padY, left + modW, padY + modH)
+                val left = barLeft + padX + idx * (modW + gap)
+                modRect.set(left, barTop + padY, left + modW, barTop + padY + modH)
 
                 val baseColor = when (config.opticalCellFillMode) {
                     "cycle" -> cycleColor(phase * 0.5f + idx * 0.12f)
@@ -3219,18 +3419,17 @@ object BannerSpecRenderer {
                 }
                 val rawLevel = if (enabled) (moduleIntensity(idx) * brightFactor).coerceIn(0.10f, 1.0f) else 0.05f
 
-                // 모듈 내부 채움 (테두리 발광 / 채움 끔 모드 지원)
+                // 모듈 내부 채움 (상하 입체 그라데이션)
                 if (enabled && config.opticalCellFillMode != "border_only" && config.opticalCellFillMode != "off") {
-                    val bgAlpha = (rawLevel * 185f * glowFactor.coerceAtMost(1.2f)).roundToInt().coerceIn(14, 225)
-                    cellPaint.color = Color.argb(
-                        bgAlpha,
-                        Color.red(baseColor),
-                        Color.green(baseColor),
-                        Color.blue(baseColor)
-                    )
+                    val topA = (rawLevel * 215f * glowFactor.coerceAtMost(1.2f)).roundToInt().coerceIn(22, 245)
+                    val botA = (topA * 0.65f).roundToInt().coerceIn(14, 210)
+                    val cTop = Color.argb(topA, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor))
+                    val cBot = Color.argb(botA, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor))
+                    cellPaint.shader = LinearGradient(modRect.left, modRect.top, modRect.left, modRect.bottom, cTop, cBot, Shader.TileMode.CLAMP)
                     canvas.drawRoundRect(modRect, 3.5f * d, 3.5f * d, cellPaint)
+                    cellPaint.shader = null
                 } else {
-                    cellPaint.color = 0xFF0B1018.toInt()
+                    cellPaint.color = 0xFF070C15.toInt()
                     canvas.drawRoundRect(modRect, 3.5f * d, 3.5f * d, cellPaint)
                 }
 
@@ -3242,17 +3441,17 @@ object BannerSpecRenderer {
                     stripePath.reset()
                     stripePath.addRoundRect(modRect, 3.5f * d, 3.5f * d, Path.Direction.CW)
                     canvas.clipPath(stripePath)
-                    stripePaint.color = 0xAA070A0F.toInt()
-                    stripePaint.strokeWidth = 2.2f * d
+                    stripePaint.color = 0xAA06080D.toInt()
+                    stripePaint.strokeWidth = 2.0f * d
                     var sx = modRect.left - modH
                     while (sx < modRect.right + modH) {
                         canvas.drawLine(sx, modRect.bottom, sx + modH * 0.75f, modRect.top, stripePaint)
-                        sx += 5.5f * d
+                        sx += 5.2f * d
                     }
                     canvas.restore()
                 }
 
-                // 4x3 원형 LED 알갱이 매트릭스 (도트 모드 반영)
+                // 4x3 원형 LED 알갱이 매트릭스 (외곽 발광 + 백색 핫 코어)
                 val dotGain = when (config.opticalDotMatrix) {
                     "off" -> 0f
                     "subtle" -> 0.45f
@@ -3262,21 +3461,28 @@ object BannerSpecRenderer {
                     else -> 1.0f
                 }
                 if (enabled && dotGain > 0f) {
-                    val dotAlpha = (rawLevel * dotGain * 255f).roundToInt().coerceIn(24, 255)
+                    val dotAlpha = (rawLevel * dotGain * 255f).roundToInt().coerceIn(28, 255)
                     dotPaint.color = Color.argb(
                         dotAlpha,
-                        ((Color.red(baseColor) * 0.45f) + 140f).roundToInt().coerceIn(0, 255),
-                        ((Color.green(baseColor) * 0.45f) + 140f).roundToInt().coerceIn(0, 255),
-                        ((Color.blue(baseColor) * 0.45f) + 140f).roundToInt().coerceIn(0, 255)
+                        ((Color.red(baseColor) * 0.55f) + 115f).roundToInt().coerceIn(0, 255),
+                        ((Color.green(baseColor) * 0.55f) + 115f).roundToInt().coerceIn(0, 255),
+                        ((Color.blue(baseColor) * 0.55f) + 115f).roundToInt().coerceIn(0, 255)
+                    )
+                    dotCorePaint.color = Color.argb(
+                        (dotAlpha * 0.90f).roundToInt().coerceIn(24, 255),
+                        255, 255, 255
                     )
                     val dotStepX = modW / 5f
                     val dotStepY = modH / 4f
-                    val dotRadius = min(dotStepX, dotStepY) * 0.30f
+                    val dotRadius = min(dotStepX, dotStepY) * 0.34f
                     for (row in 1..3) {
                         val cy = modRect.top + row * dotStepY
                         for (col in 1..4) {
                             val cx = modRect.left + col * dotStepX
                             canvas.drawCircle(cx, cy, dotRadius, dotPaint)
+                            if (rawLevel > 0.45f && dotGain > 0.6f) {
+                                canvas.drawCircle(cx, cy, dotRadius * 0.48f, dotCorePaint)
+                            }
                         }
                     }
                 }
@@ -3294,18 +3500,18 @@ object BannerSpecRenderer {
                     val cy = modRect.centerY()
                     val s = min(modW, modH) * 0.29f
                     emblemPaint.color = resolveLensColor(baseColor)
-                    emblemPaint.alpha = (lensPulse * 238f).roundToInt().coerceIn(85, 248)
-                    emblemStrokePaint.strokeWidth = 0.85f * d
-                    drawOpticalLensShape(canvas, config.opticalLensStyle, cx, cy, s)
+                    emblemPaint.alpha = (lensPulse * 245f).roundToInt().coerceIn(95, 255)
+                    emblemStrokePaint.strokeWidth = 1.1f * d
+                    drawOpticalLensGlyph(canvas, config.opticalLensStyle, cx, cy, s, emblemPaint, emblemStrokePaint, shapePath)
                 }
 
                 // 모듈 테두리
                 val borderAlpha = when {
-                    config.opticalCellFillMode == "border_only" && enabled -> (rawLevel * 255f).roundToInt().coerceIn(110, 255)
-                    enabled && rawLevel > 0.35f -> 195
-                    else -> 75
+                    config.opticalCellFillMode == "border_only" && enabled -> (rawLevel * 255f).roundToInt().coerceIn(130, 255)
+                    enabled && rawLevel > 0.35f -> 220
+                    else -> 80
                 }
-                cellStrokePaint.strokeWidth = if (config.opticalCellFillMode == "border_only") 1.5f * d else 0.9f * d
+                cellStrokePaint.strokeWidth = if (config.opticalCellFillMode == "border_only") 1.6f * d else 1.0f * d
                 cellStrokePaint.color = Color.argb(
                     borderAlpha,
                     Color.red(baseColor),
@@ -3313,126 +3519,6 @@ object BannerSpecRenderer {
                     Color.blue(baseColor)
                 )
                 canvas.drawRoundRect(modRect, 3.5f * d, 3.5f * d, cellStrokePaint)
-            }
-        }
-
-        private fun drawOpticalLensShape(canvas: Canvas, style: String, cx: Float, cy: Float, s: Float) {
-            when (style) {
-                "double_strobe" -> {
-                    canvas.drawRect(cx - s * 0.9f, cy - s * 0.85f, cx - s * 0.18f, cy + s * 0.85f, emblemPaint)
-                    canvas.drawRect(cx + s * 0.18f, cy - s * 0.85f, cx + s * 0.9f, cy + s * 0.85f, emblemPaint)
-                }
-                "linear" -> {
-                    canvas.drawRoundRect(cx - s * 1.15f, cy - s * 0.32f, cx + s * 1.15f, cy + s * 0.32f, s * 0.18f, s * 0.18f, emblemPaint)
-                }
-                "beacon" -> {
-                    canvas.drawCircle(cx, cy - s * 0.12f, s * 0.62f, emblemPaint)
-                    canvas.drawRect(cx - s * 0.82f, cy + s * 0.42f, cx + s * 0.82f, cy + s * 0.85f, emblemPaint)
-                }
-                "chevron" -> {
-                    shapePath.reset()
-                    shapePath.moveTo(cx - s * 0.7f, cy - s * 0.78f)
-                    shapePath.lineTo(cx + s * 0.1f, cy)
-                    shapePath.lineTo(cx - s * 0.7f, cy + s * 0.78f)
-                    shapePath.lineTo(cx - s * 0.2f, cy + s * 0.78f)
-                    shapePath.lineTo(cx + s * 0.68f, cy)
-                    shapePath.lineTo(cx - s * 0.2f, cy - s * 0.78f)
-                    shapePath.close()
-                    canvas.drawPath(shapePath, emblemPaint)
-                }
-                "octagon" -> {
-                    val k = s * 0.42f
-                    shapePath.reset()
-                    shapePath.moveTo(cx - k, cy - s); shapePath.lineTo(cx + k, cy - s)
-                    shapePath.lineTo(cx + s, cy - k); shapePath.lineTo(cx + s, cy + k)
-                    shapePath.lineTo(cx + k, cy + s); shapePath.lineTo(cx - k, cy + s)
-                    shapePath.lineTo(cx - s, cy + k); shapePath.lineTo(cx - s, cy - k)
-                    shapePath.close()
-                    canvas.drawPath(shapePath, emblemPaint)
-                    canvas.drawPath(shapePath, emblemStrokePaint)
-                }
-                "diamond" -> {
-                    shapePath.reset()
-                    shapePath.moveTo(cx, cy - s); shapePath.lineTo(cx + s, cy)
-                    shapePath.lineTo(cx, cy + s); shapePath.lineTo(cx - s, cy)
-                    shapePath.close()
-                    canvas.drawPath(shapePath, emblemPaint)
-                    canvas.drawPath(shapePath, emblemStrokePaint)
-                }
-                "biohazard", "radiation" -> {
-                    for (a in 0 until 3) {
-                        val rad = Math.toRadians((a * 120 - 90).toDouble())
-                        canvas.drawCircle(cx + (cos(rad) * s * 0.46f).toFloat(), cy + (sin(rad) * s * 0.46f).toFloat(), s * 0.36f, emblemPaint)
-                    }
-                    canvas.drawCircle(cx, cy, s * 0.22f, emblemStrokePaint)
-                }
-                "siren" -> {
-                    shapePath.reset()
-                    shapePath.moveTo(cx - s * 0.8f, cy + s * 0.55f)
-                    shapePath.lineTo(cx - s * 0.42f, cy - s * 0.72f)
-                    shapePath.lineTo(cx + s * 0.42f, cy - s * 0.72f)
-                    shapePath.lineTo(cx + s * 0.8f, cy + s * 0.55f)
-                    shapePath.close()
-                    canvas.drawPath(shapePath, emblemPaint)
-                    canvas.drawRect(cx - s, cy + s * 0.55f, cx + s, cy + s * 0.88f, emblemPaint)
-                }
-                "bell" -> {
-                    canvas.drawCircle(cx, cy - s * 0.2f, s * 0.55f, emblemPaint)
-                    canvas.drawRect(cx - s * 0.75f, cy - s * 0.1f, cx + s * 0.75f, cy + s * 0.62f, emblemPaint)
-                    canvas.drawCircle(cx, cy + s * 0.75f, s * 0.22f, emblemPaint)
-                }
-                "protocol" -> {
-                    canvas.drawCircle(cx, cy, s * 0.88f, emblemPaint)
-                    canvas.drawRect(cx - s * 0.16f, cy - s * 0.52f, cx + s * 0.16f, cy + s * 0.18f, emblemStrokePaint)
-                    canvas.drawCircle(cx, cy + s * 0.44f, s * 0.16f, emblemStrokePaint)
-                }
-                "lockdown" -> {
-                    val prev = emblemStrokePaint.style
-                    emblemStrokePaint.style = Paint.Style.STROKE
-                    canvas.drawCircle(cx, cy, s * 0.82f, emblemPaint)
-                    val prevC = emblemStrokePaint.color
-                    emblemStrokePaint.color = 0xFF06090E.toInt()
-                    emblemStrokePaint.strokeWidth = s * 0.34f
-                    canvas.drawLine(cx - s * 0.6f, cy - s * 0.6f, cx + s * 0.6f, cy + s * 0.6f, emblemStrokePaint)
-                    emblemStrokePaint.color = prevC
-                    emblemStrokePaint.style = prev
-                }
-                "dispatch" -> {
-                    canvas.drawRect(cx - s * 0.24f, cy - s * 0.88f, cx + s * 0.24f, cy + s * 0.88f, emblemPaint)
-                    canvas.drawRect(cx - s * 0.88f, cy - s * 0.24f, cx + s * 0.88f, cy + s * 0.24f, emblemPaint)
-                }
-                "voltage" -> {
-                    shapePath.reset()
-                    shapePath.moveTo(cx + s * 0.18f, cy - s)
-                    shapePath.lineTo(cx - s * 0.58f, cy + s * 0.08f)
-                    shapePath.lineTo(cx + s * 0.06f, cy + s * 0.08f)
-                    shapePath.lineTo(cx - s * 0.18f, cy + s)
-                    shapePath.lineTo(cx + s * 0.58f, cy - s * 0.08f)
-                    shapePath.lineTo(cx - s * 0.06f, cy - s * 0.08f)
-                    shapePath.close()
-                    canvas.drawPath(shapePath, emblemPaint)
-                }
-                "shield" -> {
-                    shapePath.reset()
-                    shapePath.moveTo(cx, cy - s)
-                    shapePath.lineTo(cx + s * 0.85f, cy - s * 0.55f)
-                    shapePath.lineTo(cx + s * 0.65f, cy + s * 0.35f)
-                    shapePath.lineTo(cx, cy + s)
-                    shapePath.lineTo(cx - s * 0.65f, cy + s * 0.35f)
-                    shapePath.lineTo(cx - s * 0.85f, cy - s * 0.55f)
-                    shapePath.close()
-                    canvas.drawPath(shapePath, emblemPaint)
-                    canvas.drawPath(shapePath, emblemStrokePaint)
-                }
-                else -> { // triangle
-                    shapePath.reset()
-                    shapePath.moveTo(cx, cy - s)
-                    shapePath.lineTo(cx + s * 0.95f, cy + s * 0.82f)
-                    shapePath.lineTo(cx - s * 0.95f, cy + s * 0.82f)
-                    shapePath.close()
-                    canvas.drawPath(shapePath, emblemPaint)
-                    canvas.drawPath(shapePath, emblemStrokePaint)
-                }
             }
         }
     }

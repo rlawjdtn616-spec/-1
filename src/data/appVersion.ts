@@ -6,15 +6,27 @@ export interface VersionHistoryEntry {
   summaryInline: string;
 }
 
-export const APP_VERSION = '1.9.0';
-export const APP_VERSION_CODE = 15;
+export const APP_VERSION = '1.9.1';
+export const APP_VERSION_CODE = 16;
 export const APK_LATEST_FILENAME = `QuickCallManager-v${APP_VERSION}-debug.apk`;
 export const ZIP_LATEST_FILENAME = `QuickCallManager_v${APP_VERSION}_GalaxyZFold5.zip`;
 
 export const VERSION_CHANGELOG_INLINE =
-  '전문화 알림음 40종 오프라인 내장 · 실시간 8모듈 광학 LED 프리뷰(18패턴·16렌즈·프레임·채움·도트·M1~M8) · 배너별 테스트 발령 · 표본 로거 내보내기';
+  '실기기 다크 전술 HUD 1:1 전면 개편 · 배너·LED 4개 서브탭 & 인라인 타일(18패턴·16렌즈·M1~M8·알림음40) · 방사형 네온 블룸 & 4-KPI 딥러닝 대시보드';
 
 export const VERSION_HISTORY: VersionHistoryEntry[] = [
+  {
+    version: '1.9.1',
+    versionCode: 16,
+    date: '2026-12-23',
+    summaryInline: VERSION_CHANGELOG_INLINE,
+    changes: [
+      '실기기 Android UI 전면 1:1 고도화: 밝은 배경·하얀 탭·단순 라디오 다이얼로그를 제거하고 웹 시뮬레이터와 동일한 다크 전술 HUD(#050811/#0A101E/#0E1629) 테마로 전면 재구성',
+      '배너·LED 센터 4개 서브탭(배너·제어 / LED·프레임 / 렌즈·광원 / 알림음40) 및 상시 LIVE 8모듈 광학 쇼케이스와 방사형 네온 블룸(clipChildren=false) 적용',
+      'OpticalLensIconView 전용 벡터 뷰로 16종 경보 렌즈 타일(4×4)·M1~M8 컬러 모듈 타일(4×2)·18종 발광 패턴·프레임/색상 스와치·40종 알림음 2열 카드를 인라인 그리드로 즉시 선택 가능',
+      '온디바이스 딥러닝 4-KPI 대시보드 카드 및 3개 타깃(긴급/확인/소액)별 40종 알림음 반복 횟수·원터치 미리듣기 통합',
+    ],
+  },
   {
     version: '1.9.0',
     versionCode: 15,

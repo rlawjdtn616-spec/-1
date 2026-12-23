@@ -12,6 +12,10 @@ import themesXml from '../../android-project/app/src/main/res/values/themes.xml?
 import bgInputBoxXml from '../../android-project/app/src/main/res/drawable/bg_input_box.xml?raw';
 import bgVersionBadgeXml from '../../android-project/app/src/main/res/drawable/bg_version_badge.xml?raw';
 import bgInfoBoxXml from '../../android-project/app/src/main/res/drawable/bg_info_box.xml?raw';
+import bgCrimsonBoxXml from '../../android-project/app/src/main/res/drawable/bg_crimson_box.xml?raw';
+import bgCyanBoxXml from '../../android-project/app/src/main/res/drawable/bg_cyan_box.xml?raw';
+import bgKpiTileXml from '../../android-project/app/src/main/res/drawable/bg_kpi_tile.xml?raw';
+import bgLedShowcaseXml from '../../android-project/app/src/main/res/drawable/bg_led_showcase.xml?raw';
 import activityMainXml from '../../android-project/app/src/main/res/layout/activity_main.xml?raw';
 import overlayBannerXml from '../../android-project/app/src/main/res/layout/overlay_confirm_banner.xml?raw';
 import mainActivityKt from '../../android-project/app/src/main/java/com/quickcall/manager/MainActivity.kt?raw';
@@ -28,6 +32,7 @@ import autoAcceptEvaluatorKt from '../../android-project/app/src/main/java/com/q
 import accessibilityServiceKt from '../../android-project/app/src/main/java/com/quickcall/manager/accessibility/QuickCallAccessibilityService.kt?raw';
 import bannerSpecRendererKt from '../../android-project/app/src/main/java/com/quickcall/manager/accessibility/BannerSpecRenderer.kt?raw';
 import liveOpticalPreviewViewKt from '../../android-project/app/src/main/java/com/quickcall/manager/accessibility/LiveOpticalPreviewView.kt?raw';
+import opticalLensIconViewKt from '../../android-project/app/src/main/java/com/quickcall/manager/accessibility/OpticalLensIconView.kt?raw';
 import alertFilterGateKt from '../../android-project/app/src/main/java/com/quickcall/manager/alert/AlertFilterGate.kt?raw';
 import alertSampleLoggerKt from '../../android-project/app/src/main/java/com/quickcall/manager/alert/AlertSampleLogger.kt?raw';
 import orderDeepLearningEngineKt from '../../android-project/app/src/main/java/com/quickcall/manager/alert/OrderDeepLearningEngine.kt?raw';
@@ -142,6 +147,13 @@ export const ANDROID_PROJECT_FILES: AndroidProjectFile[] = [
     summary: '설정 화면 배너·LED 탭 내부 임베디드 실시간 8모듈 광학 LED 프리뷰 뷰',
   },
   {
+    path: 'app/src/main/java/com/quickcall/manager/accessibility/OpticalLensIconView.kt',
+    category: 'Kotlin 소스',
+    language: 'kotlin',
+    content: opticalLensIconViewKt,
+    summary: '16종 경고 렌즈 기호를 인라인 타일에 직접 그리는 전용 Canvas 벡터 뷰',
+  },
+  {
     path: 'app/src/main/java/com/quickcall/manager/alert/AlertFilterGate.kt',
     category: 'Kotlin 소스',
     language: 'kotlin',
@@ -251,7 +263,35 @@ export const ANDROID_PROJECT_FILES: AndroidProjectFile[] = [
     category: 'XML 리소스',
     language: 'xml',
     content: bgInfoBoxXml,
-    summary: '안내 콜아웃·설정 그룹 박스 배경 드로어블',
+    summary: '다크 전술 HUD 설정 그룹 박스 배경 드로어블',
+  },
+  {
+    path: 'app/src/main/res/drawable/bg_crimson_box.xml',
+    category: 'XML 리소스',
+    language: 'xml',
+    content: bgCrimsonBoxXml,
+    summary: '크림슨 긴급 경보 HUD 섹션 배경 드로어블',
+  },
+  {
+    path: 'app/src/main/res/drawable/bg_cyan_box.xml',
+    category: 'XML 리소스',
+    language: 'xml',
+    content: bgCyanBoxXml,
+    summary: '시안 딥러닝·전술 HUD 섹션 배경 드로어블',
+  },
+  {
+    path: 'app/src/main/res/drawable/bg_kpi_tile.xml',
+    category: 'XML 리소스',
+    language: 'xml',
+    content: bgKpiTileXml,
+    summary: '4-KPI 대시보드 및 서브탭 바 타일 배경 드로어블',
+  },
+  {
+    path: 'app/src/main/res/drawable/bg_led_showcase.xml',
+    category: 'XML 리소스',
+    language: 'xml',
+    content: bgLedShowcaseXml,
+    summary: '실시간 8모듈 광학 LED 바 쇼케이스 배경 드로어블',
   },
   {
     path: 'app/build.gradle.kts',

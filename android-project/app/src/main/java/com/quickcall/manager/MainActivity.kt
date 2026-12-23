@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.media.RingtoneManager
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
@@ -18,9 +19,13 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.text.TextUtils
+import android.view.Gravity
 import android.view.View
 import android.view.accessibility.AccessibilityManager
+import android.widget.LinearLayout
 import android.widget.SeekBar
+import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -28,6 +33,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
 import com.quickcall.manager.accessibility.BannerSpecRenderer
+import com.quickcall.manager.accessibility.OpticalLensIconView
 import com.quickcall.manager.accessibility.QuickCallAccessibilityService
 import com.quickcall.manager.alert.AlertSampleLogger
 import com.quickcall.manager.alert.OrderDeepLearningEngine
@@ -76,6 +82,21 @@ class MainActivity : AppCompatActivity() {
     private var pendingInstallApkFile: File? = null
     private var isCheckingUpdate = false
     private var isDownloadingUpdate = false
+    private var activeBannerSubTab = "banner"
+    private var activeSoundTarget = AlarmCategory.URGENT
+    private var activeSoundCat = 0
+    private var lastBannerRepeatSig: String? = null
+    private var lastSpeedGridSig: String? = null
+    private var lastModuleGridSig: String? = null
+    private var lastPatternGridSig: String? = null
+    private var lastFrameModeGridSig: String? = null
+    private var lastFrameColorGridSig: String? = null
+    private var lastLensStyleGridSig: String? = null
+    private var lastLensStrobeGridSig: String? = null
+    private var lastLensColorGridSig: String? = null
+    private var lastCellFillGridSig: String? = null
+    private var lastDotMatrixGridSig: String? = null
+    private var lastSoundGridSig: String? = null
 
     private val prefs by lazy {
         getSharedPreferences("quickcall_prefs", Context.MODE_PRIVATE)
@@ -193,8 +214,14 @@ class MainActivity : AppCompatActivity() {
         binding.btnAlarmSubCheck.setOnClickListener { selectAlarmSubTab("check") }
         binding.btnAlarmSubSmall.setOnClickListener { selectAlarmSubTab("small") }
 
+        binding.btnSubBanner.setOnClickListener { selectBannerSubTab("banner") }
+        binding.btnSubLedFrame.setOnClickListener { selectBannerSubTab("led") }
+        binding.btnSubLensLight.setOnClickListener { selectBannerSubTab("lens") }
+        binding.btnSubSound40.setOnClickListener { selectBannerSubTab("sound") }
+
         selectControllerPage("ocr")
         selectAlarmSubTab("all")
+        selectBannerSubTab("banner")
     }
 
     private fun selectControllerPage(page: String) {
@@ -204,12 +231,16 @@ class MainActivity : AppCompatActivity() {
         binding.pageAutoTouch.visibility = if (page == "autotouch") View.VISIBLE else View.GONE
         binding.pageSystemLogs.visibility = if (page == "system") View.VISIBLE else View.GONE
 
-        val dark = ContextCompat.getColor(this, R.color.qc_header_bg)
-        styleTabButton(binding.btnTabOcrFilter, page == "ocr", dark)
-        styleTabButton(binding.btnTabAlarms, page == "alarms", dark)
-        styleTabButton(binding.btnTabBannerLed, page == "banner", dark)
-        styleTabButton(binding.btnTabAutoTouch, page == "autotouch", dark)
-        styleTabButton(binding.btnTabSystemLogs, page == "system", dark)
+        val cyan = ContextCompat.getColor(this, R.color.qc_primary)
+        val crimson = ContextCompat.getColor(this, R.color.qc_urgent_red)
+        val activeCyanBg = ContextCompat.getColor(this, R.color.qc_primary_soft)
+        val activeRedBg = ContextCompat.getColor(this, R.color.qc_danger_soft)
+
+        styleTabButton(binding.btnTabOcrFilter, page == "ocr", activeCyanBg, cyan)
+        styleTabButton(binding.btnTabAlarms, page == "alarms", activeCyanBg, cyan)
+        styleTabButton(binding.btnTabBannerLed, page == "banner", activeRedBg, crimson)
+        styleTabButton(binding.btnTabAutoTouch, page == "autotouch", activeCyanBg, cyan)
+        styleTabButton(binding.btnTabSystemLogs, page == "system", activeCyanBg, cyan)
         binding.mainScrollView.post { binding.mainScrollView.scrollTo(0, 0) }
     }
 
@@ -218,25 +249,72 @@ class MainActivity : AppCompatActivity() {
         binding.cardCheckAlarm.visibility = if (sub == "all" || sub == "check") View.VISIBLE else View.GONE
         binding.cardSmallAlarm.visibility = if (sub == "all" || sub == "small") View.VISIBLE else View.GONE
 
-        styleTabButton(binding.btnAlarmSubAll, sub == "all", ContextCompat.getColor(this, R.color.qc_header_bg))
-        styleTabButton(binding.btnAlarmSubUrgent, sub == "urgent", ContextCompat.getColor(this, R.color.qc_urgent_red))
-        styleTabButton(binding.btnAlarmSubCheck, sub == "check", ContextCompat.getColor(this, R.color.qc_blue_primary))
-        styleTabButton(binding.btnAlarmSubSmall, sub == "small", ContextCompat.getColor(this, R.color.qc_teal))
+        styleTabButton(
+            binding.btnAlarmSubAll,
+            sub == "all",
+            ContextCompat.getColor(this, R.color.qc_primary_soft),
+            ContextCompat.getColor(this, R.color.qc_primary)
+        )
+        styleTabButton(
+            binding.btnAlarmSubUrgent,
+            sub == "urgent",
+            ContextCompat.getColor(this, R.color.qc_danger_soft),
+            ContextCompat.getColor(this, R.color.qc_urgent_red)
+        )
+        styleTabButton(
+            binding.btnAlarmSubCheck,
+            sub == "check",
+            ContextCompat.getColor(this, R.color.qc_primary_soft),
+            ContextCompat.getColor(this, R.color.qc_blue_primary)
+        )
+        styleTabButton(
+            binding.btnAlarmSubSmall,
+            sub == "small",
+            ContextCompat.getColor(this, R.color.qc_teal_soft),
+            ContextCompat.getColor(this, R.color.qc_teal)
+        )
     }
 
-    private fun styleTabButton(button: MaterialButton, active: Boolean, activeBgColor: Int) {
+    private fun selectBannerSubTab(sub: String) {
+        activeBannerSubTab = sub
+        binding.subPageBannerControl.visibility = if (sub == "banner") View.VISIBLE else View.GONE
+        binding.subPageLedFrame.visibility = if (sub == "led") View.VISIBLE else View.GONE
+        binding.subPageLensLight.visibility = if (sub == "lens") View.VISIBLE else View.GONE
+        binding.subPageSound40.visibility = if (sub == "sound") View.VISIBLE else View.GONE
+
+        val activeRedBg = ContextCompat.getColor(this, R.color.qc_danger_soft)
+        val crimson = ContextCompat.getColor(this, R.color.qc_urgent_red)
+        val activeCyanBg = ContextCompat.getColor(this, R.color.qc_primary_soft)
+        val cyan = ContextCompat.getColor(this, R.color.qc_primary)
+
+        styleTabButton(binding.btnSubBanner, sub == "banner", activeRedBg, crimson)
+        styleTabButton(binding.btnSubLedFrame, sub == "led", activeCyanBg, cyan)
+        styleTabButton(binding.btnSubLensLight, sub == "lens", activeRedBg, crimson)
+        styleTabButton(binding.btnSubSound40, sub == "sound", activeCyanBg, cyan)
+    }
+
+    private fun styleTabButton(
+        button: MaterialButton,
+        active: Boolean,
+        activeBgColor: Int,
+        activeStrokeColor: Int = activeBgColor
+    ) {
+        val density = resources.displayMetrics.density
         if (active) {
             button.backgroundTintList = ColorStateList.valueOf(activeBgColor)
             button.setTextColor(Color.WHITE)
-            button.strokeWidth = 0
+            button.strokeColor = ColorStateList.valueOf(activeStrokeColor)
+            button.strokeWidth = (density * 1.4f).toInt().coerceAtLeast(1)
         } else {
+            val bg = ContextCompat.getColor(this, R.color.qc_surface_muted)
             val border = ContextCompat.getColor(this, R.color.qc_border)
             val text = ContextCompat.getColor(this, R.color.qc_text_secondary)
-            button.backgroundTintList = ColorStateList.valueOf(Color.WHITE)
+            button.backgroundTintList = ColorStateList.valueOf(bg)
             button.setTextColor(text)
             button.strokeColor = ColorStateList.valueOf(border)
-            button.strokeWidth = (resources.displayMetrics.density * 1f).toInt().coerceAtLeast(1)
+            button.strokeWidth = (density * 1f).toInt().coerceAtLeast(1)
         }
+        button.alpha = 1.0f
     }
 
     override fun onResume() {
@@ -697,110 +775,10 @@ class MainActivity : AppCompatActivity() {
             QuickCallStateRepository.setOpticalPreset("laser_scan")
             saveFilterPreferences()
         }
-        val moduleButtons = listOf(
-            binding.btnOptMod1, binding.btnOptMod2, binding.btnOptMod3, binding.btnOptMod4,
-            binding.btnOptMod5, binding.btnOptMod6, binding.btnOptMod7, binding.btnOptMod8
-        )
-        moduleButtons.forEachIndexed { idx, btn ->
-            btn.setOnClickListener {
-                QuickCallStateRepository.toggleOpticalModuleBit(idx)
-                saveFilterPreferences()
-            }
-        }
-        binding.btnOptPatternPicker.setOnClickListener {
-            showOptionPickerDialog(
-                "발광 패턴 선택 (18종)",
-                BannerSpecRenderer.OpticalCatalog.PATTERNS,
-                QuickCallStateRepository.uiState.value.opticalPattern
-            ) {
-                QuickCallStateRepository.setOpticalPattern(it)
-                saveFilterPreferences()
-            }
-        }
-        binding.btnOptSpeedPicker.setOnClickListener {
-            showOptionPickerDialog(
-                "점멸 속도 선택 (4종)",
-                BannerSpecRenderer.OpticalCatalog.SPEEDS,
-                QuickCallStateRepository.uiState.value.opticalStrobeSpeed
-            ) {
-                QuickCallStateRepository.setOpticalStrobeSpeed(it)
-                saveFilterPreferences()
-            }
-        }
-        binding.btnOptFrameModePicker.setOnClickListener {
-            showOptionPickerDialog(
-                "프레임 모드 선택 (4종)",
-                BannerSpecRenderer.OpticalCatalog.FRAME_MODES,
-                QuickCallStateRepository.uiState.value.opticalFrameMode
-            ) {
-                QuickCallStateRepository.setOpticalFrameMode(it)
-                saveFilterPreferences()
-            }
-        }
-        binding.btnOptFrameColorPicker.setOnClickListener {
-            showOptionPickerDialog(
-                "프레임 색상 선택 (9종)",
-                BannerSpecRenderer.OpticalCatalog.FRAME_COLORS,
-                QuickCallStateRepository.uiState.value.opticalFrameColor
-            ) {
-                QuickCallStateRepository.setOpticalFrameColor(it)
-                saveFilterPreferences()
-            }
-        }
         binding.switchOpticalLensEnabled.setOnCheckedChangeListener { _, isChecked ->
             if (restoringPrefs) return@setOnCheckedChangeListener
             QuickCallStateRepository.setOpticalLensEnabled(isChecked)
             saveFilterPreferences()
-        }
-        binding.btnOptLensStylePicker.setOnClickListener {
-            showOptionPickerDialog(
-                "중앙 경고 렌즈 기호 (16종)",
-                BannerSpecRenderer.OpticalCatalog.LENS_STYLES,
-                QuickCallStateRepository.uiState.value.opticalLensStyle
-            ) {
-                QuickCallStateRepository.setOpticalLensStyle(it)
-                saveFilterPreferences()
-            }
-        }
-        binding.btnOptLensStrobePicker.setOnClickListener {
-            showOptionPickerDialog(
-                "렌즈 점멸 방식 (5종)",
-                BannerSpecRenderer.OpticalCatalog.LENS_STROBES,
-                QuickCallStateRepository.uiState.value.opticalLensStrobe
-            ) {
-                QuickCallStateRepository.setOpticalLensStrobe(it)
-                saveFilterPreferences()
-            }
-        }
-        binding.btnOptLensColorPicker.setOnClickListener {
-            showOptionPickerDialog(
-                "렌즈 기호 색상 (8종)",
-                BannerSpecRenderer.OpticalCatalog.LENS_COLORS,
-                QuickCallStateRepository.uiState.value.opticalLensColor
-            ) {
-                QuickCallStateRepository.setOpticalLensColor(it)
-                saveFilterPreferences()
-            }
-        }
-        binding.btnOptCellFillPicker.setOnClickListener {
-            showOptionPickerDialog(
-                "셀 채움 방식 (5종)",
-                BannerSpecRenderer.OpticalCatalog.CELL_FILLS,
-                QuickCallStateRepository.uiState.value.opticalCellFillMode
-            ) {
-                QuickCallStateRepository.setOpticalCellFillMode(it)
-                saveFilterPreferences()
-            }
-        }
-        binding.btnOptDotMatrixPicker.setOnClickListener {
-            showOptionPickerDialog(
-                "도트 매트릭스 모드 (6종)",
-                BannerSpecRenderer.OpticalCatalog.DOT_MODES,
-                QuickCallStateRepository.uiState.value.opticalDotMatrix
-            ) {
-                QuickCallStateRepository.setOpticalDotMatrix(it)
-                saveFilterPreferences()
-            }
         }
         binding.btnUrgentCooldownCycle.setOnClickListener {
             val steps = listOf(30, 60, 120, 180, 300)
@@ -845,15 +823,29 @@ class MainActivity : AppCompatActivity() {
             QuickCallStateRepository.setOpticalHazardStripe(isChecked)
             saveFilterPreferences()
         }
-        binding.btnPickUrgentSound40.setOnClickListener { showAlertSound40PickerDialog(AlarmCategory.URGENT) }
-        binding.btnPickConfirmSound40.setOnClickListener { showAlertSound40PickerDialog(AlarmCategory.CHECK) }
-        binding.btnPickSmallSound40.setOnClickListener { showAlertSound40PickerDialog(AlarmCategory.SMALL_PRICE) }
-        binding.btnUrgentSoundRepeat.setOnClickListener { cycleSoundRepeat(AlarmCategory.URGENT) }
-        binding.btnConfirmSoundRepeat.setOnClickListener { cycleSoundRepeat(AlarmCategory.CHECK) }
-        binding.btnSmallSoundRepeat.setOnClickListener { cycleSoundRepeat(AlarmCategory.SMALL_PRICE) }
+        fun selectSoundTarget(target: AlarmCategory) {
+            activeSoundTarget = target
+            val st = QuickCallStateRepository.uiState.value
+            val curIdx = when (target) {
+                AlarmCategory.URGENT -> st.urgentSoundIndex
+                AlarmCategory.CHECK -> st.confirmSoundIndex
+                AlarmCategory.SMALL_PRICE -> st.smallSoundIndex
+            }
+            activeSoundCat = AlertSoundCatalog.findById(curIdx)?.categoryIndex ?: -1
+            lastSoundGridSig = null
+            renderSound40Center(st)
+        }
+        binding.btnSoundTargetUrgent.setOnClickListener { selectSoundTarget(AlarmCategory.URGENT) }
+        binding.btnSoundTargetConfirm.setOnClickListener { selectSoundTarget(AlarmCategory.CHECK) }
+        binding.btnSoundTargetSmall.setOnClickListener { selectSoundTarget(AlarmCategory.SMALL_PRICE) }
         binding.btnTestAlertSound.setOnClickListener {
             val st = QuickCallStateRepository.uiState.value
-            SoundPlayer.previewAlertSound(applicationContext, st.urgentSoundIndex, st.urgentSoundRepeat)
+            val (idx, rep) = when (activeSoundTarget) {
+                AlarmCategory.URGENT -> st.urgentSoundIndex to st.urgentSoundRepeat
+                AlarmCategory.CHECK -> st.confirmSoundIndex to st.confirmSoundRepeat
+                AlarmCategory.SMALL_PRICE -> st.smallSoundIndex to st.smallSoundRepeat
+            }
+            SoundPlayer.previewAlertSound(applicationContext, idx, rep)
         }
         binding.btnStopAlertSound.setOnClickListener {
             SoundPlayer.stopPreviewSound()
@@ -1496,87 +1488,595 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun showOptionPickerDialog(
-        title: String,
+    private fun dp(v: Float): Int = (resources.displayMetrics.density * v).toInt()
+
+    private fun makePillBg(
+        fillColor: Int,
+        strokeColor: Int,
+        radiusDp: Float = 8f,
+        strokeWidthDp: Float = 1f
+    ): GradientDrawable = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = resources.displayMetrics.density * radiusDp
+        setColor(fillColor)
+        setStroke((resources.displayMetrics.density * strokeWidthDp).toInt().coerceAtLeast(1), strokeColor)
+    }
+
+    private fun swatchColorForKey(key: String): Int? = when (key) {
+        "red" -> Color.parseColor("#EF4444")
+        "amber" -> Color.parseColor("#F59E0B")
+        "cyan" -> Color.parseColor("#22D3EE")
+        "blue" -> Color.parseColor("#3B82F6")
+        "emerald", "green" -> Color.parseColor("#10B981")
+        "purple" -> Color.parseColor("#A855F7")
+        "white" -> Color.parseColor("#F8FAFC")
+        "rb_split" -> Color.parseColor("#EC4899")
+        "cycle" -> Color.parseColor("#38BDF8")
+        else -> null
+    }
+
+    private fun moduleStripColor(pattern: String, index: Int): Int {
+        val red = Color.parseColor("#EF4444")
+        val blue = Color.parseColor("#3B82F6")
+        val amber = Color.parseColor("#F59E0B")
+        val cyan = Color.parseColor("#22D3EE")
+        val emerald = Color.parseColor("#10B981")
+        val white = Color.parseColor("#F8FAFC")
+        val purple = Color.parseColor("#A855F7")
+        return when (pattern) {
+            "police_rb", "police_chase", "lr_split", "lr_full", "double_split" ->
+                if (index < 4) red else blue
+            "alt_4color" -> when (index % 4) {
+                0 -> red
+                1 -> amber
+                2 -> cyan
+                else -> blue
+            }
+            "localizer" -> if (index == 3 || index == 4) emerald else cyan
+            "searchlight", "solid_hold" -> white
+            "laser_scan", "tactical_3" -> cyan
+            "quad_slam" -> if (index < 2 || index > 5) amber else red
+            "center_blast", "edge_in" -> if (index in 2..5) red else amber
+            "odd_even" -> if (index % 2 == 0) red else cyan
+            "bounce" -> purple
+            else -> if (index % 2 == 0) red else amber
+        }
+    }
+
+    private fun renderOptionGrid(
+        container: LinearLayout,
+        cols: Int,
         options: List<Pair<String, String>>,
-        currentKey: String,
-        onSelected: (String) -> Unit
+        selectedKey: String,
+        activeFillColor: Int,
+        activeStrokeColor: Int,
+        activeTextColor: Int,
+        dotColorFn: ((String) -> Int?)? = null,
+        onSelect: (String) -> Unit
     ) {
-        val labels = options.map { it.second }.toTypedArray()
-        val checkedIdx = options.indexOfFirst { it.first == currentKey }.coerceAtLeast(0)
-        AlertDialog.Builder(this)
-            .setTitle(title)
-            .setSingleChoiceItems(labels, checkedIdx) { dialog, which ->
-                onSelected(options[which].first)
-                dialog.dismiss()
-            }
-            .setNegativeButton("취소", null)
-            .show()
-    }
-
-    private fun cycleSoundRepeat(category: AlarmCategory) {
-        val state = QuickCallStateRepository.uiState.value
-        val cur = when (category) {
-            AlarmCategory.URGENT -> state.urgentSoundRepeat
-            AlarmCategory.CHECK -> state.confirmSoundRepeat
-            AlarmCategory.SMALL_PRICE -> state.smallSoundRepeat
-        }
-        val opts = AlertSoundCatalog.REPEAT_OPTIONS.map { it.first }
-        val next = opts[(opts.indexOf(cur) + 1) % opts.size]
-        QuickCallStateRepository.setCategorySoundRepeat(category, next)
-        saveFilterPreferences()
-    }
-
-    private fun showAlertSound40PickerDialog(category: AlarmCategory) {
-        val catName = when (category) {
-            AlarmCategory.URGENT -> "긴급알람"
-            AlarmCategory.CHECK -> "확인알람"
-            AlarmCategory.SMALL_PRICE -> "소액 퀵"
-        }
-        val state = QuickCallStateRepository.uiState.value
-        val currentId = when (category) {
-            AlarmCategory.URGENT -> state.urgentSoundIndex
-            AlarmCategory.CHECK -> state.confirmSoundIndex
-            AlarmCategory.SMALL_PRICE -> state.smallSoundIndex
-        }
-        val currentRepeat = when (category) {
-            AlarmCategory.URGENT -> state.urgentSoundRepeat
-            AlarmCategory.CHECK -> state.confirmSoundRepeat
-            AlarmCategory.SMALL_PRICE -> state.smallSoundRepeat
-        }
-        val items = mutableListOf<Pair<Int, String>>()
-        items.add(AlertSoundCatalog.SYSTEM_DEFAULT_ID to "시스템 기본 알림음")
-        AlertSoundCatalog.SOUNDS.forEach { spec ->
-            val shortCat = when (spec.categoryIndex) {
-                0 -> "전자경보"
-                1 -> "더블비프"
-                2 -> "단타"
-                else -> "프리미엄"
-            }
-            items.add(spec.id to "${spec.number}. ${spec.name} [$shortCat]")
-        }
-        val labels = items.map { it.second }.toTypedArray()
-        val checkedIdx = items.indexOfFirst { it.first == currentId }.coerceAtLeast(0)
-        var pickedId = currentId
-        AlertDialog.Builder(this)
-            .setTitle("$catName 전문 알림음 40종 선택")
-            .setSingleChoiceItems(labels, checkedIdx) { _, which ->
-                pickedId = items[which].first
-                if (pickedId >= 0) {
-                    SoundPlayer.previewAlertSound(applicationContext, pickedId, 1)
-                } else {
-                    SoundPlayer.stopPreviewSound()
+        container.removeAllViews()
+        val inactiveFill = ContextCompat.getColor(this, R.color.qc_surface_muted)
+        val inactiveStroke = ContextCompat.getColor(this, R.color.qc_border)
+        val inactiveText = ContextCompat.getColor(this, R.color.qc_text_secondary)
+        val gap = dp(5f)
+        val rows = options.chunked(cols)
+        rows.forEachIndexed { rowIdx, rowItems ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    if (rowIdx > 0) topMargin = gap
                 }
             }
-            .setPositiveButton("적용") { _, _ ->
-                SoundPlayer.stopPreviewSound()
-                QuickCallStateRepository.setCategorySoundIndex(category, pickedId, currentRepeat)
-                saveFilterPreferences()
+            for (c in 0 until cols) {
+                if (c < rowItems.size) {
+                    val (key, label) = rowItems[c]
+                    val isSelected = key == selectedKey
+                    val pill = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER
+                        minimumHeight = dp(35f)
+                        setPadding(dp(6f), dp(5f), dp(6f), dp(5f))
+                        background = makePillBg(
+                            fillColor = if (isSelected) activeFillColor else inactiveFill,
+                            strokeColor = if (isSelected) activeStrokeColor else inactiveStroke,
+                            radiusDp = 8f,
+                            strokeWidthDp = if (isSelected) 1.4f else 1f
+                        )
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                            if (c > 0) marginStart = gap
+                        }
+                        setOnClickListener { onSelect(key) }
+                    }
+                    val dotColor = dotColorFn?.invoke(key)
+                    if (dotColor != null) {
+                        val dot = View(this).apply {
+                            background = GradientDrawable().apply {
+                                shape = GradientDrawable.OVAL
+                                setColor(dotColor)
+                                setStroke(dp(0.8f).coerceAtLeast(1), 0x80FFFFFF.toInt())
+                            }
+                            layoutParams = LinearLayout.LayoutParams(dp(8f), dp(8f)).apply {
+                                marginEnd = dp(5f)
+                            }
+                        }
+                        pill.addView(dot)
+                    }
+                    val tv = TextView(this).apply {
+                        text = label
+                        textSize = 10.5f
+                        maxLines = 2
+                        ellipsize = TextUtils.TruncateAt.END
+                        gravity = Gravity.CENTER
+                        setTextColor(if (isSelected) activeTextColor else inactiveText)
+                        if (isSelected) setTypeface(typeface, android.graphics.Typeface.BOLD)
+                        layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.WRAP_CONTENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT
+                        )
+                    }
+                    pill.addView(tv)
+                    row.addView(pill)
+                } else {
+                    val spacer = View(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, 1, 1f).apply {
+                            if (c > 0) marginStart = gap
+                        }
+                    }
+                    row.addView(spacer)
+                }
             }
-            .setNegativeButton("취소") { _, _ ->
-                SoundPlayer.stopPreviewSound()
+            container.addView(row)
+        }
+    }
+
+    private fun renderBannerRepeatRow(state: QuickCallUiState) {
+        val sig = "${state.urgentSoundRepeat}"
+        if (lastBannerRepeatSig == sig) return
+        lastBannerRepeatSig = sig
+
+        val container = binding.layoutBannerRepeatRow
+        container.removeAllViews()
+        val activeFill = ContextCompat.getColor(this, R.color.qc_danger_soft)
+        val activeStroke = ContextCompat.getColor(this, R.color.qc_urgent_red)
+        val inactiveFill = ContextCompat.getColor(this, R.color.qc_surface_muted)
+        val inactiveStroke = ContextCompat.getColor(this, R.color.qc_border)
+        val inactiveText = ContextCompat.getColor(this, R.color.qc_text_secondary)
+        val gap = dp(4f)
+        AlertSoundCatalog.REPEAT_OPTIONS.forEachIndexed { idx, (repVal, repLabel) ->
+            val selected = state.urgentSoundRepeat == repVal
+            val tv = TextView(this).apply {
+                text = repLabel
+                textSize = 11f
+                gravity = Gravity.CENTER
+                minimumHeight = dp(32f)
+                setPadding(dp(2f), dp(4f), dp(2f), dp(4f))
+                setTextColor(if (selected) Color.WHITE else inactiveText)
+                if (selected) setTypeface(typeface, android.graphics.Typeface.BOLD)
+                background = makePillBg(
+                    fillColor = if (selected) activeFill else inactiveFill,
+                    strokeColor = if (selected) activeStroke else inactiveStroke,
+                    radiusDp = 7f,
+                    strokeWidthDp = if (selected) 1.4f else 1f
+                )
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (idx > 0) marginStart = gap
+                }
+                setOnClickListener {
+                    QuickCallStateRepository.setCategorySoundRepeat(AlarmCategory.URGENT, repVal)
+                    saveFilterPreferences()
+                }
             }
-            .show()
+            container.addView(tv)
+        }
+    }
+
+    private fun renderModuleQuickAndTiles(state: QuickCallUiState) {
+        val sig = "${state.opticalModuleMask}|${state.opticalPattern}"
+        if (lastModuleGridSig == sig) return
+        lastModuleGridSig = sig
+
+        val quickMasks = listOf(
+            0b11111111 to "전체",
+            0b00001111 to "좌4",
+            0b11110000 to "우4",
+            0b01010101 to "홀수",
+            0b10101010 to "짝수"
+        )
+        val quickRow = binding.layoutModuleQuickRow
+        quickRow.removeAllViews()
+        val cyanSoft = ContextCompat.getColor(this, R.color.qc_primary_soft)
+        val cyan = ContextCompat.getColor(this, R.color.qc_primary)
+        val inactiveFill = ContextCompat.getColor(this, R.color.qc_surface_muted)
+        val inactiveStroke = ContextCompat.getColor(this, R.color.qc_border)
+        val inactiveText = ContextCompat.getColor(this, R.color.qc_text_secondary)
+        val gap = dp(4f)
+        quickMasks.forEachIndexed { idx, (maskVal, label) ->
+            val selected = (state.opticalModuleMask and 0b11111111) == maskVal
+            val tv = TextView(this).apply {
+                text = label
+                textSize = 10.5f
+                gravity = Gravity.CENTER
+                minimumHeight = dp(30f)
+                setTextColor(if (selected) Color.WHITE else inactiveText)
+                if (selected) setTypeface(typeface, android.graphics.Typeface.BOLD)
+                background = makePillBg(
+                    fillColor = if (selected) cyanSoft else inactiveFill,
+                    strokeColor = if (selected) cyan else inactiveStroke,
+                    radiusDp = 6f,
+                    strokeWidthDp = if (selected) 1.3f else 1f
+                )
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (idx > 0) marginStart = gap
+                }
+                setOnClickListener {
+                    QuickCallStateRepository.setOpticalModuleMask(maskVal)
+                    saveFilterPreferences()
+                }
+            }
+            quickRow.addView(tv)
+        }
+
+        val grid = binding.layoutModuleTilesGrid
+        grid.removeAllViews()
+        val dimStrip = Color.parseColor("#1E293B")
+        for (rowIdx in 0 until 2) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    if (rowIdx > 0) topMargin = dp(5f)
+                }
+            }
+            for (colIdx in 0 until 4) {
+                val modIdx = rowIdx * 4 + colIdx
+                val on = ((state.opticalModuleMask shr modIdx) and 1) == 1
+                val stripColor = if (on) moduleStripColor(state.opticalPattern, modIdx) else dimStrip
+                val tile = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    setPadding(dp(4f), dp(6f), dp(4f), dp(5f))
+                    background = makePillBg(
+                        fillColor = if (on) ContextCompat.getColor(this@MainActivity, R.color.qc_surface_elevated) else inactiveFill,
+                        strokeColor = if (on) stripColor else inactiveStroke,
+                        radiusDp = 8f,
+                        strokeWidthDp = if (on) 1.4f else 1f
+                    )
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        if (colIdx > 0) marginStart = dp(5f)
+                    }
+                    setOnClickListener {
+                        QuickCallStateRepository.toggleOpticalModuleBit(modIdx)
+                        saveFilterPreferences()
+                    }
+                }
+                val tvMod = TextView(this).apply {
+                    text = "M${modIdx + 1}"
+                    textSize = 11.5f
+                    gravity = Gravity.CENTER
+                    setTextColor(if (on) Color.WHITE else inactiveText)
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                }
+                val tvStatus = TextView(this).apply {
+                    text = if (on) "ON" else "OFF"
+                    textSize = 9.5f
+                    gravity = Gravity.CENTER
+                    setTextColor(if (on) stripColor else ContextCompat.getColor(this@MainActivity, R.color.qc_text_muted))
+                }
+                val bar = View(this).apply {
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = dp(2f).toFloat()
+                        setColor(stripColor)
+                    }
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(4f)).apply {
+                        topMargin = dp(4f)
+                    }
+                }
+                tile.addView(tvMod)
+                tile.addView(tvStatus)
+                tile.addView(bar)
+                row.addView(tile)
+            }
+            grid.addView(row)
+        }
+    }
+
+    private fun renderLensStyleGrid(state: QuickCallUiState) {
+        val sig = "${state.opticalLensStyle}|${state.opticalLensColor}"
+        if (lastLensStyleGridSig == sig) return
+        lastLensStyleGridSig = sig
+
+        val grid = binding.layoutLensStyleGrid
+        grid.removeAllViews()
+        val activeFill = ContextCompat.getColor(this, R.color.qc_danger_soft)
+        val activeStroke = ContextCompat.getColor(this, R.color.qc_urgent_red)
+        val inactiveFill = ContextCompat.getColor(this, R.color.qc_surface_muted)
+        val inactiveStroke = ContextCompat.getColor(this, R.color.qc_border)
+        val inactiveText = ContextCompat.getColor(this, R.color.qc_text_secondary)
+        val tint = swatchColorForKey(state.opticalLensColor) ?: Color.parseColor("#FB7185")
+        val gap = dp(5f)
+
+        BannerSpecRenderer.OpticalCatalog.LENS_STYLES.chunked(4).forEachIndexed { rowIdx, rowItems ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    if (rowIdx > 0) topMargin = gap
+                }
+            }
+            rowItems.forEachIndexed { colIdx, (key, label) ->
+                val selected = key == state.opticalLensStyle
+                val tile = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    setPadding(dp(3f), dp(6f), dp(3f), dp(5f))
+                    background = makePillBg(
+                        fillColor = if (selected) activeFill else inactiveFill,
+                        strokeColor = if (selected) activeStroke else inactiveStroke,
+                        radiusDp = 8f,
+                        strokeWidthDp = if (selected) 1.5f else 1f
+                    )
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        if (colIdx > 0) marginStart = gap
+                    }
+                    setOnClickListener {
+                        QuickCallStateRepository.setOpticalLensStyle(key)
+                        saveFilterPreferences()
+                    }
+                }
+                val icon = OpticalLensIconView(this).apply {
+                    setLens(key, if (selected) Color.WHITE else tint)
+                    layoutParams = LinearLayout.LayoutParams(dp(24f), dp(24f))
+                }
+                val tv = TextView(this).apply {
+                    text = label
+                    textSize = 9.5f
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    gravity = Gravity.CENTER
+                    setTextColor(if (selected) Color.WHITE else inactiveText)
+                    if (selected) setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        topMargin = dp(3f)
+                    }
+                }
+                tile.addView(icon)
+                tile.addView(tv)
+                row.addView(tile)
+            }
+            grid.addView(row)
+        }
+    }
+
+    private fun renderSound40Center(state: QuickCallUiState) {
+        fun shortSoundLabel(idx: Int): String =
+            AlertSoundCatalog.findById(idx)?.name ?: "시스템 기본"
+
+        binding.btnSoundTargetUrgent.text = "긴급 알림음\n${shortSoundLabel(state.urgentSoundIndex)}"
+        binding.btnSoundTargetConfirm.text = "확인 알림음\n${shortSoundLabel(state.confirmSoundIndex)}"
+        binding.btnSoundTargetSmall.text = "소액 알림음\n${shortSoundLabel(state.smallSoundIndex)}"
+
+        styleTabButton(
+            binding.btnSoundTargetUrgent,
+            activeSoundTarget == AlarmCategory.URGENT,
+            ContextCompat.getColor(this, R.color.qc_danger_soft),
+            ContextCompat.getColor(this, R.color.qc_urgent_red)
+        )
+        styleTabButton(
+            binding.btnSoundTargetConfirm,
+            activeSoundTarget == AlarmCategory.CHECK,
+            ContextCompat.getColor(this, R.color.qc_primary_soft),
+            ContextCompat.getColor(this, R.color.qc_primary)
+        )
+        styleTabButton(
+            binding.btnSoundTargetSmall,
+            activeSoundTarget == AlarmCategory.SMALL_PRICE,
+            ContextCompat.getColor(this, R.color.qc_teal_soft),
+            ContextCompat.getColor(this, R.color.qc_teal)
+        )
+
+        val (currentSoundId, currentRepeat) = when (activeSoundTarget) {
+            AlarmCategory.URGENT -> state.urgentSoundIndex to state.urgentSoundRepeat
+            AlarmCategory.CHECK -> state.confirmSoundIndex to state.confirmSoundRepeat
+            AlarmCategory.SMALL_PRICE -> state.smallSoundIndex to state.smallSoundRepeat
+        }
+        val targetLabel = when (activeSoundTarget) {
+            AlarmCategory.URGENT -> "긴급 알림음"
+            AlarmCategory.CHECK -> "확인 알림음"
+            AlarmCategory.SMALL_PRICE -> "소액 알림음"
+        }
+        binding.tvSoundRepeatLabel.text = "반복 횟수 ($targetLabel · 현재 ${AlertSoundCatalog.repeatLabel(currentRepeat)})"
+
+        val sig = "$activeSoundTarget|$activeSoundCat|$currentSoundId|$currentRepeat"
+        if (lastSoundGridSig == sig) return
+        lastSoundGridSig = sig
+
+        val accentFill = when (activeSoundTarget) {
+            AlarmCategory.URGENT -> ContextCompat.getColor(this, R.color.qc_danger_soft)
+            AlarmCategory.CHECK -> ContextCompat.getColor(this, R.color.qc_primary_soft)
+            AlarmCategory.SMALL_PRICE -> ContextCompat.getColor(this, R.color.qc_teal_soft)
+        }
+        val accentStroke = when (activeSoundTarget) {
+            AlarmCategory.URGENT -> ContextCompat.getColor(this, R.color.qc_urgent_red)
+            AlarmCategory.CHECK -> ContextCompat.getColor(this, R.color.qc_primary)
+            AlarmCategory.SMALL_PRICE -> ContextCompat.getColor(this, R.color.qc_teal)
+        }
+        val inactiveFill = ContextCompat.getColor(this, R.color.qc_surface_muted)
+        val inactiveStroke = ContextCompat.getColor(this, R.color.qc_border)
+        val inactiveText = ContextCompat.getColor(this, R.color.qc_text_secondary)
+        val mutedText = ContextCompat.getColor(this, R.color.qc_text_muted)
+
+        // Category tabs (-1: 시스템, 0: 전자10, 1: 더블10, 2: 단타10, 3: 프리10)
+        val catTabs = listOf(
+            -1 to "기본",
+            0 to "전자10",
+            1 to "더블10",
+            2 to "단타10",
+            3 to "프리10"
+        )
+        val catContainer = binding.layoutSoundCatTabs
+        catContainer.removeAllViews()
+        val catRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        catTabs.forEachIndexed { idx, (catId, label) ->
+            val selected = activeSoundCat == catId
+            val tv = TextView(this).apply {
+                text = label
+                textSize = 10.5f
+                gravity = Gravity.CENTER
+                minimumHeight = dp(32f)
+                setTextColor(if (selected) Color.WHITE else inactiveText)
+                if (selected) setTypeface(typeface, android.graphics.Typeface.BOLD)
+                background = makePillBg(
+                    fillColor = if (selected) accentFill else inactiveFill,
+                    strokeColor = if (selected) accentStroke else inactiveStroke,
+                    radiusDp = 7f,
+                    strokeWidthDp = if (selected) 1.4f else 1f
+                )
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (idx > 0) marginStart = dp(4f)
+                }
+                setOnClickListener {
+                    activeSoundCat = catId
+                    lastSoundGridSig = null
+                    renderSound40Center(QuickCallStateRepository.uiState.value)
+                }
+            }
+            catRow.addView(tv)
+        }
+        catContainer.addView(catRow)
+
+        // 2-column sound cards grid
+        val cardsGrid = binding.layoutSoundCardsGrid
+        cardsGrid.removeAllViews()
+        if (activeSoundCat == -1) {
+            val selected = currentSoundId == AlertSoundCatalog.SYSTEM_DEFAULT_ID
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
+                background = makePillBg(
+                    fillColor = if (selected) accentFill else inactiveFill,
+                    strokeColor = if (selected) accentStroke else inactiveStroke,
+                    radiusDp = 8f,
+                    strokeWidthDp = if (selected) 1.5f else 1f
+                )
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+                setOnClickListener {
+                    SoundPlayer.stopPreviewSound()
+                    QuickCallStateRepository.setCategorySoundIndex(activeSoundTarget, AlertSoundCatalog.SYSTEM_DEFAULT_ID, currentRepeat)
+                    saveFilterPreferences()
+                }
+            }
+            card.addView(TextView(this).apply {
+                text = "시스템 기본 알림음 (안드로이드 기본 채널)"
+                textSize = 12f
+                setTextColor(if (selected) Color.WHITE else inactiveText)
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+            })
+            card.addView(TextView(this).apply {
+                text = "기기 설정의 기본 알림 사운드 사용"
+                textSize = 10.5f
+                setTextColor(mutedText)
+            })
+            cardsGrid.addView(card)
+        } else {
+            val catSounds = AlertSoundCatalog.SOUNDS.filter { it.categoryIndex == activeSoundCat }
+            catSounds.chunked(2).forEachIndexed { rowIdx, pair ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        if (rowIdx > 0) topMargin = dp(5f)
+                    }
+                }
+                pair.forEachIndexed { colIdx, spec ->
+                    val selected = spec.id == currentSoundId
+                    val card = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(9f), dp(7f), dp(9f), dp(7f))
+                        background = makePillBg(
+                            fillColor = if (selected) accentFill else inactiveFill,
+                            strokeColor = if (selected) accentStroke else inactiveStroke,
+                            radiusDp = 8f,
+                            strokeWidthDp = if (selected) 1.5f else 1f
+                        )
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                            if (colIdx > 0) marginStart = dp(5f)
+                        }
+                        setOnClickListener {
+                            QuickCallStateRepository.setCategorySoundIndex(activeSoundTarget, spec.id, currentRepeat)
+                            saveFilterPreferences()
+                            SoundPlayer.previewAlertSound(applicationContext, spec.id, 1)
+                        }
+                    }
+                    card.addView(TextView(this).apply {
+                        text = "#${String.format(Locale.US, "%02d", spec.number)} · ${spec.name}"
+                        textSize = 11f
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                        setTextColor(if (selected) Color.WHITE else ContextCompat.getColor(this@MainActivity, R.color.qc_text_primary))
+                        if (selected) setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    })
+                    card.addView(TextView(this).apply {
+                        val secStr = String.format(Locale.US, "%.2fs", spec.durationMs / 1000.0)
+                        text = "$secStr · ${spec.peakFreqHz}Hz"
+                        textSize = 9.5f
+                        setTextColor(if (selected) accentStroke else mutedText)
+                    })
+                    row.addView(card)
+                }
+                cardsGrid.addView(row)
+            }
+        }
+
+        // Repeat buttons grid (6 options)
+        val repGrid = binding.layoutSoundRepeatGrid
+        repGrid.removeAllViews()
+        AlertSoundCatalog.REPEAT_OPTIONS.forEachIndexed { idx, (repVal, repLabel) ->
+            val selected = currentRepeat == repVal
+            val tv = TextView(this).apply {
+                text = repLabel
+                textSize = 11f
+                gravity = Gravity.CENTER
+                minimumHeight = dp(32f)
+                setTextColor(if (selected) Color.WHITE else inactiveText)
+                if (selected) setTypeface(typeface, android.graphics.Typeface.BOLD)
+                background = makePillBg(
+                    fillColor = if (selected) accentFill else inactiveFill,
+                    strokeColor = if (selected) accentStroke else inactiveStroke,
+                    radiusDp = 7f,
+                    strokeWidthDp = if (selected) 1.4f else 1f
+                )
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (idx > 0) marginStart = dp(4f)
+                }
+                setOnClickListener {
+                    QuickCallStateRepository.setCategorySoundRepeat(activeSoundTarget, repVal)
+                    saveFilterPreferences()
+                }
+            }
+            repGrid.addView(tv)
+        }
     }
 
     private fun openNotificationChannelSettings(channelId: String) {
@@ -1754,10 +2254,22 @@ class MainActivity : AppCompatActivity() {
         binding.tvUrgentTargetApps.text = "긴급알람 적용 앱: ${state.urgentTargetAppSummary}"
         binding.btnUrgentResetApps.isEnabled = !state.urgentTargetAllApps
 
-        // 1-B. 긴급 경보 스타일·연출·표시 시간·딥러닝 상태 렌더
+        // 1-B. 긴급 경보 스타일·연출·표시 시간·광학 LED 바·알림음40·딥러닝 상태 렌더
+        val redSoft = ContextCompat.getColor(this, R.color.qc_danger_soft)
+        val redStroke = ContextCompat.getColor(this, R.color.qc_urgent_red)
+        val cyanSoft = ContextCompat.getColor(this, R.color.qc_primary_soft)
+        val cyanStroke = ContextCompat.getColor(this, R.color.qc_primary)
+
+        binding.tvUrgentCenterStatus.text =
+            "경보 대기 중 · 쿨타임 ${state.urgentCooldownSeconds}초 · 반복 ${AlertSoundCatalog.repeatLabel(state.urgentSoundRepeat)} · 시뮬레이터 1:1"
         binding.tvUrgentStyleSummary.text = "긴급 경보 디자인: ${state.urgentAlertStyle.labelKo}"
-        binding.btnUrgentStylePremium.alpha = if (state.urgentAlertStyle == UrgentAlertStyle.PREMIUM_HUD) 1.0f else 0.55f
-        binding.btnUrgentStyleRedAlert.alpha = if (state.urgentAlertStyle == UrgentAlertStyle.RED_ALERT_CARD) 1.0f else 0.55f
+        styleTabButton(binding.btnUrgentStylePremium, state.urgentAlertStyle == UrgentAlertStyle.PREMIUM_HUD, redSoft, redStroke)
+        styleTabButton(binding.btnUrgentStyleRedAlert, state.urgentAlertStyle == UrgentAlertStyle.RED_ALERT_CARD, redSoft, redStroke)
+
+        binding.tvBannerRepeatSoundName.text =
+            "${AlertSoundCatalog.displayName(state.urgentSoundIndex)} (${AlertSoundCatalog.repeatLabel(state.urgentSoundRepeat)})"
+        renderBannerRepeatRow(state)
+
         if (binding.switchUrgentIntroEnabled.isChecked != state.urgentIntroEnabled) {
             restoringPrefs = true
             binding.switchUrgentIntroEnabled.isChecked = state.urgentIntroEnabled
@@ -1781,10 +2293,13 @@ class MainActivity : AppCompatActivity() {
         } else {
             "${state.urgentDisplaySeconds}초"
         }
-        binding.tvUrgentDurationLabel.text = "경보 표시 시간: $durLabel · 배너 터치 시 즉시 종료 · 다중 오더 7초 페이지 전환(3분)"
-        binding.btnUrgentDur5.alpha = if (state.urgentDisplaySeconds == 30) 1.0f else 0.55f
-        binding.btnUrgentDur8.alpha = if (state.urgentDisplaySeconds == 60) 1.0f else 0.55f
-        binding.btnUrgentDur12.alpha = if (state.urgentDisplaySeconds == 180) 1.0f else 0.55f
+        binding.tvUrgentDurationLabel.text = "경보 표시 시간: $durLabel · 배너 터치 즉시 종료"
+        styleTabButton(binding.btnUrgentDur5, state.urgentDisplaySeconds == 30, redSoft, redStroke)
+        styleTabButton(binding.btnUrgentDur8, state.urgentDisplaySeconds == 60, redSoft, redStroke)
+        styleTabButton(binding.btnUrgentDur12, state.urgentDisplaySeconds == 180, redSoft, redStroke)
+        binding.btnUrgentCooldownCycle.text = "쿨타임 ${state.urgentCooldownSeconds}초"
+        styleTabButton(binding.btnUrgentCooldownCycle, false, cyanSoft, cyanStroke)
+
         if (binding.switchUrgentCalmMode.isChecked != state.urgentCalmMode) {
             restoringPrefs = true
             binding.switchUrgentCalmMode.isChecked = state.urgentCalmMode
@@ -1800,53 +2315,153 @@ class MainActivity : AppCompatActivity() {
             binding.switchOpticalHazardStripe.isChecked = state.opticalHazardStripe
             restoringPrefs = false
         }
-        binding.btnOptPoliceRb.alpha = if (state.opticalPreset == "police_rb") 1.0f else 0.52f
-        binding.btnOptLocalizer.alpha = if (state.opticalPreset == "localizer") 1.0f else 0.52f
-        binding.btnOptSearchlight.alpha = if (state.opticalPreset == "searchlight") 1.0f else 0.52f
-        binding.btnOptFourHazard.alpha = if (state.opticalPreset == "four_hazard") 1.0f else 0.52f
-        binding.btnOptSteadyAll.alpha = if (state.opticalPreset == "steady_all") 1.0f else 0.52f
-        binding.btnOptLaserScan.alpha = if (state.opticalPreset == "laser_scan") 1.0f else 0.52f
+        styleTabButton(binding.btnOptSteadyAll, state.opticalPreset == "steady_all", cyanSoft, cyanStroke)
+        styleTabButton(binding.btnOptPoliceRb, state.opticalPreset == "police_rb", redSoft, redStroke)
+        styleTabButton(binding.btnOptLocalizer, state.opticalPreset == "localizer", cyanSoft, cyanStroke)
+        styleTabButton(binding.btnOptSearchlight, state.opticalPreset == "searchlight", cyanSoft, cyanStroke)
+        styleTabButton(binding.btnOptFourHazard, state.opticalPreset == "four_hazard", redSoft, redStroke)
+        styleTabButton(binding.btnOptLaserScan, state.opticalPreset == "laser_scan", cyanSoft, cyanStroke)
 
-        val modBtns = listOf(
-            binding.btnOptMod1, binding.btnOptMod2, binding.btnOptMod3, binding.btnOptMod4,
-            binding.btnOptMod5, binding.btnOptMod6, binding.btnOptMod7, binding.btnOptMod8
-        )
         var activeModCount = 0
-        modBtns.forEachIndexed { idx, btn ->
-            val on = ((state.opticalModuleMask shr idx) and 1) == 1
-            if (on) activeModCount++
-            btn.alpha = if (on) 1.0f else 0.35f
-            btn.strokeColor = ColorStateList.valueOf(
-                ContextCompat.getColor(this, if (on) R.color.qc_primary else R.color.qc_border_subtle)
-            )
+        for (idx in 0 until 8) {
+            if (((state.opticalModuleMask shr idx) and 1) == 1) activeModCount++
         }
-        binding.tvOpticalMaskLabel.text = "개별 모듈 토글 (${activeModCount}/8 활성)"
+        binding.tvOpticalMaskLabel.text = "8모듈 개별 빛 ON/OFF (${activeModCount}/8 활성)"
+        renderModuleQuickAndTiles(state)
 
         val patternLabel = BannerSpecRenderer.OpticalCatalog.labelOf(BannerSpecRenderer.OpticalCatalog.PATTERNS, state.opticalPattern)
-        val speedLabel = BannerSpecRenderer.OpticalCatalog.labelOf(BannerSpecRenderer.OpticalCatalog.SPEEDS, state.opticalStrobeSpeed)
-        val frameModeLabel = BannerSpecRenderer.OpticalCatalog.labelOf(BannerSpecRenderer.OpticalCatalog.FRAME_MODES, state.opticalFrameMode)
-        val frameColorLabel = BannerSpecRenderer.OpticalCatalog.labelOf(BannerSpecRenderer.OpticalCatalog.FRAME_COLORS, state.opticalFrameColor)
         val lensStyleLabel = BannerSpecRenderer.OpticalCatalog.labelOf(BannerSpecRenderer.OpticalCatalog.LENS_STYLES, state.opticalLensStyle)
-        val lensStrobeLabel = BannerSpecRenderer.OpticalCatalog.labelOf(BannerSpecRenderer.OpticalCatalog.LENS_STROBES, state.opticalLensStrobe)
-        val lensColorLabel = BannerSpecRenderer.OpticalCatalog.labelOf(BannerSpecRenderer.OpticalCatalog.LENS_COLORS, state.opticalLensColor)
-        val cellFillLabel = BannerSpecRenderer.OpticalCatalog.labelOf(BannerSpecRenderer.OpticalCatalog.CELL_FILLS, state.opticalCellFillMode)
-        val dotLabel = BannerSpecRenderer.OpticalCatalog.labelOf(BannerSpecRenderer.OpticalCatalog.DOT_MODES, state.opticalDotMatrix)
 
-        binding.btnOptPatternPicker.text = "패턴(18): $patternLabel"
-        binding.btnOptSpeedPicker.text = "속도: $speedLabel"
-        binding.btnOptFrameModePicker.text = "프레임: $frameModeLabel"
-        binding.btnOptFrameColorPicker.text = "프레임색: $frameColorLabel"
+        if (lastSpeedGridSig != state.opticalStrobeSpeed) {
+            lastSpeedGridSig = state.opticalStrobeSpeed
+            renderOptionGrid(
+                container = binding.layoutSpeedGrid,
+                cols = 4,
+                options = BannerSpecRenderer.OpticalCatalog.SPEEDS,
+                selectedKey = state.opticalStrobeSpeed,
+                activeFillColor = cyanSoft,
+                activeStrokeColor = cyanStroke,
+                activeTextColor = Color.WHITE
+            ) {
+                QuickCallStateRepository.setOpticalStrobeSpeed(it)
+                saveFilterPreferences()
+            }
+        }
+        if (lastPatternGridSig != state.opticalPattern) {
+            lastPatternGridSig = state.opticalPattern
+            renderOptionGrid(
+                container = binding.layoutPatternGrid,
+                cols = 3,
+                options = BannerSpecRenderer.OpticalCatalog.PATTERNS,
+                selectedKey = state.opticalPattern,
+                activeFillColor = cyanSoft,
+                activeStrokeColor = cyanStroke,
+                activeTextColor = Color.WHITE
+            ) {
+                QuickCallStateRepository.setOpticalPattern(it)
+                saveFilterPreferences()
+            }
+        }
+        if (lastFrameModeGridSig != state.opticalFrameMode) {
+            lastFrameModeGridSig = state.opticalFrameMode
+            renderOptionGrid(
+                container = binding.layoutFrameModeGrid,
+                cols = 2,
+                options = BannerSpecRenderer.OpticalCatalog.FRAME_MODES,
+                selectedKey = state.opticalFrameMode,
+                activeFillColor = redSoft,
+                activeStrokeColor = redStroke,
+                activeTextColor = Color.WHITE
+            ) {
+                QuickCallStateRepository.setOpticalFrameMode(it)
+                saveFilterPreferences()
+            }
+        }
+        if (lastFrameColorGridSig != state.opticalFrameColor) {
+            lastFrameColorGridSig = state.opticalFrameColor
+            renderOptionGrid(
+                container = binding.layoutFrameColorGrid,
+                cols = 3,
+                options = BannerSpecRenderer.OpticalCatalog.FRAME_COLORS,
+                selectedKey = state.opticalFrameColor,
+                activeFillColor = redSoft,
+                activeStrokeColor = redStroke,
+                activeTextColor = Color.WHITE,
+                dotColorFn = ::swatchColorForKey
+            ) {
+                QuickCallStateRepository.setOpticalFrameColor(it)
+                saveFilterPreferences()
+            }
+        }
+
         if (binding.switchOpticalLensEnabled.isChecked != state.opticalLensEnabled) {
             restoringPrefs = true
             binding.switchOpticalLensEnabled.isChecked = state.opticalLensEnabled
             restoringPrefs = false
         }
-        binding.btnOptLensStylePicker.text = "기호(16): $lensStyleLabel"
-        binding.btnOptLensStrobePicker.text = "점멸: $lensStrobeLabel"
-        binding.btnOptLensColorPicker.text = "기호색: $lensColorLabel"
-        binding.btnOptCellFillPicker.text = "채움: $cellFillLabel"
-        binding.btnOptDotMatrixPicker.text = "도트: $dotLabel"
-        binding.btnUrgentCooldownCycle.text = "쿨다운: ${state.urgentCooldownSeconds}초"
+        renderLensStyleGrid(state)
+
+        if (lastLensStrobeGridSig != state.opticalLensStrobe) {
+            lastLensStrobeGridSig = state.opticalLensStrobe
+            renderOptionGrid(
+                container = binding.layoutLensStrobeGrid,
+                cols = 3,
+                options = BannerSpecRenderer.OpticalCatalog.LENS_STROBES,
+                selectedKey = state.opticalLensStrobe,
+                activeFillColor = cyanSoft,
+                activeStrokeColor = cyanStroke,
+                activeTextColor = Color.WHITE
+            ) {
+                QuickCallStateRepository.setOpticalLensStrobe(it)
+                saveFilterPreferences()
+            }
+        }
+        if (lastLensColorGridSig != state.opticalLensColor) {
+            lastLensColorGridSig = state.opticalLensColor
+            renderOptionGrid(
+                container = binding.layoutLensColorGrid,
+                cols = 4,
+                options = BannerSpecRenderer.OpticalCatalog.LENS_COLORS,
+                selectedKey = state.opticalLensColor,
+                activeFillColor = cyanSoft,
+                activeStrokeColor = cyanStroke,
+                activeTextColor = Color.WHITE,
+                dotColorFn = ::swatchColorForKey
+            ) {
+                QuickCallStateRepository.setOpticalLensColor(it)
+                saveFilterPreferences()
+            }
+        }
+        if (lastCellFillGridSig != state.opticalCellFillMode) {
+            lastCellFillGridSig = state.opticalCellFillMode
+            renderOptionGrid(
+                container = binding.layoutCellFillGrid,
+                cols = 3,
+                options = BannerSpecRenderer.OpticalCatalog.CELL_FILLS,
+                selectedKey = state.opticalCellFillMode,
+                activeFillColor = redSoft,
+                activeStrokeColor = redStroke,
+                activeTextColor = Color.WHITE
+            ) {
+                QuickCallStateRepository.setOpticalCellFillMode(it)
+                saveFilterPreferences()
+            }
+        }
+        if (lastDotMatrixGridSig != state.opticalDotMatrix) {
+            lastDotMatrixGridSig = state.opticalDotMatrix
+            renderOptionGrid(
+                container = binding.layoutDotMatrixGrid,
+                cols = 3,
+                options = BannerSpecRenderer.OpticalCatalog.DOT_MODES,
+                selectedKey = state.opticalDotMatrix,
+                activeFillColor = redSoft,
+                activeStrokeColor = redStroke,
+                activeTextColor = Color.WHITE
+            ) {
+                QuickCallStateRepository.setOpticalDotMatrix(it)
+                saveFilterPreferences()
+            }
+        }
 
         binding.tvOptBrightLabel.text = "광학 바 휘도(밝기): ${state.opticalBrightnessPct}%"
         val brightProg = (state.opticalBrightnessPct - 80).coerceIn(0, 120)
@@ -1871,6 +2486,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.tvOpticalPreviewCaption.text = "LIVE LED · $patternLabel · $lensStyleLabel · ${activeModCount}/8"
+        binding.tvOpticalSpecBadge.text = "${state.opticalBrightnessPct}% · ${state.opticalGlowPct}%"
         binding.liveOpticalPreview.updateConfig(
             BannerSpecRenderer.UrgentVisualConfig(
                 style = state.urgentAlertStyle,
@@ -1902,12 +2518,7 @@ class MainActivity : AppCompatActivity() {
             calm = state.urgentCalmMode
         )
 
-        binding.btnPickUrgentSound40.text = "긴급음: ${AlertSoundCatalog.displayName(state.urgentSoundIndex)}"
-        binding.btnUrgentSoundRepeat.text = AlertSoundCatalog.repeatLabel(state.urgentSoundRepeat)
-        binding.btnPickConfirmSound40.text = "확인음: ${AlertSoundCatalog.displayName(state.confirmSoundIndex)}"
-        binding.btnConfirmSoundRepeat.text = AlertSoundCatalog.repeatLabel(state.confirmSoundRepeat)
-        binding.btnPickSmallSound40.text = "소액음: ${AlertSoundCatalog.displayName(state.smallSoundIndex)}"
-        binding.btnSmallSoundRepeat.text = AlertSoundCatalog.repeatLabel(state.smallSoundRepeat)
+        renderSound40Center(state)
 
         if (binding.switchUrgentAutoCaptureDl.isChecked != state.urgentAutoCaptureLearningEnabled) {
             restoringPrefs = true
@@ -1915,6 +2526,10 @@ class MainActivity : AppCompatActivity() {
             restoringPrefs = false
         }
         val boostSign = if (state.dlLastBoostPoints >= 0) "+" else ""
+        binding.tvDlKpiCaptured.text = "${state.dlCapturedCount}장"
+        binding.tvDlKpiAccuracy.text = "${state.dlAccuracyPct}%"
+        binding.tvDlKpiBoost.text = "${boostSign}${state.dlLastBoostPoints}p"
+        binding.tvDlKpiTrained.text = "${state.dlTrainedSteps}회"
         binding.tvDlStatsSummary.text =
             "온디바이스 신경망(16→12→8→1): 저장 캡처 ${state.dlCapturedCount}장 · 학습 ${state.dlTrainedSteps}회 · 신뢰 정확도 ${state.dlAccuracyPct}% · 보정 ${boostSign}${state.dlLastBoostPoints}p"
         val sampleProposal = AlertSampleLogger.computeThresholdProposal(applicationContext)
@@ -1974,14 +2589,10 @@ class MainActivity : AppCompatActivity() {
             restoringPrefs = false
         }
         binding.tvAutoTouchStatus.text = state.autoTouchStatusMessage
-        binding.btnHudModeStatusBar.alpha =
-            if (state.autoTouchBannerMode == AutoTouchBannerMode.STATUS_BAR) 1.0f else 0.52f
-        binding.btnHudModeNotification.alpha =
-            if (state.autoTouchBannerMode == AutoTouchBannerMode.NOTIFICATION_ONLY) 1.0f else 0.52f
-        binding.btnHudModeMicro.alpha =
-            if (state.autoTouchBannerMode == AutoTouchBannerMode.MICRO_PILL) 1.0f else 0.52f
-        binding.btnHudModeExpanded.alpha =
-            if (state.autoTouchBannerMode == AutoTouchBannerMode.EXPANDED) 1.0f else 0.52f
+        styleTabButton(binding.btnHudModeStatusBar, state.autoTouchBannerMode == AutoTouchBannerMode.STATUS_BAR, cyanSoft, cyanStroke)
+        styleTabButton(binding.btnHudModeNotification, state.autoTouchBannerMode == AutoTouchBannerMode.NOTIFICATION_ONLY, cyanSoft, cyanStroke)
+        styleTabButton(binding.btnHudModeMicro, state.autoTouchBannerMode == AutoTouchBannerMode.MICRO_PILL, cyanSoft, cyanStroke)
+        styleTabButton(binding.btnHudModeExpanded, state.autoTouchBannerMode == AutoTouchBannerMode.EXPANDED, cyanSoft, cyanStroke)
         val floodInfo = if (state.urgentFloodBlockedCount > 0) {
             " · 폭주 차단 ${state.urgentFloodBlockedCount}건"
         } else {
@@ -1995,12 +2606,9 @@ class MainActivity : AppCompatActivity() {
             binding.switchUrgentFloodGuard.isChecked = state.urgentFloodGuardEnabled
             restoringPrefs = false
         }
-        binding.btnFloodStrict.alpha =
-            if (state.urgentFloodGuardEnabled && state.urgentFloodCooldownMs >= 3_500L && state.urgentFloodMaxInWindow == 1) 1.0f else 0.55f
-        binding.btnFloodStandard.alpha =
-            if (state.urgentFloodGuardEnabled && state.urgentFloodCooldownMs in 2_000L..3_000L && state.urgentFloodMaxInWindow == 2) 1.0f else 0.55f
-        binding.btnFloodRelaxed.alpha =
-            if (state.urgentFloodGuardEnabled && state.urgentFloodCooldownMs <= 1_500L && state.urgentFloodMaxInWindow >= 4) 1.0f else 0.55f
+        styleTabButton(binding.btnFloodStrict, state.urgentFloodGuardEnabled && state.urgentFloodCooldownMs >= 3_500L && state.urgentFloodMaxInWindow == 1, redSoft, redStroke)
+        styleTabButton(binding.btnFloodStandard, state.urgentFloodGuardEnabled && state.urgentFloodCooldownMs in 2_000L..3_000L && state.urgentFloodMaxInWindow == 2, cyanSoft, cyanStroke)
+        styleTabButton(binding.btnFloodRelaxed, state.urgentFloodGuardEnabled && state.urgentFloodCooldownMs <= 1_500L && state.urgentFloodMaxInWindow >= 4, cyanSoft, cyanStroke)
         binding.tvFloodLimitSummary.text = if (state.urgentFloodGuardEnabled) {
             val secStr = String.format(java.util.Locale.US, "%.1f초", state.urgentFloodCooldownMs / 1000.0)
             "폭주 제한: 켜짐 (최소 간격 $secStr · 20초 최대 ${state.urgentFloodMaxInWindow}건 · 차단 ${state.urgentFloodBlockedCount}건)"

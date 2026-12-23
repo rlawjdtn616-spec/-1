@@ -24,6 +24,8 @@ class LiveOpticalPreviewView @JvmOverloads constructor(
     private var animator: ValueAnimator? = null
 
     init {
+        clipChildren = false
+        clipToPadding = false
         addView(
             lightbarView,
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)

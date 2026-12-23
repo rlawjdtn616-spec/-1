@@ -199,10 +199,10 @@ enum class AlarmCategory {
 }
 
 object QuickCallStateRepository {
-    const val APP_VERSION = "1.9.0"
-    const val APP_VERSION_CODE = 15
+    const val APP_VERSION = "1.9.1"
+    const val APP_VERSION_CODE = 16
     const val VERSION_CHANGELOG_INLINE =
-        "전문 알림음 40종 내장(반복재생) · 8모듈 LED 18패턴/프레임/16렌즈/실시간 미리보기 · 신뢰도·폭주 검증 패널 전면 이식"
+        "다크 전술 HUD 1:1 전면 개편 · 배너·LED 4개 서브탭 인라인 그리드(16종 벡터 렌즈·M1~M8 컬러 타일·알림음40) · 방사형 네온 블룸 & 4-KPI 딥러닝 대시보드"
 
     private val _uiState = MutableStateFlow(QuickCallUiState())
     val uiState: StateFlow<QuickCallUiState> = _uiState.asStateFlow()

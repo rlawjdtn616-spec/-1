@@ -1,31 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- App UI & theme tokens (high-contrast clean palette matching web simulator) -->
-    <color name="qc_bg">#F1F5F9</color>
-    <color name="qc_surface">#FFFFFF</color>
-    <color name="qc_surface_muted">#F8FAFC</color>
-    <color name="qc_header_bg">#0F172A</color>
+    <!-- Dark Tactical HUD Theme Tokens (1:1 parity with Web Simulator) -->
+    <color name="qc_bg">#050811</color>
+    <color name="qc_surface">#0A101E</color>
+    <color name="qc_surface_muted">#0E1629</color>
+    <color name="qc_surface_elevated">#121C33</color>
+    <color name="qc_header_bg">#080D1A</color>
     <color name="qc_header_border">#1E293B</color>
     <color name="qc_header_accent">#38BDF8</color>
-    <color name="qc_border">#CBD5E1</color>
-    <color name="qc_border_subtle">#E2E8F0</color>
-    <color name="qc_text_primary">#0F172A</color>
-    <color name="qc_text_secondary">#475569</color>
-    <color name="qc_primary">#1D4ED8</color>
-    <color name="qc_primary_soft">#EFF6FF</color>
-    <color name="qc_success">#15803D</color>
-    <color name="qc_teal">#0F766E</color>
-    <color name="qc_teal_soft">#F0FDFA</color>
-    <color name="qc_teal_border">#99F6E4</color>
-    <color name="qc_warning">#B45309</color>
-    <color name="qc_danger">#B91C1C</color>
-    <color name="qc_danger_soft">#FEF2F2</color>
-    <color name="qc_danger_border">#FECACA</color>
-    <color name="qc_urgent_red">#DC2626</color>
-    <color name="qc_urgent_dark">#991B1B</color>
-    <color name="qc_blue_primary">#2563EB</color>
-    <color name="qc_blue_border">#BFDBFE</color>
-    <color name="qc_check_blue">#1D4ED8</color>
+    <color name="qc_border">#253349</color>
+    <color name="qc_border_subtle">#182235</color>
+    <color name="qc_text_primary">#F8FAFC</color>
+    <color name="qc_text_secondary">#94A3B8</color>
+    <color name="qc_text_muted">#64748B</color>
+    <color name="qc_primary">#38BDF8</color>
+    <color name="qc_primary_soft">#0B2239</color>
+    <color name="qc_success">#34D399</color>
+    <color name="qc_teal">#2DD4BF</color>
+    <color name="qc_teal_soft">#072421</color>
+    <color name="qc_teal_border">#115E59</color>
+    <color name="qc_warning">#FBBF24</color>
+    <color name="qc_danger">#FB7185</color>
+    <color name="qc_danger_soft">#2A0A14</color>
+    <color name="qc_danger_border">#881337</color>
+    <color name="qc_urgent_red">#EF4444</color>
+    <color name="qc_urgent_dark">#7F1D1D</color>
+    <color name="qc_blue_primary">#0EA5E9</color>
+    <color name="qc_blue_border">#164E63</color>
+    <color name="qc_check_blue">#22D3EE</color>
+    <color name="qc_switch_track_off">#1E293B</color>
+    <color name="qc_switch_thumb_off">#94A3B8</color>
 
     <!-- Cyberpunk Dystopia Military HUD Banner Palette -->
     <color name="cyber_bg_deep">#05080D</color>
