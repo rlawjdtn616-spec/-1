@@ -1,0 +1,90 @@
+name: Build QuickCallManager Debug APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Read app version
+        id: version
+        shell: bash
+        run: |
+          VER_NAME=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -n 1)
+          VER_CODE=$(grep -oP 'versionCode\s*=\s*\K[0-9]+' app/build.gradle.kts | head -n 1)
+          echo "name=${VER_NAME:-1.8.3}" >> "$GITHUB_OUTPUT"
+          echo "code=${VER_CODE:-12}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+
+      - name: Build Debug APK
+        shell: bash
+        run: |
+          rm -f local.properties
+          gradle --no-daemon assembleDebug
+
+      - name: Prepare direct APK and latest.json
+        id: pkg
+        shell: bash
+        run: |
+          mkdir -p release-out
+          APK_NAME="QuickCallManager-v${{ steps.version.outputs.name }}-debug.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "release-out/${APK_NAME}"
+          SIZE=$(wc -c < "release-out/${APK_NAME}" | tr -d ' ')
+          SHA=$(sha256sum "release-out/${APK_NAME}" | awk '{print $1}')
+          DL_URL="https://github.com/${{ github.repository }}/releases/download/v${{ steps.version.outputs.name }}/${APK_NAME}"
+          cat > release-out/latest.json <<EOF
+          {
+            "filename": "${APK_NAME}",
+            "versionName": "${{ steps.version.outputs.name }}",
+            "versionCode": ${{ steps.version.outputs.code }},
+            "downloadUrl": "${DL_URL}",
+            "sizeBytes": ${SIZE},
+            "sha256": "${SHA}",
+            "changelogSummary": "GitHub Actions 자동 빌드 APK v${{ steps.version.outputs.name }}",
+            "builtAt": "$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+          }
+          EOF
+          echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuickCallManager-debug-apk
+          path: |
+            release-out/${{ steps.pkg.outputs.apk_name }}
+            release-out/latest.json
+
+      - name: Publish GitHub Release (direct APK download for phone & in-app updater)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.name }}
+          name: QuickCall Manager v${{ steps.version.outputs.name }}
+          make_latest: "true"
+          body: |
+            갤럭시 Z 폴드5용 최신 Debug APK (`${{ steps.pkg.outputs.apk_name }}`)
+            ZIP 압축 해제 없이 휴대폰에서 바로 내려받아 설치하거나, 앱 내 **최신 APK 인앱 업데이트**에서 자동 확인·설치할 수 있습니다.
+          files: |
+            release-out/${{ steps.pkg.outputs.apk_name }}
+            release-out/latest.json

@@ -1,0 +1,2824 @@
+@import "tailwindcss";
+
+@property --qc-a {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@property --qc-fc {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: #ffffff;
+}
+
+@layer base {
+  :root {
+    --font-sans: "Plus Jakarta Sans", "Noto Sans KR", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --qc-glow: 1;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    background-color: #f8fafc;
+    color: #0f172a;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+.font-hud-num {
+  font-family: "Chakra Petch", "Rajdhani", "Noto Sans KR", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.font-hud-mono {
+  font-family: "Share Tech Mono", "JetBrains Mono", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.cyber-chamfer {
+  clip-path: polygon(
+    14px 0%,
+    100% 0%,
+    100% calc(100% - 14px),
+    calc(100% - 14px) 100%,
+    0% 100%,
+    0% 14px
+  );
+}
+
+.cyber-chamfer-sm {
+  clip-path: polygon(
+    6px 0%,
+    100% 0%,
+    100% calc(100% - 6px),
+    calc(100% - 6px) 100%,
+    0% 100%,
+    0% 6px
+  );
+}
+
+.qc-octagon-cut {
+  clip-path: polygon(
+    18px 0,
+    calc(100% - 18px) 0,
+    100% 18px,
+    100% calc(100% - 18px),
+    calc(100% - 18px) 100%,
+    18px 100%,
+    0 calc(100% - 18px),
+    0 18px
+  );
+}
+
+.cyber-grid-scanline {
+  background-image:
+    linear-gradient(to right, rgba(34, 211, 238, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(34, 211, 238, 0.055) 1px, transparent 1px),
+    repeating-linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0.026) 0px,
+      rgba(255, 255, 255, 0.026) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+  background-size: 28px 28px, 28px 28px, 100% 3px;
+}
+
+@keyframes cyberUrgentDotBlink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.18; }
+}
+
+@keyframes cyberBannerEnter {
+  0% { opacity: 0; transform: translateY(-6px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes cyberGlitchOnce {
+  0% { transform: translateX(0); filter: brightness(1.18); }
+  35% { transform: translateX(-2px); }
+  70% { transform: translateX(1.5px); }
+  100% { transform: translateX(0); filter: brightness(1); }
+}
+
+@keyframes qcSpin {
+  to { --qc-a: 360deg; }
+}
+
+@keyframes qcTurn {
+  to { transform: rotate(1turn); }
+}
+
+@keyframes qcSweep {
+  from { background-position: 130% 0; }
+  to { background-position: -30% 0; }
+}
+
+@keyframes qcHazardRun {
+  to { background-position: 19.8px 0; }
+}
+
+@keyframes qcHazardRunWide {
+  to { background-position: 33.9px 0; }
+}
+
+@keyframes qcHalo {
+  50% { filter: drop-shadow(0 0 14px #ff3b4e) drop-shadow(0 0 24px rgba(255, 59, 78, 0.55)); }
+}
+
+@keyframes qcDock {
+  from { opacity: 0; transform: translateY(34px) scale(1.06); }
+}
+
+@keyframes qcSlam {
+  from { opacity: 0; transform: scale(1.16); filter: brightness(2.4); }
+}
+
+@keyframes qcLeave {
+  to { opacity: 0; transform: translateY(-16px); }
+}
+
+@keyframes qcDome {
+  0% { filter: drop-shadow(0 0 7px #ff3b4e) brightness(1.25); }
+  50% { filter: drop-shadow(0 0 1px #ff3b4e) brightness(0.62); }
+}
+
+@keyframes qcCornerFlash {
+  0% { --qc-fc: #ffffff; opacity: 0; transform: scale(0.2) rotate(0deg); }
+  12% { --qc-fc: #ffffff; opacity: 1; transform: scale(1.2) rotate(20deg); }
+  38% { --qc-fc: #ff3b4e; opacity: 0.95; transform: scale(0.85) rotate(50deg); }
+  65%, 100% { --qc-fc: #ff3b4e; opacity: 0; transform: scale(0.3) rotate(90deg); }
+}
+
+@keyframes qcBump {
+  0% { filter: brightness(2.2); transform: scale(1.12); }
+  100% { filter: none; transform: none; }
+}
+
+@keyframes qcLitBar {
+  from { background-color: #26323f; box-shadow: none; }
+}
+
+@keyframes qcWave {
+  to { transform: scale(1.45); opacity: 0; }
+}
+
+@keyframes qcBeat {
+  0%, 100% { opacity: calc(var(--qc-glow, 1) * 0.8); }
+  50% { opacity: 0.08; }
+}
+
+@keyframes qcBootPremium {
+  0% { opacity: 0; clip-path: inset(50% 0); }
+  14%, 74% { opacity: 1; clip-path: inset(0); }
+  100% { opacity: 0; transform: translateY(-28%) scale(0.58); }
+}
+
+@keyframes qcBootRedAlert {
+  0% { opacity: 0; clip-path: inset(50% 0); }
+  15%, 75% { opacity: 1; clip-path: inset(0); }
+  100% { opacity: 0; clip-path: inset(50% 0); }
+}
+
+@keyframes qcNewsTick {
+  from { transform: translateX(100%); }
+  to { transform: translateX(-100%); }
+}
+
+.cyber-urgent-blink {
+  animation: cyberUrgentDotBlink 1.1s ease-in-out infinite;
+}
+
+.cyber-banner-enter {
+  animation: cyberBannerEnter 140ms ease-out both, cyberGlitchOnce 120ms steps(2, end) 1;
+}
+
+@keyframes qcCarouselSlideIn {
+  0% {
+    opacity: 0;
+    transform: translateX(36px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.qc-carousel-slide-in {
+  animation: qcCarouselSlideIn 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* 스타일 1: 퀵긴급 프리미엄 경보 */
+.qc-prem-wrap {
+  position: relative;
+  filter: drop-shadow(0 0 6px rgba(255, 59, 78, 0.65));
+  animation: qcDock 0.42s cubic-bezier(0.2, 1.35, 0.4, 1) both, qcHalo 1.1s 0.45s ease-in-out infinite;
+}
+
+.qc-prem-bn {
+  padding: 2px;
+  background: conic-gradient(
+    from var(--qc-a),
+    transparent 0 8%,
+    #ff9aa3 18%,
+    #ffffff 24%,
+    #ff3b4e 30%,
+    transparent 42%,
+    transparent 58%,
+    #ff9aa3 68%,
+    #ffffff 74%,
+    #ff3b4e 80%,
+    transparent 92%
+  ), #4a0d16;
+  animation: qcSpin 1.1s linear infinite;
+}
+
+.qc-prem-in {
+  position: relative;
+  overflow: hidden;
+  background:
+    linear-gradient(#22d3ee0f 1px, transparent 1px) 0 0 / 28px 28px,
+    linear-gradient(90deg, #22d3ee0f 1px, transparent 1px) 0 0 / 28px 28px,
+    repeating-linear-gradient(#ffffff08 0 1px, transparent 1px 3px),
+    radial-gradient(120% 140% at 20% 0%, #2a0710, #05080d);
+}
+
+.qc-prem-in::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 38%, rgba(255, 59, 78, 0.34) 47%, rgba(255, 255, 255, 0.25) 50%, rgba(255, 59, 78, 0.34) 53%, transparent 62%) 0 0 / 260% 100%;
+  animation: qcSweep 1.8s linear infinite;
+  pointer-events: none;
+}
+
+.qc-prem-in::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 5px;
+  background: repeating-linear-gradient(-45deg, #ffc22e 0 7px, #140c00 7px 14px);
+  animation: qcHazardRun 0.8s linear infinite;
+}
+
+.qc-emb-urgent {
+  width: 40px;
+  height: 40px;
+  border-radius: 9999px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255, 59, 78, 0.65);
+  background: radial-gradient(circle, #4a0814, #12030a);
+  box-shadow: 0 0 12px rgba(255, 59, 78, 0.55), inset 0 0 10px rgba(255, 59, 78, 0.35);
+}
+
+.qc-emb-urgent svg {
+  width: 24px;
+  position: relative;
+  animation: qcDome 1.1s steps(2) infinite;
+}
+
+.qc-emb-beam {
+  position: absolute;
+  inset: -5px;
+  border-radius: 9999px;
+  background: conic-gradient(transparent 0 66%, rgba(255, 59, 78, 0.8) 84%, #ffffff 92%, transparent 97%);
+  -webkit-mask: radial-gradient(circle, transparent 60%, #000 62%);
+  mask: radial-gradient(circle, transparent 60%, #000 62%);
+  animation: qcTurn 1.1s linear infinite;
+}
+
+.qc-fl {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  z-index: 25;
+  pointer-events: none;
+  opacity: 0;
+  background:
+    radial-gradient(circle, var(--qc-fc) 0 10%, transparent 42%),
+    linear-gradient(90deg, transparent, var(--qc-fc), transparent) center / 100% 2px no-repeat,
+    linear-gradient(0deg, transparent, var(--qc-fc), transparent) center / 2px 100% no-repeat;
+  filter: drop-shadow(0 0 6px #ff3b4e);
+  animation: qcCornerFlash 1.1s ease-out infinite 0.35s;
+}
+
+.qc-fl-1 { left: 7px; top: 7px; }
+.qc-fl-2 { left: 100%; top: 0; animation-delay: 0.9s !important; }
+.qc-fl-3 { left: calc(100% - 7px); top: calc(100% - 7px); }
+.qc-fl-4 { left: 0; top: 100%; animation-delay: 0.9s !important; }
+
+.qc-odo-bump {
+  animation: qcBump 0.65s ease-out;
+}
+
+.qc-bar-lit {
+  animation: qcLitBar 0.25s both;
+}
+
+/* 화면 전체 띠 */
+.qc-band {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 0.6s ease;
+}
+
+.qc-band::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 4px;
+  background: conic-gradient(
+    from var(--qc-a),
+    transparent 0 10%,
+    #ff3b4e 22%,
+    #ffffff 27%,
+    #ff3b4e 32%,
+    transparent 45%,
+    transparent 60%,
+    #ff3b4e 72%,
+    #ffffff 77%,
+    #ff3b4e 82%,
+    transparent 95%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  animation: qcSpin 1.8s linear infinite;
+  opacity: var(--qc-glow, 1);
+  filter: drop-shadow(0 0 8px #ff3b4e);
+}
+
+.qc-band::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 56px 4px #ff3b4e;
+  animation: qcBeat 1.1s ease-in-out infinite;
+}
+
+.qc-boot-prem {
+  position: absolute;
+  inset: 0;
+  z-index: 45;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 6px;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(61, 4, 16, 0.94), rgba(8, 1, 3, 0.97));
+  box-shadow: inset 0 0 70px #ff3b4e;
+  animation: qcBootPremium 1.15s both;
+}
+
+.qc-boot-red {
+  position: absolute;
+  inset: 0;
+  z-index: 45;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  text-align: center;
+  pointer-events: none;
+  background: rgba(28, 2, 7, 0.94);
+  animation: qcBootRedAlert 1.25s both;
+}
+
+.qc-hazard-bar {
+  height: 12px;
+  width: 100%;
+  background: repeating-linear-gradient(-45deg, #ffc22e 0 10px, #140c00 10px 20px);
+  animation: qcHazardRunWide 1s linear infinite;
+}
+
+.qc-radar {
+  border-radius: 9999px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  border: 2px solid #ff2d46;
+  background: repeating-radial-gradient(circle, transparent 0 22px, rgba(255, 45, 70, 0.34) 23px 24px);
+  box-shadow: 0 0 24px rgba(255, 45, 70, 0.6);
+}
+
+.qc-radar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: conic-gradient(transparent 255deg, rgba(255, 45, 70, 0.8));
+  animation: qcTurn 1.5s linear infinite;
+}
+
+.qc-radar::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 9999px;
+  border: 2px solid #ffc22e;
+  animation: qcWave 1.1s ease-out infinite;
+}
+
+/* 스타일 2: 퀵긴급 적색경보 속보 카드 */
+.qc-red-wrap {
+  position: relative;
+  animation: qcSlam 0.55s cubic-bezier(0.2, 1.5, 0.35, 1) both;
+}
+
+.qc-red-frame {
+  padding: 2.5px;
+  background: conic-gradient(
+    from var(--qc-a),
+    #ff2d46,
+    #330000 60deg,
+    #ff2d46 120deg,
+    #ffffff 140deg,
+    #ff2d46 160deg,
+    #330000 240deg,
+    #ffc22e 320deg,
+    #ff2d46
+  );
+  animation: qcSpin 1.6s linear infinite;
+}
+
+.qc-red-core {
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px) 0 0 / 100% 4px,
+    linear-gradient(160deg, #2b0611, #070a14 55%);
+}
+
+.qc-lamp {
+  width: 9px;
+  height: 17px;
+  background: #ff2d46;
+  transform: skewX(-20deg);
+  animation: qcBeat 1.1s infinite;
+}
+
+.qc-news-track {
+  display: inline-block;
+  animation: qcNewsTick 9s linear infinite;
+}
+
+.qc-leave {
+  animation: qcLeave 0.42s ease-in both !important;
+}
+
+/* 진정 단계: 마지막 2초 점멸/회전 정지 & 띠 페이드아웃 */
+.qc-settle .qc-prem-wrap {
+  animation: none !important;
+  filter: drop-shadow(0 0 6px rgba(255, 59, 78, 0.5));
+}
+.qc-settle .qc-prem-bn,
+.qc-settle .qc-red-frame {
+  animation: none !important;
+  background: conic-gradient(#ff3b4e, #ff9aa3, #ff3b4e);
+}
+.qc-settle .qc-prem-in::before,
+.qc-settle .qc-prem-in::after,
+.qc-settle .qc-emb-beam,
+.qc-settle .qc-emb-urgent svg,
+.qc-settle .qc-fl,
+.qc-settle .qc-lamp,
+.qc-settle .qc-radar::before,
+.qc-settle .qc-radar::after,
+.qc-settle .qc-hazard-bar {
+  animation: none !important;
+}
+.qc-settle .qc-fl {
+  opacity: 0 !important;
+}
+.qc-settle .qc-band {
+  opacity: 0 !important;
+}
+
+/* 움직임 줄이기 / 안정 모드 */
+.cyber-reduced-motion *,
+.cyber-reduced-motion *::before,
+.cyber-reduced-motion *::after {
+  animation: none !important;
+  transition: none !important;
+}
+.cyber-reduced-motion .qc-boot-prem,
+.cyber-reduced-motion .qc-boot-red {
+  display: none !important;
+}
+.cyber-reduced-motion .qc-prem-bn,
+.cyber-reduced-motion .qc-red-frame {
+  background: conic-gradient(#ff3b4e, #ff9aa3, #ff3b4e);
+}
+.cyber-reduced-motion .qc-band::before {
+  background: #ff3b4e;
+}
+.cyber-reduced-motion .qc-band::after {
+  opacity: 0.32;
+}
+.cyber-reduced-motion .qc-news-track {
+  white-space: normal;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cyber-urgent-blink,
+  .cyber-banner-enter,
+  .qc-prem-wrap,
+  .qc-prem-bn,
+  .qc-red-wrap,
+  .qc-red-frame,
+  .qc-emb-beam,
+  .qc-fl,
+  .qc-band::before,
+  .qc-band::after,
+  .qc-news-track {
+    animation: none !important;
+  }
+}
+
+/* =====================================================================
+ * 퀵콜 긴급 경보 센터 v2 (quickcall-alert-center (3).html 기반)
+ * ===================================================================== */
+@property --qac-ea {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@property --qac-lc {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #2d3540;
+}
+
+@property --qac-lcb {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000000;
+}
+
+@property --qac-o {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+
+@property --qac-haz {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+:root {
+  --qac-red: #ff2a3d;
+  --qac-hot: #ff8a95;
+  --qac-amb: #ffb020;
+  --qac-cy: #5ce1ff;
+  --qac-cA: #ff1f33;
+  --qac-cB: #ffffff;
+  --qac-cC: #ffb000;
+  --qac-cD: #ffb000;
+  --qac-accent: #ff1f33;
+  --qac-lens: linear-gradient(#10151c, #06080c 55%, #0b0f15);
+  --qac-k: 0.5;
+  --qac-g: 1.5;
+  --qac-em: 2.35;
+  --qac-glow: 1;
+  --qac-flare: 1;
+  --qac-fxs: 0.55;
+}
+
+.qac-cut {
+  clip-path: polygon(16px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%, 0 16px);
+}
+
+.qac-cut-sm {
+  clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+}
+
+@keyframes qac-turn {
+  to { transform: rotate(1turn); }
+}
+
+@keyframes qac-spin-ea {
+  to { --qac-ea: 360deg; }
+}
+
+@keyframes qac-sweep {
+  from { background-position: 130% 0; }
+  to { background-position: -30% 0; }
+}
+
+@keyframes qac-run {
+  to { background-position: 22.6px 0; }
+}
+
+@keyframes qac-dock {
+  from { opacity: 0; transform: translateY(46px) scale(1.12); }
+}
+
+@keyframes qac-halo {
+  50% { filter: drop-shadow(0 0 18px var(--qac-red)) drop-shadow(0 0 36px rgba(255, 42, 61, 0.52)); }
+}
+
+@keyframes qac-shock {
+  0% { transform: scale(0.2); opacity: 0.9; }
+  100% { transform: scale(2.4); opacity: 0; }
+}
+
+@keyframes qac-boot {
+  0% { opacity: 0; }
+  6%, 84% { opacity: 1; }
+  100% { opacity: 0; transform: scale(1.18); }
+}
+
+@keyframes qac-hz {
+  60% { transform: scaleX(1); opacity: 1; }
+  100% { transform: scaleX(1); opacity: 0.25; }
+}
+
+@keyframes qac-lock {
+  from { opacity: 0; transform: scale(2.2) rotate(-90deg); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes qac-fw {
+  0%, 10%, 100% { opacity: 0; }
+  3% { opacity: calc(0.85 * var(--qac-fxs, 0.55)); }
+}
+
+@keyframes qac-fr {
+  0%, 17%, 100% { opacity: 0; }
+  18% { opacity: calc(0.7 * var(--qac-fxs, 0.55)); }
+  26% { opacity: 0; }
+}
+
+@keyframes qac-pf {
+  0%, 22% {
+    color: #ffffff;
+    text-shadow: 0 0 6px #ffffff, 0 0 18px #ff1e38, 0 0 36px rgba(255, 30, 56, 0.85);
+    transform: scale(1.025);
+  }
+  26%, 46% {
+    color: #ff2138;
+    text-shadow: 0 0 2px #ffffff, 0 0 10px #ff1e38, 0 0 26px #ff1e38, 0 0 48px rgba(255, 30, 56, 0.9);
+    transform: scale(1);
+  }
+  50%, 72% {
+    color: #ffffff;
+    text-shadow: 0 0 8px #ffffff, 0 0 20px #ff2a3d, 0 0 42px rgba(255, 42, 61, 0.92);
+    transform: scale(1.03);
+  }
+  76%, 100% {
+    color: #ff2138;
+    text-shadow: 0 0 2px #ffffff, 0 0 12px #ff1e38, 0 0 28px #ff1e38;
+    transform: scale(1);
+  }
+}
+
+@keyframes qac-hlf {
+  0%, 10%, 25%, 100% { color: #ff7a86; text-shadow: none; opacity: 0.6; transform: scale(1); }
+  3% { color: #ffffff; text-shadow: 0 0 4px #fff, 0 0 14px #ff2a3d, 0 0 32px #ff2a3d; opacity: 1; transform: scale(1.06); }
+  17% { color: #ffffff; text-shadow: 0 0 12px #ff2a3d, 0 0 30px #ff2a3d; opacity: 1; transform: scale(1.03); }
+}
+
+@keyframes qac-wm {
+  0%, 10%, 25%, 100% { opacity: 0.1; transform: scale(1); }
+  3% { opacity: 0.45; transform: scale(1.08); }
+  17% { opacity: 0.3; }
+}
+
+@keyframes qac-lbk {
+  0% { --qac-lc: var(--qac-cA); --qac-lcb: var(--qac-cA); --qac-o: 1; --qac-haz: 0; background-color: var(--qac-cA); }
+  6.25% { --qac-lc: #1d242e; --qac-lcb: #070a0f; --qac-o: 0; --qac-haz: 0; background: #080b10; }
+  12.5% { --qac-lc: var(--qac-cA); --qac-lcb: var(--qac-cA); --qac-o: 1; --qac-haz: 0; background-color: var(--qac-cA); }
+  18.75% { --qac-lc: #1d242e; --qac-lcb: #070a0f; --qac-o: 0; --qac-haz: 0; background: #080b10; }
+  25% { --qac-lc: var(--qac-cB); --qac-lcb: var(--qac-cB); --qac-o: 1; --qac-haz: 0; background-color: var(--qac-cB); }
+  31.25% { --qac-lc: #1d242e; --qac-lcb: #070a0f; --qac-o: 0; --qac-haz: 0; background: #080b10; }
+  37.5% { --qac-lc: var(--qac-cB); --qac-lcb: var(--qac-cB); --qac-o: 1; --qac-haz: 0; background-color: var(--qac-cB); }
+  43.75% { --qac-lc: #1d242e; --qac-lcb: #070a0f; --qac-o: 0; --qac-haz: 0; background: #080b10; }
+  50% { --qac-lc: var(--qac-cC); --qac-lcb: var(--qac-cC); --qac-o: 1; --qac-haz: 1; background: repeating-linear-gradient(-45deg, var(--qac-cC) 0 6px, #0b0b0b 6px 12px); }
+  56.25% { --qac-lc: #1d242e; --qac-lcb: #070a0f; --qac-o: 0; --qac-haz: 0; background: #080b10; }
+  62.5% { --qac-lc: var(--qac-cC); --qac-lcb: var(--qac-cC); --qac-o: 1; --qac-haz: 1; background: repeating-linear-gradient(-45deg, var(--qac-cC) 0 6px, #0b0b0b 6px 12px); }
+  68.75% { --qac-lc: #1d242e; --qac-lcb: #070a0f; --qac-o: 0; --qac-haz: 0; background: #080b10; }
+  75% { --qac-lc: var(--qac-cD); --qac-lcb: var(--qac-cD); --qac-o: 1; --qac-haz: 1; background: repeating-linear-gradient(-45deg, var(--qac-cD) 0 6px, #0b0b0b 6px 12px); }
+  81.25% { --qac-lc: #1d242e; --qac-lcb: #070a0f; --qac-o: 0; --qac-haz: 0; background: #080b10; }
+  87.5% { --qac-lc: var(--qac-cD); --qac-lcb: var(--qac-cD); --qac-o: 1; --qac-haz: 1; background: repeating-linear-gradient(-45deg, var(--qac-cD) 0 6px, #0b0b0b 6px 12px); }
+  93.75% { --qac-lc: #1d242e; --qac-lcb: #070a0f; --qac-o: 0; --qac-haz: 0; background: #080b10; }
+}
+
+@keyframes qac-lbi {
+  0%, 12.5%, 25%, 37.5%, 50%, 62.5%, 75%, 87.5% { opacity: 1; visibility: visible; }
+  6.25%, 18.75%, 31.25%, 43.75%, 56.25%, 68.75%, 81.25%, 93.75% { opacity: 0; visibility: hidden; }
+}
+
+@keyframes qac-domec {
+  0% { --qac-bl: #ffffff; --qac-bla: rgba(255, 255, 255, 0.4); }
+  50% { --qac-bl: #ff2a3d; --qac-bla: rgba(255, 42, 61, 0.4); }
+}
+
+@keyframes qac-gs {
+  from { background-position: -160% 0, 0 0; }
+  to { background-position: 260% 0, 0 0; }
+}
+
+@keyframes qac-vg {
+  0%, 100% { opacity: 0; }
+  50% { opacity: 1; }
+}
+
+@keyframes qac-amb {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+
+@keyframes qac-rimin {
+  from { opacity: 0; }
+  to { opacity: var(--qac-ro, 1); }
+}
+
+@keyframes qac-leave {
+  to { opacity: 0; transform: translateY(-18px) scale(0.97); }
+}
+
+/* 충격파 링 */
+.qac-rings {
+  position: absolute;
+  left: 50%;
+  top: 56px;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.qac-rings i {
+  position: absolute;
+  width: 220px;
+  height: 220px;
+  margin: -110px;
+  border-radius: 50%;
+  border: 2px solid var(--qac-red);
+  opacity: 0;
+  animation: qac-shock 1.4s ease-out both;
+}
+
+.qac-rings i:nth-child(1) { animation-delay: 0.05s; }
+.qac-rings i:nth-child(2) { animation-delay: 0.3s; }
+.qac-rings i:nth-child(3) { animation-delay: 0.55s; }
+
+/* 전체 화면 인트로 컷인 */
+.qac-boot {
+  position: absolute;
+  inset: 0;
+  z-index: 45;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(42, 3, 12, 0.95), rgba(1, 1, 3, 0.98));
+  animation: qac-boot 2.0s both;
+}
+
+.qac-boot::before,
+.qac-boot::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 16px;
+  background: repeating-linear-gradient(-45deg, var(--qac-amb) 0 12px, #140c00 12px 24px);
+  animation: qac-run 0.8s linear infinite;
+}
+
+.qac-boot::before { top: 0; }
+.qac-boot::after { bottom: 0; }
+
+.qac-hz-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #fff, var(--qac-red), #fff, transparent);
+  transform: scaleX(0);
+  animation: qac-hz 0.5s 0.08s ease-out forwards;
+  box-shadow: 0 0 16px var(--qac-red);
+}
+
+.qac-ret {
+  opacity: 0;
+  animation: qac-lock 0.95s 0.2s cubic-bezier(0.2, 1.3, 0.4, 1) forwards;
+}
+
+.qac-ret .qac-o {
+  transform-origin: 100px 100px;
+  animation: qac-turn 6s linear infinite;
+}
+
+.qac-ret .qac-i {
+  transform-origin: 100px 100px;
+  animation: qac-turn 3s linear infinite reverse;
+}
+
+/* 화면 테두리 회전 라이트 링 + 주변광 */
+.qac-rim {
+  --qac-bl: #ff2a3d;
+  --qac-bla: rgba(255, 42, 61, 0.4);
+  position: absolute;
+  inset: 0;
+  z-index: 26;
+  pointer-events: none;
+  opacity: var(--qac-glow, 1);
+  transition: opacity 0.6s ease;
+  filter: brightness(calc(0.62 + var(--qac-k, 0.5) * 1.15));
+  animation: qac-domec 0.55s step-end infinite;
+}
+
+.qac-rim i {
+  position: absolute;
+  inset: 0;
+  padding: 4px;
+  background: conic-gradient(
+    from var(--qac-ea),
+    transparent 0 8%,
+    rgba(255, 42, 61, 0.48) 14%,
+    #ff2a3d 22%,
+    #ffffff 27%,
+    transparent 32%,
+    transparent 58%,
+    rgba(255, 255, 255, 0.48) 64%,
+    #ffffff 72%,
+    #ff2a3d 77%,
+    transparent 82%,
+    transparent 100%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: qac-rimin 0.5s both, qac-spin-ea 1.1s linear infinite;
+}
+
+.qac-rim i:nth-child(2) {
+  padding: 14px;
+  filter: blur(11px);
+  --qac-ro: 0.78;
+}
+
+.qac-rim::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 calc(90px * var(--qac-g, 1)) 6px var(--qac-bla);
+  animation: qac-vg 1.1s ease-in-out infinite;
+}
+
+/* 가격 위치 이중 위상 섬광 */
+.qac-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 28;
+  pointer-events: none;
+}
+
+.qac-flash::before,
+.qac-flash::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+.qac-flash::before {
+  background: radial-gradient(circle at var(--qac-px, 50%) var(--qac-py, 26%), #fff 0, #ffe3e6 9%, rgba(255, 255, 255, 0.46) 32%, transparent 62%);
+}
+
+.qac-flash::after {
+  background: radial-gradient(circle at var(--qac-px, 50%) var(--qac-py, 26%), #ff6a78 0, rgba(255, 42, 61, 0.67) 24%, transparent 62%);
+}
+
+.qac-fx1 { --qac-fxs: 0.55; }
+.qac-fx2 { --qac-fxs: 1; }
+
+.qac-fx1 .qac-flash::before,
+.qac-fx2 .qac-flash::before {
+  animation: qac-fw 1.1s infinite;
+}
+
+.qac-fx1 .qac-flash::after,
+.qac-fx2 .qac-flash::after {
+  animation: qac-fr 1.1s infinite;
+}
+
+/* 긴급 배너 본체 */
+.qac-u-wrap {
+  position: relative;
+  filter: drop-shadow(0 0 9px rgba(255, 42, 61, 0.68));
+  animation: qac-dock 0.5s cubic-bezier(0.15, 1.4, 0.35, 1) both, qac-halo 1.1s 0.55s ease-in-out infinite;
+}
+
+.qac-u-wrap::before {
+  content: "";
+  position: absolute;
+  inset: -16px -12px -6px;
+  z-index: -1;
+  border-radius: 18px;
+  background: radial-gradient(ellipse 80% 70% at 50% 25%, rgba(255, 42, 61, 0.42), transparent 72%);
+  filter: blur(14px);
+  pointer-events: none;
+  animation: qac-amb 1.1s ease-in-out infinite;
+}
+
+.qac-bn {
+  padding: 2px;
+  background: conic-gradient(
+    from var(--qc-a),
+    transparent 0 6%,
+    var(--qac-hot) 16%,
+    #fff 22%,
+    var(--qac-red) 28%,
+    transparent 40%,
+    transparent 56%,
+    var(--qac-hot) 66%,
+    #fff 72%,
+    var(--qac-red) 78%,
+    transparent 90%
+  ), #4a0d16;
+  animation: qcSpin 1.1s linear infinite;
+}
+
+.qac-in {
+  position: relative;
+  overflow: hidden;
+  background:
+    repeating-linear-gradient(rgba(255, 255, 255, 0) 0 2px, rgba(255, 255, 255, 0.03) 2px 3px),
+    radial-gradient(130% 120% at 50% 0, #340712, #06040a 72%);
+}
+
+.qac-in > * {
+  position: relative;
+  z-index: 2;
+}
+
+.qac-in::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 40%, rgba(255, 42, 61, 0.27) 48%, rgba(255, 255, 255, 0.2) 50%, rgba(255, 42, 61, 0.27) 52%, transparent 60%) 0 0 / 260% 100%;
+  animation: qac-sweep 1.9s linear infinite;
+}
+
+.qac-br {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  z-index: 4;
+  border: 2px solid var(--qac-amb);
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+.qac-br.tl { left: 5px; top: 5px; border-right: 0; border-bottom: 0; }
+.qac-br.tr { right: 5px; top: 5px; border-left: 0; border-bottom: 0; }
+.qac-br.bl { left: 5px; bottom: 10px; border-right: 0; border-top: 0; }
+.qac-br.rr { right: 5px; bottom: 10px; border-left: 0; border-top: 0; }
+
+/* LED 라이트바 v5: 8모듈 고채도 탐조등 · 경찰 경광등 · 통합 내부광/원형 LED 알갱이 엔진 */
+@keyframes qac-lbk-solid {
+  0% { --qac-lc: var(--qac-cA); --qac-lcb: var(--qac-cA); --qac-o: 1; --qac-haz: 0; background-color: var(--qac-cA); }
+  6.25% { --qac-lc: #1d242e; --qac-lcb: #070a0f; --qac-o: 0; --qac-haz: 0; background-color: #080b10; }
+  12.5% { --qac-lc: var(--qac-cA); --qac-lcb: var(--qac-cA); --qac-o: 1; --qac-haz: 0; background-color: var(--qac-cA); }
+  18.75% { --qac-lc: #1d242e; --qac-lcb: #070a0f; --qac-o: 0; --qac-haz: 0; background-color: #080b10; }
+  25% { --qac-lc: var(--qac-cB); --qac-lcb: var(--qac-cB); --qac-o: 1; --qac-haz: 0; background-color: var(--qac-cB); }
+  31.25% { --qac-lc: #1d242e; --qac-lcb: #070a0f; --qac-o: 0; --qac-haz: 0; background-color: #080b10; }
+  37.5% { --qac-lc: var(--qac-cB); --qac-lcb: var(--qac-cB); --qac-o: 1; --qac-haz: 0; background-color: var(--qac-cB); }
+  43.75% { --qac-lc: #1d242e; --qac-lcb: #070a0f; --qac-o: 0; --qac-haz: 0; background-color: #080b10; }
+  50% { --qac-lc: var(--qac-cC); --qac-lcb: var(--qac-cC); --qac-o: 1; --qac-haz: 1; background-color: var(--qac-cC); }
+  56.25% { --qac-lc: #1d242e; --qac-lcb: #070a0f; --qac-o: 0; --qac-haz: 0; background-color: #080b10; }
+  62.5% { --qac-lc: var(--qac-cC); --qac-lcb: var(--qac-cC); --qac-o: 1; --qac-haz: 1; background-color: var(--qac-cC); }
+  68.75% { --qac-lc: #1d242e; --qac-lcb: #070a0f; --qac-o: 0; --qac-haz: 0; background-color: #080b10; }
+  75% { --qac-lc: var(--qac-cD); --qac-lcb: var(--qac-cD); --qac-o: 1; --qac-haz: 1; background-color: var(--qac-cD); }
+  81.25% { --qac-lc: #1d242e; --qac-lcb: #070a0f; --qac-o: 0; --qac-haz: 0; background-color: #080b10; }
+  87.5% { --qac-lc: var(--qac-cD); --qac-lcb: var(--qac-cD); --qac-o: 1; --qac-haz: 1; background-color: var(--qac-cD); }
+  93.75% { --qac-lc: #1d242e; --qac-lcb: #070a0f; --qac-o: 0; --qac-haz: 0; background-color: #080b10; }
+}
+
+@keyframes qac-lbk-loc {
+  0% { --qac-lc: var(--qac-cA); --qac-lcb: var(--qac-cA); --qac-o: 1; --qac-haz: 0; background-color: var(--qac-cA); }
+  12% { --qac-lc: var(--qac-cA); --qac-lcb: var(--qac-cA); --qac-o: 1; --qac-haz: 0; background-color: var(--qac-cA); }
+  28% { --qac-lc: #1c232d; --qac-lcb: #070a0f; --qac-o: 0; --qac-haz: 0; background-color: #080b10; }
+  46% { --qac-lc: var(--qac-cB); --qac-lcb: var(--qac-cB); --qac-o: 1; --qac-haz: 0; background-color: var(--qac-cB); }
+  58% { --qac-lc: var(--qac-cB); --qac-lcb: var(--qac-cB); --qac-o: 1; --qac-haz: 0; background-color: var(--qac-cB); }
+  74% { --qac-lc: #1c232d; --qac-lcb: #070a0f; --qac-o: 0; --qac-haz: 0; background-color: #080b10; }
+  100% { --qac-lc: var(--qac-cA); --qac-lcb: var(--qac-cA); --qac-o: 1; --qac-haz: 0; background-color: var(--qac-cA); }
+}
+
+@keyframes qac-lbk-run {
+  0% { --qac-lc: var(--qac-cA); --qac-lcb: var(--qac-cA); --qac-o: 1; --qac-haz: 0; background-color: var(--qac-cA); }
+  18% { --qac-lc: var(--qac-cA); --qac-lcb: var(--qac-cA); --qac-o: 0.96; --qac-haz: 0; background-color: var(--qac-cA); }
+  36% { --qac-lc: var(--qac-cC); --qac-lcb: var(--qac-cC); --qac-o: 0.34; --qac-haz: 1; background-color: var(--qac-cC); }
+  46%, 100% { --qac-lc: #1b222b; --qac-lcb: #070a0f; --qac-o: 0; --qac-haz: 0; background-color: #080b10; }
+}
+
+@keyframes qac-lbk-all {
+  0%, 100% { --qac-lc: #1b222b; --qac-lcb: #070a0f; --qac-o: 0; --qac-haz: 0; background-color: #080b10; }
+  10%, 24% { --qac-lc: var(--qac-cA); --qac-lcb: var(--qac-cA); --qac-o: 1; --qac-haz: 0; background-color: var(--qac-cA); }
+  34% { --qac-lc: #1b222b; --qac-lcb: #070a0f; --qac-o: 0; --qac-haz: 0; background-color: #080b10; }
+  46%, 62% { --qac-lc: var(--qac-cB); --qac-lcb: var(--qac-cB); --qac-o: 1; --qac-haz: 0; background-color: var(--qac-cB); }
+  74% { --qac-lc: #1b222b; --qac-lcb: #070a0f; --qac-o: 0; --qac-haz: 0; background-color: #080b10; }
+}
+
+/* 삼각형 경고표시 섬광 색변환 애니메이션 */
+@keyframes qac-tri-flash-body {
+  0%, 24% { fill: #ff1428; stroke: #ffffff; filter: drop-shadow(0 0 6px #ff1428) drop-shadow(0 0 2px #fff); }
+  25%, 49% { fill: #ffffff; stroke: #ff1428; filter: drop-shadow(0 0 7px #ffffff) drop-shadow(0 0 3px #ff1428); }
+  50%, 74% { fill: #ffb800; stroke: #05070a; filter: drop-shadow(0 0 6px #ffb800); }
+  75%, 100% { fill: #070a0f; stroke: #ffe600; filter: drop-shadow(0 0 5px #ffe600); }
+}
+
+@keyframes qac-tri-flash-bang {
+  0%, 24% { stroke: #ffffff; }
+  25%, 49% { stroke: #0b0f14; }
+  50%, 74% { stroke: #05070a; }
+  75%, 100% { stroke: #ffe600; }
+}
+
+/* 영상 스타일 신규 6종 패턴 키프레임 (한 모듈 내 혼색 원천 차단) */
+@keyframes qac-lbk-laser-cell {
+  0%, 7% { --qac-lc: var(--qac-cA); --qac-lcb: var(--qac-cA); --qac-o: 1; --qac-haz: 0; background-color: var(--qac-cA); }
+  14% { --qac-lc: var(--qac-cA); --qac-lcb: var(--qac-cA); --qac-o: 0.72; --qac-haz: 0; background-color: var(--qac-cA); }
+  24%, 49% { --qac-lc: #1b222b; --qac-lcb: #070a0f; --qac-o: 0; --qac-haz: 0; background-color: #080b10; }
+  50%, 57% { --qac-lc: var(--qac-cB); --qac-lcb: var(--qac-cB); --qac-o: 1; --qac-haz: 0; background-color: var(--qac-cB); }
+  64% { --qac-lc: var(--qac-cB); --qac-lcb: var(--qac-cB); --qac-o: 0.68; --qac-haz: 0; background-color: var(--qac-cB); }
+  74%, 100% { --qac-lc: #1b222b; --qac-lcb: #070a0f; --qac-o: 0; --qac-haz: 0; background-color: #080b10; }
+}
+
+@keyframes qac-lbk-split-l {
+  0%, 8%, 16%, 24% { --qac-lc: var(--qac-cA); --qac-lcb: var(--qac-cA); --qac-o: 1; --qac-haz: 0; background-color: var(--qac-cA); }
+  9%, 15%, 25%, 64% { --qac-lc: #1b222b; --qac-lcb: #070a0f; --qac-o: 0; --qac-haz: 0; background-color: #080b10; }
+  68%, 74%, 82%, 88% { --qac-lc: var(--qac-cA); --qac-lcb: var(--qac-cA); --qac-o: 1; --qac-haz: 0; background-color: var(--qac-cA); }
+  75%, 81%, 89%, 100% { --qac-lc: #1b222b; --qac-lcb: #070a0f; --qac-o: 0; --qac-haz: 0; background-color: #080b10; }
+}
+
+@keyframes qac-lbk-split-r {
+  0%, 33% { --qac-lc: #1b222b; --qac-lcb: #070a0f; --qac-o: 0; --qac-haz: 0; background-color: #080b10; }
+  34%, 42%, 50%, 58% { --qac-lc: var(--qac-cB); --qac-lcb: var(--qac-cB); --qac-o: 1; --qac-haz: 0; background-color: var(--qac-cB); }
+  43%, 49%, 59%, 66% { --qac-lc: #1b222b; --qac-lcb: #070a0f; --qac-o: 0; --qac-haz: 0; background-color: #080b10; }
+  68%, 74%, 82%, 88% { --qac-lc: var(--qac-cB); --qac-lcb: var(--qac-cB); --qac-o: 1; --qac-haz: 0; background-color: var(--qac-cB); }
+  75%, 81%, 89%, 100% { --qac-lc: #1b222b; --qac-lcb: #070a0f; --qac-o: 0; --qac-haz: 0; background-color: #080b10; }
+}
+
+@keyframes qac-lbk-tactical {
+  0%, 5%, 10%, 15%, 20%, 25% { --qac-lc: var(--qac-cA); --qac-lcb: var(--qac-cA); --qac-o: 1; --qac-haz: 0; background-color: var(--qac-cA); }
+  6%, 9%, 16%, 19%, 26%, 49% { --qac-lc: #1b222b; --qac-lcb: #070a0f; --qac-o: 0; --qac-haz: 0; background-color: #080b10; }
+  50%, 55%, 60%, 65%, 70%, 75% { --qac-lc: var(--qac-cB); --qac-lcb: var(--qac-cB); --qac-o: 1; --qac-haz: 0; background-color: var(--qac-cB); }
+  56%, 59%, 66%, 69%, 76%, 100% { --qac-lc: #1b222b; --qac-lcb: #070a0f; --qac-o: 0; --qac-haz: 0; background-color: #080b10; }
+}
+
+@keyframes qac-lbk-center-pop {
+  0%, 14% { --qac-lc: var(--qac-cA); --qac-lcb: var(--qac-cA); --qac-o: 1; --qac-haz: 0; background-color: var(--qac-cA); }
+  28% { --qac-lc: var(--qac-cB); --qac-lcb: var(--qac-cB); --qac-o: 1; --qac-haz: 0; background-color: var(--qac-cB); }
+  46%, 58% { --qac-lc: #1b222b; --qac-lcb: #070a0f; --qac-o: 0; --qac-haz: 0; background-color: #080b10; }
+  68%, 82% { --qac-lc: var(--qac-cA); --qac-lcb: var(--qac-cA); --qac-o: 1; --qac-haz: 0; background-color: var(--qac-cA); }
+  90%, 100% { --qac-lc: #1b222b; --qac-lcb: #070a0f; --qac-o: 0; --qac-haz: 0; background-color: #080b10; }
+}
+
+@keyframes qac-laser-core-pulse {
+  0%, 100% { opacity: 0.72; transform: scaleY(0.82); }
+  50% { opacity: 1; transform: scaleY(1.28); }
+}
+
+/* 16종 경보·재난·안전·최후프로토콜 단색 광학 모듈 렌즈 전용 구동 애니메이션 */
+@keyframes qac-beacon-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes qac-beacon-core-pulse {
+  0%, 100% { opacity: 0.72; transform: scale(0.94); }
+  50% { opacity: 1; transform: scale(1.08); }
+}
+@keyframes qac-beacon-rays-flash {
+  0%, 28% { opacity: 1; filter: drop-shadow(0 0 4px #fff) drop-shadow(0 0 3px var(--qac-lc)); transform: scale(1.06); }
+  29%, 55% { opacity: 0.16; filter: none; transform: scale(0.92); }
+  56%, 78% { opacity: 1; filter: drop-shadow(0 0 4px #fff); transform: scale(1.04); }
+  79%, 100% { opacity: 0.18; filter: none; transform: scale(0.92); }
+}
+@keyframes qac-slit-chase {
+  0%, 33% { opacity: 1; filter: drop-shadow(0 0 4px #fff); }
+  34%, 100% { opacity: 0.28; filter: none; }
+}
+@keyframes qac-chev-chase {
+  0%, 44% { opacity: 1; filter: drop-shadow(0 0 4px #fff) drop-shadow(0 0 3px var(--qac-lc)); }
+  45%, 100% { opacity: 0.22; filter: none; }
+}
+@keyframes qac-emblem-pulse {
+  0%, 100% { opacity: 0.82; transform: scale(0.94); }
+  50% { opacity: 1; transform: scale(1.06); filter: drop-shadow(0 0 4px #fff); }
+}
+@keyframes qac-emblem-strobe {
+  0%, 20%, 40%, 60% { opacity: 1; transform: scale(1.05); filter: drop-shadow(0 0 5px #fff); }
+  21%, 39%, 61%, 100% { opacity: 0.32; transform: scale(0.95); filter: none; }
+}
+@keyframes qac-siren-wave {
+  0%, 32% { opacity: 1; transform: scale(1.05); filter: drop-shadow(0 0 4px #fff); }
+  33%, 100% { opacity: 0.18; transform: scale(0.92); filter: none; }
+}
+@keyframes qac-bell-shake {
+  0%, 100% { transform: rotate(0deg); }
+  15% { transform: rotate(-10deg); }
+  30% { transform: rotate(10deg); }
+  45% { transform: rotate(-7deg); }
+  60% { transform: rotate(7deg); }
+  75% { transform: rotate(0deg); }
+}
+@keyframes qac-bell-wave-pulse {
+  0%, 45%, 100% { opacity: 0.18; transform: scale(0.92); }
+  20%, 70% { opacity: 1; transform: scale(1.08); filter: drop-shadow(0 0 4px #fff); }
+}
+@keyframes qac-dual-alt-l {
+  0%, 49% { opacity: 1; fill: #ffffff; filter: drop-shadow(0 0 5px #fff); }
+  50%, 100% { opacity: 0.18; fill: var(--qac-lc); filter: none; }
+}
+@keyframes qac-dual-alt-r {
+  0%, 49% { opacity: 0.18; fill: var(--qac-lc); filter: none; }
+  50%, 100% { opacity: 1; fill: #ffffff; filter: drop-shadow(0 0 5px #fff); }
+}
+@keyframes qac-volt-flicker {
+  0%, 12%, 24%, 64%, 100% { opacity: 1; filter: drop-shadow(0 0 5px #fff) drop-shadow(0 0 3px var(--qac-lc)); }
+  13%, 23%, 44%, 52% { opacity: 0.28; filter: none; }
+}
+
+@keyframes qac-color-cycle {
+  0% { filter: hue-rotate(0deg) saturate(var(--qac-sat, 1.35)); }
+  25% { filter: hue-rotate(55deg) saturate(var(--qac-sat, 1.35)); }
+  50% { filter: hue-rotate(185deg) saturate(var(--qac-sat, 1.35)); }
+  75% { filter: hue-rotate(290deg) saturate(var(--qac-sat, 1.35)); }
+  100% { filter: hue-rotate(360deg) saturate(var(--qac-sat, 1.35)); }
+}
+
+@keyframes qac-spill-pulse {
+  0%, 100% { opacity: calc(0.32 * var(--qac-em, 1) * (0.35 + var(--qac-k, 0.7) * 0.65)); }
+  16%, 48% { opacity: calc(0.72 * var(--qac-em, 1) * (0.35 + var(--qac-k, 0.7) * 0.65)); }
+  30% { opacity: calc(0.22 * var(--qac-em, 1) * (0.35 + var(--qac-k, 0.7) * 0.65)); }
+}
+
+@keyframes qac-loc-price-wash {
+  0%, 100% { opacity: 0.18; }
+  16% { opacity: calc(0.48 * var(--qac-em, 1) * (0.3 + var(--qac-k, 0.7) * 0.7)); }
+  32% { opacity: 0.12; }
+  52% { opacity: calc(0.38 * var(--qac-em, 1) * (0.3 + var(--qac-k, 0.7) * 0.7)); }
+}
+
+.qac-bar-stage {
+  position: relative;
+  z-index: 12;
+  overflow: visible;
+}
+
+.qac-bar-stage.cycle .qac-lx,
+.qac-bar-stage.cycle .qac-bar-spill {
+  animation: qac-color-cycle 2.4s linear infinite;
+}
+
+/* 고채도 탐조등 광학 발산 레이어 (하우징을 하얗게 날리지 않고 순수 색상만 발산) */
+.qac-bar-spill {
+  position: absolute;
+  inset: -14px -18px -42px;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+}
+
+.qac-bar-stage.em-bloom .qac-bar-spill,
+.qac-bar-stage.em-laser .qac-bar-spill,
+.qac-bar-stage.em-localizer .qac-bar-spill {
+  opacity: 1;
+  background:
+    radial-gradient(ellipse 72% 42% at 50% 30%, color-mix(in srgb, var(--qac-accent) 72%, transparent) 0%, transparent 68%),
+    linear-gradient(180deg, color-mix(in srgb, var(--qac-accent) 26%, transparent) 0%, transparent 86%);
+  filter: blur(14px);
+  mix-blend-mode: screen;
+  animation: qac-spill-pulse var(--qac-spd, 1.1s) ease-in-out infinite;
+}
+
+.qac-bar-stage.em-localizer .qac-bar-spill {
+  inset: -14px -20px -48px;
+  background:
+    radial-gradient(ellipse 78% 40% at 50% 28%, color-mix(in srgb, var(--qac-accent) 82%, transparent) 0%, transparent 70%),
+    conic-gradient(from 144deg at 50% 22%, transparent 0deg, color-mix(in srgb, var(--qac-accent) 36%, transparent) 38deg, color-mix(in srgb, var(--qac-accent) 50%, transparent) 52deg, color-mix(in srgb, var(--qac-accent) 36%, transparent) 66deg, transparent 84deg);
+  filter: blur(12px);
+  mix-blend-mode: screen;
+}
+
+/* 하단 금액 지시등 직접 연동 컬러 스포트라이트 콘 (글자 가독성을 해치지 않도록 screen 블렌딩) */
+.qac-loc-price-cone {
+  position: absolute;
+  left: -4%;
+  right: -4%;
+  top: 32px;
+  height: 78px;
+  pointer-events: none;
+  z-index: 1;
+  background: radial-gradient(ellipse 56% 74% at 50% 0%, color-mix(in srgb, var(--qac-accent) 38%, transparent) 0%, color-mix(in srgb, var(--qac-accent) 14%, transparent) 44%, transparent 74%);
+  mix-blend-mode: screen;
+  animation: qac-loc-price-wash var(--qac-spd, 1.1s) ease-in-out infinite;
+}
+
+/* 어두운 아노다이징 알루미늄 하우징: 밝기 필터로 색이 바래지 않도록 항상 고대비 유지 (8모듈 균등 그리드 고정) */
+.qac-lx {
+  --qac-pat-lens-spd: var(--qac-spd, 1.1s);
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 3px;
+  padding: 5px;
+  width: 100%;
+  box-sizing: border-box;
+  position: relative;
+  z-index: 4;
+  border-radius: 5px;
+  overflow: visible;
+  background:
+    radial-gradient(circle at 4.5px 4.5px, #b4becd 0 1.2px, #161b22 1.6px 2.4px, transparent 2.6px),
+    radial-gradient(circle at calc(100% - 4.5px) 4.5px, #b4becd 0 1.2px, #161b22 1.6px 2.4px, transparent 2.6px),
+    radial-gradient(circle at 4.5px calc(100% - 4.5px), #b4becd 0 1.2px, #161b22 1.6px 2.4px, transparent 2.6px),
+    radial-gradient(circle at calc(100% - 4.5px) calc(100% - 4.5px), #b4becd 0 1.2px, #161b22 1.6px 2.4px, transparent 2.6px),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.03) 0 1px, transparent 1px 3px),
+    linear-gradient(#2d3540, #0d1118 36%, #05070a);
+  box-shadow:
+    0 0 0 1px #000,
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.9),
+    0 6px 16px rgba(0, 0, 0, 0.8),
+    0 0 calc(20px * var(--qac-em, 1) * (0.25 + var(--qac-k, 0.7) * 0.75)) color-mix(in srgb, var(--qac-accent) 62%, transparent);
+}
+
+/* ===== 8모듈 하우징 프레임(빨강 주영역 · 외곽 + 7개 수직 격벽) 발광 엔진 ===== */
+@keyframes qac-fpat-pulse {
+  0%, 100% { filter: brightness(0.72) saturate(1.1); }
+  50% { filter: brightness(calc(1.05 + 0.35 * var(--qac-frame-int, 1.2))) saturate(1.45); }
+}
+@keyframes qac-fpat-strobe {
+  0%, 12%, 24%, 36% { opacity: 1; filter: brightness(calc(1.15 + 0.4 * var(--qac-frame-int, 1.2))); }
+  13%, 23%, 37%, 62% { opacity: 0.16; filter: brightness(0.45); }
+  63%, 75%, 87%, 99% { opacity: 1; filter: brightness(calc(1.1 + 0.35 * var(--qac-frame-int, 1.2))); }
+  100% { opacity: 0.22; }
+}
+@keyframes qac-fpat-scan-ltr {
+  0% { background-position: -120% 0, 0 0; }
+  100% { background-position: 220% 0, 0 0; }
+}
+@keyframes qac-fpat-scan-rtl {
+  0% { background-position: 220% 0, 0 0; }
+  100% { background-position: -120% 0, 0 0; }
+}
+@keyframes qac-fpat-pingpong {
+  0%, 100% { background-position: -40% 0, 0 0; }
+  50% { background-position: 140% 0, 0 0; }
+}
+@keyframes qac-fpat-split {
+  0%, 24% {
+    background:
+      linear-gradient(90deg, var(--qac-frame-c, #ff1428) 0 50%, color-mix(in srgb, var(--qac-frame-c2, #1f7bff) 18%, #10080c) 50% 100%);
+  }
+  25%, 49% {
+    background:
+      linear-gradient(90deg, color-mix(in srgb, var(--qac-frame-c, #ff1428) 18%, #080c14) 0 50%, var(--qac-frame-c2, #1f7bff) 50% 100%);
+  }
+  50%, 62% {
+    background:
+      linear-gradient(90deg, var(--qac-frame-c, #ff1428) 0 50%, color-mix(in srgb, var(--qac-frame-c2, #1f7bff) 18%, #10080c) 50% 100%);
+  }
+  63%, 75% {
+    background:
+      linear-gradient(90deg, color-mix(in srgb, var(--qac-frame-c, #ff1428) 18%, #080c14) 0 50%, var(--qac-frame-c2, #1f7bff) 50% 100%);
+  }
+  76%, 88% {
+    background:
+      linear-gradient(90deg, var(--qac-frame-c, #ff1428) 0 50%, var(--qac-frame-c2, #1f7bff) 50% 100%);
+  }
+  89%, 100% {
+    background:
+      linear-gradient(90deg, #1a060a 0 50%, #061224 50% 100%);
+  }
+}
+@keyframes qac-fpat-center-out {
+  0% { background-size: 0% 100%, 100% 100%; opacity: 1; }
+  70% { background-size: 135% 100%, 100% 100%; opacity: 1; }
+  100% { background-size: 155% 100%, 100% 100%; opacity: 0.45; }
+}
+@keyframes qac-fpat-inward {
+  0% { background-position: 0% 0, 100% 0, 0 0; }
+  100% { background-position: 50% 0, 50% 0, 0 0; }
+}
+@keyframes qac-fpat-wave {
+  0% { background-position: 0% 0; }
+  100% { background-position: 200% 0; }
+}
+@keyframes qac-fpat-hazard {
+  0% { background-position: 0 0; }
+  100% { background-position: 28px 0; }
+}
+@keyframes qac-fpat-rainbow {
+  0% { background-position: 0% 0; filter: brightness(calc(1.0 + 0.25 * var(--qac-frame-int, 1.2))) saturate(1.45); }
+  100% { background-position: 200% 0; filter: brightness(calc(1.0 + 0.25 * var(--qac-frame-int, 1.2))) saturate(1.45); }
+}
+
+.qac-lx.frame-on {
+  padding: 7px;
+  gap: 5px;
+  border-radius: 10px;
+  background: transparent;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.85);
+}
+.qac-lx.frame-on.frame-narrow {
+  padding: 5px;
+  gap: 3.5px;
+  border-radius: 8px;
+}
+
+/* .qac-lx::before — 첨부 예시의 두꺼운 빨강 외곽 테두리 + 7개 수직 격벽을 추가 DOM 없이 직접 구현 */
+.qac-lx.frame-on::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: var(--qac-frame-c, #ff1428);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.45),
+    0 0 calc(14px * var(--qac-frame-int, 1.2)) color-mix(in srgb, var(--qac-frame-c, #ff1428) 85%, transparent);
+  filter: brightness(calc(0.86 + 0.24 * var(--qac-frame-int, 1.2)));
+}
+
+/* .qac-lx::after — 하우징 바깥쪽 은은한 네온 후광 */
+.qac-lx.frame-on::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  z-index: -1;
+  border-radius: calc(10px + 2px);
+  pointer-events: none;
+  opacity: calc(min(1, 0.48 * var(--qac-frame-int, 1.2)));
+  background: linear-gradient(90deg, var(--qac-frame-c, #ff1428), var(--qac-frame-c2, var(--qac-frame-c, #ff1428)));
+  filter: blur(8px);
+}
+
+/* 적·청 프레임 분할 기본 */
+.qac-lx.frame-on.frame-rb::before {
+  background: linear-gradient(90deg, #ff1428 0 50%, #1f7bff 50% 100%);
+}
+
+/* 12종 하우징 프레임 전용 구동 패턴 */
+.qac-lx.frame-on.fpat-solid::before {
+  animation: none;
+}
+.qac-lx.frame-on.fpat-pulse::before {
+  animation: qac-fpat-pulse calc(var(--qac-spd, 1.1s) * 1.1) ease-in-out infinite;
+}
+.qac-lx.frame-on.fpat-strobe::before {
+  animation: qac-fpat-strobe calc(var(--qac-spd, 1.1s) * 0.9) step-end infinite;
+}
+.qac-lx.frame-on.fpat-scan_ltr::before {
+  background:
+    linear-gradient(90deg, transparent 0%, #ffffff 42%, var(--qac-frame-c, #ff1428) 54%, transparent 100%) -120% 0 / 55% 100% no-repeat,
+    color-mix(in srgb, var(--qac-frame-c, #ff1428) 38%, #0a080d);
+  animation: qac-fpat-scan-ltr calc(var(--qac-spd, 1.1s) * 1.05) linear infinite;
+}
+.qac-lx.frame-on.fpat-scan_rtl::before {
+  background:
+    linear-gradient(90deg, transparent 0%, var(--qac-frame-c, #ff1428) 46%, #ffffff 58%, transparent 100%) 220% 0 / 55% 100% no-repeat,
+    color-mix(in srgb, var(--qac-frame-c, #ff1428) 38%, #0a080d);
+  animation: qac-fpat-scan-rtl calc(var(--qac-spd, 1.1s) * 1.05) linear infinite;
+}
+.qac-lx.frame-on.fpat-pingpong::before {
+  background:
+    linear-gradient(90deg, transparent 0%, var(--qac-frame-c, #ff1428) 28%, #ffffff 50%, var(--qac-frame-c, #ff1428) 72%, transparent 100%) -40% 0 / 42% 100% no-repeat,
+    color-mix(in srgb, var(--qac-frame-c, #ff1428) 32%, #0a080d);
+  animation: qac-fpat-pingpong calc(var(--qac-spd, 1.1s) * 1.3) ease-in-out infinite;
+}
+.qac-lx.frame-on.fpat-split_rb::before {
+  animation: qac-fpat-split calc(var(--qac-spd, 1.1s) * 1.25) step-end infinite;
+}
+.qac-lx.frame-on.fpat-center_out::before {
+  background:
+    linear-gradient(90deg, transparent 0%, var(--qac-frame-c, #ff1428) 20%, #ffffff 50%, var(--qac-frame-c2, var(--qac-frame-c, #ff1428)) 80%, transparent 100%) center / 0% 100% no-repeat,
+    color-mix(in srgb, var(--qac-frame-c, #ff1428) 28%, #0a080d);
+  animation: qac-fpat-center-out calc(var(--qac-spd, 1.1s) * 0.95) ease-out infinite;
+}
+.qac-lx.frame-on.fpat-inward::before {
+  background:
+    linear-gradient(90deg, var(--qac-frame-c, #ff1428), #ffffff 65%, transparent) 0% 0 / 35% 100% no-repeat,
+    linear-gradient(270deg, var(--qac-frame-c2, var(--qac-frame-c, #ff1428)), #ffffff 65%, transparent) 100% 0 / 35% 100% no-repeat,
+    color-mix(in srgb, var(--qac-frame-c, #ff1428) 28%, #0a080d);
+  animation: qac-fpat-inward calc(var(--qac-spd, 1.1s) * 0.95) ease-in infinite;
+}
+.qac-lx.frame-on.fpat-wave::before {
+  background: linear-gradient(
+    90deg,
+    var(--qac-frame-c, #ff1428) 0%,
+    #ffffff 25%,
+    var(--qac-frame-c2, var(--qac-frame-c, #ff1428)) 50%,
+    #0a080d 75%,
+    var(--qac-frame-c, #ff1428) 100%
+  ) 0 0 / 200% 100%;
+  animation: qac-fpat-wave calc(var(--qac-spd, 1.1s) * 1.4) linear infinite;
+}
+.qac-lx.frame-on.fpat-hazard_rim::before {
+  background: repeating-linear-gradient(
+    -45deg,
+    #ffc400 0 7px,
+    #0c0d10 7px 14px
+  ) 0 0 / 28px 28px;
+  animation: qac-fpat-hazard calc(var(--qac-spd, 1.1s) * 0.85) linear infinite;
+}
+.qac-lx.frame-on.fpat-rainbow_flow::before {
+  background: linear-gradient(
+    90deg,
+    #ff1428,
+    #ff6a00,
+    #ffc400,
+    #00e676,
+    #00f0ff,
+    #1f7bff,
+    #b042ff,
+    #ff2a85,
+    #ff1428
+  ) 0 0 / 200% 100%;
+  animation: qac-fpat-rainbow calc(var(--qac-spd, 1.1s) * 1.65) linear infinite;
+}
+
+/* 프레임만 발광 (내부 완전 암전 · 광원 제거) */
+.qac-lx.frame-only .qac-mx {
+  background: #06090f !important;
+  background-color: #06090f !important;
+  border: 1px solid rgba(0, 0, 0, 0.88) !important;
+  border-radius: 4px !important;
+  box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.96) !important;
+  filter: none !important;
+}
+.qac-lx.frame-only .qac-mx::before,
+.qac-lx.frame-only .qac-mx::after,
+.qac-lx.frame-only .qac-cell-fill,
+.qac-lx.frame-only .qac-core-emitter,
+.qac-lx.frame-only .qac-led-chamber,
+.qac-lx.frame-only .qac-hazard-mask,
+.qac-lx.frame-only .qac-flare-h,
+.qac-lx.frame-only .qac-flare-v,
+.qac-lx.frame-only .qac-mx u {
+  display: none !important;
+}
+.qac-lx.frame-only .qac-chip-array {
+  opacity: 0.16 !important;
+}
+
+/* 첨부 예시 스타일: 빨강 외곽 프레임 + 8개 백색 네모 챔버 + 4x3 원형 LED 알갱이 실루엣 */
+.qac-lx.frame-white-cells .qac-mx {
+  background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%) !important;
+  background-color: #ffffff !important;
+  border: 1px solid rgba(15, 23, 42, 0.36) !important;
+  border-radius: 4px !important;
+  box-shadow: inset 0 0 5px rgba(15, 23, 42, 0.16), 0 0 2px rgba(0, 0, 0, 0.4) !important;
+  filter: none !important;
+}
+.qac-lx.frame-white-cells .qac-mx::before,
+.qac-lx.frame-white-cells .qac-mx::after,
+.qac-lx.frame-white-cells .qac-cell-fill,
+.qac-lx.frame-white-cells .qac-core-emitter,
+.qac-lx.frame-white-cells .qac-hazard-mask,
+.qac-lx.frame-white-cells .qac-flare-h,
+.qac-lx.frame-white-cells .qac-flare-v,
+.qac-lx.frame-white-cells .qac-chip-array,
+.qac-lx.frame-white-cells .qac-mx u {
+  display: none !important;
+}
+.qac-lx.frame-white-cells .qac-led-chamber {
+  display: block !important;
+  opacity: 1 !important;
+}
+.qac-lx.frame-white-cells .qac-led-glare-gate {
+  display: none !important;
+}
+.qac-lx.frame-white-cells .qac-beads-svg circle {
+  fill: #ffffff !important;
+  stroke: #475569 !important;
+  stroke-width: 0.9 !important;
+  opacity: 0.95 !important;
+}
+.qac-lx.frame-white-cells .qac-mx.mod-disabled {
+  background: #1e293b !important;
+  opacity: 0.45 !important;
+}
+/* 프레임 위 모듈들은 항상 z-index: 2 이상으로 깨끗하게 표시 */
+.qac-lx.frame-on .qac-mx {
+  z-index: 2;
+}
+
+/* 발광 패턴별 렌즈 연동 구동 속도 가속/리듬 */
+.qac-lx.pat-police,
+.qac-lx.pat-police_chase,
+.qac-lx.pat-police_alt,
+.qac-lx.pat-tactical {
+  --qac-pat-lens-spd: calc(var(--qac-spd, 1.1s) * 0.56);
+}
+.qac-lx.pat-laser,
+.qac-lx.pat-quad_slam,
+.qac-lx.pat-wave_alt {
+  --qac-pat-lens-spd: calc(var(--qac-spd, 1.1s) * 0.72);
+}
+.qac-lx.pat-pingpong,
+.qac-lx.pat-split_dbl,
+.qac-lx.pat-center_pop,
+.qac-lx.pat-inward {
+  --qac-pat-lens-spd: calc(var(--qac-spd, 1.1s) * 0.82);
+}
+.qac-lx.pat-steady_all {
+  --qac-pat-lens-spd: calc(var(--qac-spd, 1.1s) * 0.88);
+}
+
+/* 레이저 관통 수평 코어 라인 (영상 스타일: 세로 슬라이딩 바 제거, 수평 레이저만 유지) */
+.qac-laser-core {
+  position: absolute;
+  left: -6px;
+  right: -6px;
+  top: 50%;
+  height: 2px;
+  margin-top: -1px;
+  z-index: 9;
+  pointer-events: none;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--qac-accent) 8%,
+    #ffffff 32%,
+    #ffffff 68%,
+    var(--qac-accent) 92%,
+    transparent 100%
+  );
+  box-shadow:
+    0 0 4px 0.8px #ffffff,
+    0 0 calc(12px * var(--qac-k, 0.7) + 3px) 1.5px var(--qac-accent);
+  animation: qac-laser-core-pulse 0.38s ease-in-out infinite;
+}
+
+/* 개별 사각 광학 모듈 셀: 채도 100% 진한 단색 + 중앙 탐조등 리플렉터 코어 */
+.qac-mx {
+  --qac-d: 0s;
+  --qac-lc: #222a33;
+  --qac-lcb: #090c12;
+  --qac-o: 0;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: visible;
+  isolation: isolate;
+  border: 1.5px solid #090c11;
+  border-radius: 3px;
+  background: var(--qac-lens);
+  filter: saturate(var(--qac-sat, 1.35)) brightness(calc(0.68 + var(--qac-k, 0.75) * 0.48));
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, calc(0.14 + 0.34 * var(--qac-o))),
+    inset 0 0 10px rgba(0, 0, 0, calc(0.85 - 0.55 * var(--qac-o))),
+    0 0 calc(20px * var(--qac-em, 1) * (0.35 + var(--qac-k, 0.75) * 0.85) * var(--qac-o)) calc(2.5px * var(--qac-em, 1) * var(--qac-o)) var(--qac-lc),
+    0 0 calc(7px * var(--qac-k, 0.75) * var(--qac-o)) calc(0.8px * var(--qac-o)) var(--qac-lc);
+  animation: qac-lbk calc(var(--qac-spd, 1.1s) * 2.8) var(--qac-d) step-end infinite;
+}
+
+/* 탐조등 중앙 집중 코어: 네모칸 전체의 진한 색상은 보존하면서 중앙만 강렬하게 발광 */
+.qac-mx::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: 2px;
+  background:
+    radial-gradient(circle at 50% 48%, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0.25) 16%, transparent 46%),
+    radial-gradient(95% 110% at 50% 50%, var(--qac-lcb) 32%, color-mix(in srgb, var(--qac-lcb) 80%, #000) 100%);
+  opacity: calc(var(--qac-o) * 0.96);
+  pointer-events: none;
+}
+
+/* 미세 프레넬 렌즈 도트 / 원형 LED 알갱이 (꺼진 상태에서는 완전 소등) */
+.qac-mx::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: 2px;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.72) 0 0.85px, transparent 2.1px) 0 0 / 6px 6px;
+  opacity: calc(var(--qac-o) * 0.56);
+  pointer-events: none;
+}
+
+.qac-lx.dot-off .qac-mx::after,
+.qac-lx.dot-full .qac-mx::after,
+.qac-lx.dot-strobe .qac-mx::after,
+.qac-lx.dot-wave .qac-mx::after,
+.qac-lx.dot-pulse .qac-mx::after {
+  display: none;
+}
+
+/* 고휘도 알갱이 모드: 저휘도일 때만 어두운 챔버로 알갱이를 또렷하게 분리하고, 꺼진 모듈(--qac-o: 0)은 완전 소등 */
+.qac-lx.dot-full .qac-mx::before,
+.qac-lx.dot-strobe .qac-mx::before,
+.qac-lx.dot-wave .qac-mx::before,
+.qac-lx.dot-pulse .qac-mx::before {
+  background:
+    radial-gradient(95% 110% at 50% 50%, color-mix(in srgb, var(--qac-lcb) 58%, #000) 0%, color-mix(in srgb, var(--qac-lcb) 28%, #000) 100%);
+  opacity: var(--qac-o);
+}
+
+/* 개별 모듈 선택적 소등 (M1~M8 개별 ON/OFF) */
+.qac-mx.mod-disabled {
+  --qac-o: 0 !important;
+  background: #06090e !important;
+  box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.95) !important;
+  animation: none !important;
+  filter: none !important;
+  opacity: 0.42;
+}
+.qac-mx.mod-disabled::before,
+.qac-mx.mod-disabled::after,
+.qac-mx.mod-disabled .qac-cell-fill,
+.qac-mx.mod-disabled .qac-hazard-mask,
+.qac-mx.mod-disabled .qac-core-emitter,
+.qac-mx.mod-disabled .qac-led-chamber,
+.qac-mx.mod-disabled .qac-flare-h,
+.qac-mx.mod-disabled .qac-flare-v,
+.qac-mx.mod-disabled svg.qac-lens-svg,
+.qac-mx.mod-disabled u {
+  display: none !important;
+}
+.qac-mx.mod-disabled .qac-chip-array {
+  opacity: 0.18 !important;
+}
+
+/* 개별 모듈 사용자 지정 색상 (모든 패턴·정지·저자극 모드에서 최우선 반영) */
+.qac-mx.has-mod-color {
+  --qac-cA: var(--qac-mod-c);
+  --qac-cB: var(--qac-mod-c);
+  --qac-cC: var(--qac-mod-c);
+  --qac-cD: var(--qac-mod-c);
+}
+
+/* 실제 Luminus SMD/COB 멀티 칩 LED 기판: 투광성 다크 세라믹 프레임 (내부광·알갱이 색을 가리지 않음!) */
+.qac-chip-array {
+  position: absolute;
+  inset: 1px;
+  z-index: 1;
+  border-radius: 2px;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  opacity: calc(0.26 + 0.50 * var(--qac-o));
+  transition: opacity 80ms linear;
+}
+
+.qac-chip-array svg {
+  width: 100%;
+  height: 100%;
+  animation: none !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+
+/* 네모칸 내부 통합 발광 레이어: 패턴 색연동 / 알갱이 색연동 / 자동 색전환 / 채움 끔 */
+.qac-cell-fill {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: 2px;
+  pointer-events: none;
+  opacity: var(--qac-o);
+  background-color: var(--_cell-c, var(--qac-lc));
+  background-image: radial-gradient(
+    circle at 50% 50%,
+    rgba(255, 255, 255, 0.36) 0%,
+    rgba(255, 255, 255, 0.08) 48%,
+    rgba(0, 0, 0, 0.22) 100%
+  );
+  box-shadow:
+    inset 0 0 8px rgba(255, 255, 255, 0.28),
+    0 0 12px var(--_cell-c, var(--qac-lc));
+}
+
+.qac-lx.fill-pattern .qac-mx {
+  --_cell-c: var(--qac-lc);
+}
+
+.qac-lx.fill-pattern .qac-mx.has-mod-color {
+  --_cell-c: var(--qac-mod-c);
+}
+
+.qac-lx.fill-dot .qac-mx {
+  --_cell-c: var(--qac-dot-c, var(--qac-dot-custom-c, var(--qac-lc)));
+}
+
+.qac-lx.fill-dot.dot-color-auto .qac-mx {
+  --_cell-c: var(--qac-lc);
+}
+
+.qac-lx.fill-dot.dot-color-auto .qac-mx.has-mod-color {
+  --_cell-c: var(--qac-mod-c);
+}
+
+.qac-lx.fill-dot.dot-color-cycle .qac-mx {
+  --_cell-c: #ff1428;
+}
+
+@keyframes qac-cell-fill-cycle {
+  0% { filter: hue-rotate(0deg) saturate(1.45) brightness(1.08); }
+  25% { filter: hue-rotate(90deg) saturate(1.45) brightness(1.12); }
+  50% { filter: hue-rotate(180deg) saturate(1.45) brightness(1.1); }
+  75% { filter: hue-rotate(270deg) saturate(1.45) brightness(1.12); }
+  100% { filter: hue-rotate(360deg) saturate(1.45) brightness(1.08); }
+}
+
+.qac-lx.fill-cycle .qac-mx {
+  --_cell-c: #ff1428;
+}
+
+.qac-lx.fill-cycle .qac-cell-fill,
+.qac-lx.fill-dot.dot-color-cycle .qac-cell-fill {
+  animation: qac-cell-fill-cycle calc(var(--qac-spd, 1.1s) * 1.9) linear infinite;
+}
+
+.qac-lx.fill-off .qac-cell-fill {
+  display: none;
+}
+
+/* 광원없는 테두리 발광 모드 (이전 버전 스타일): 내부는 완전 암전, 사각 테두리만 선명하게 점등 */
+.qac-lx.fill-frame .qac-mx {
+  background: #030508 !important;
+  background-color: #030508 !important;
+  border-color: color-mix(in srgb, var(--qac-lc) calc(var(--qac-o) * 100%), #151c26) !important;
+  filter: saturate(var(--qac-sat, 1.35)) !important;
+  box-shadow:
+    inset 0 0 0 calc(2.4px * var(--qac-o)) var(--qac-lc),
+    inset 0 0 calc(6px * var(--qac-o)) var(--qac-lc),
+    0 0 calc(11px * var(--qac-em, 1) * (0.45 + var(--qac-k, 0.75) * 0.55) * var(--qac-o)) calc(0.6px * var(--qac-o)) var(--qac-lc) !important;
+}
+.qac-lx.fill-frame .qac-mx::before,
+.qac-lx.fill-frame .qac-mx::after,
+.qac-lx.fill-frame .qac-cell-fill,
+.qac-lx.fill-frame .qac-core-emitter,
+.qac-lx.fill-frame .qac-led-chamber,
+.qac-lx.fill-frame .qac-hazard-mask,
+.qac-lx.fill-frame .qac-flare-h,
+.qac-lx.fill-frame .qac-flare-v,
+.qac-lx.fill-frame .qac-mx u {
+  display: none !important;
+}
+.qac-lx.fill-frame .qac-chip-array {
+  opacity: 0.1 !important;
+}
+.qac-lx.fill-frame.st .qac-mx,
+.qac-lx.fill-frame.pat-steady_all .qac-mx {
+  background: #030508 !important;
+}
+.qac-lx.fill-frame .qac-mx.mod-disabled {
+  border-color: #11161f !important;
+  box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.96) !important;
+}
+
+/* 황색/앰버 전용 대각선 빗금 경고무늬 레이어: 빗금 ON 시 모든 황색 광원 위에 선명히 적용 */
+.qac-hazard-mask {
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  border-radius: 2px;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(0, 0, 0, 0.88) 0 5px,
+    transparent 5px 10.5px
+  );
+  opacity: calc(var(--qac-o) * var(--qac-haz, 0));
+}
+
+.qac-lx.hazard-on:not(.no-hazard) .qac-hazard-mask {
+  display: block;
+  opacity: calc(var(--qac-o) * var(--qac-haz, 0));
+}
+
+.qac-lx.hazard-all .qac-hazard-mask,
+.qac-lx.hazard-on .qac-mx.mod-is-yellow .qac-hazard-mask,
+.qac-lx.hazard-on.fill-dot.hazard-dot-yellow .qac-hazard-mask {
+  display: block;
+  opacity: var(--qac-o);
+}
+
+.qac-lx.hazard-on.pat-police .qac-hazard-mask,
+.qac-lx.hazard-on.pat-police_alt .qac-hazard-mask,
+.qac-lx.hazard-on.pat-police_chase .qac-hazard-mask,
+.qac-lx.hazard-on.pat-pingpong .qac-hazard-mask,
+.qac-lx.hazard-on.pat-quad_slam .qac-hazard-mask {
+  display: block;
+  opacity: calc(var(--qac-o) * var(--qac-haz, 0));
+}
+
+.qac-lx.st.hazard-all .qac-hazard-mask,
+.qac-lx.pat-steady_all.hazard-all .qac-hazard-mask,
+.qac-lx.st.hazard-on .qac-mx.mod-is-yellow .qac-hazard-mask,
+.qac-lx.pat-steady_all.hazard-on .qac-mx.mod-is-yellow .qac-hazard-mask,
+.qac-lx.st.hazard-on:not(.no-hazard) .qac-mx:nth-child(4n+3):not(.has-mod-color) .qac-hazard-mask,
+.qac-lx.st.hazard-on:not(.no-hazard) .qac-mx:nth-child(4n):not(.has-mod-color) .qac-hazard-mask,
+.qac-lx.pat-steady_all.hazard-on:not(.no-hazard) .qac-mx:nth-child(4n+3):not(.has-mod-color) .qac-hazard-mask,
+.qac-lx.pat-steady_all.hazard-on:not(.no-hazard) .qac-mx:nth-child(4n):not(.has-mod-color) .qac-hazard-mask {
+  display: block;
+  opacity: 1;
+}
+
+/* 4색 표준 + 빗금 ON일 때 내부 채움 위에도 빗금이 선명히 보이도록 유지 */
+.qac-lx:not(.no-hazard) .qac-mx .qac-cell-fill {
+  opacity: calc(var(--qac-o) * 0.72);
+}
+
+/* 통합 고휘도 중앙 원형 LED 코어 발광 (셀 내부 정밀 고정 — M8 외곽 중복 발광 차단) */
+.qac-core-emitter {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border-radius: 2px;
+  pointer-events: none;
+  opacity: calc(var(--qac-o) * var(--qac-core-op, 0.85));
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(255, 255, 255, 0.32) 26%,
+    var(--qac-dot-c, var(--_cell-c, var(--qac-lc))) 52%,
+    transparent 82%
+  );
+}
+
+.qac-lx.dot-off .qac-core-emitter {
+  opacity: calc(var(--qac-o) * 0.25);
+}
+
+/* 셀 ON/OFF 게이트 챔버: 모바일 크롬 완벽 호환 실제 SVG 원형 LED 알갱이 + 고휘도 눈부심(Glare) 레이어 */
+.qac-led-chamber {
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  border-radius: 2px;
+  pointer-events: none;
+  overflow: hidden;
+  opacity: var(--qac-o);
+  --_min: var(--qac-dot-min, 0.15);
+}
+
+.qac-lx.dot-subtle .qac-led-chamber,
+.qac-lx.dot-full .qac-led-chamber,
+.qac-lx.dot-strobe .qac-led-chamber,
+.qac-lx.dot-wave .qac-led-chamber,
+.qac-lx.dot-pulse .qac-led-chamber {
+  display: block;
+}
+
+/* 색상 자동 순환은 외부 챔버에 hue-rotate 적용 (내부 점멸 애니메이션과 절대 충돌하지 않음!) */
+@keyframes qac-dot-hue-cycle {
+  0% { filter: hue-rotate(0deg) saturate(1.45); }
+  25% { filter: hue-rotate(90deg) saturate(1.45); }
+  50% { filter: hue-rotate(180deg) saturate(1.45); }
+  75% { filter: hue-rotate(270deg) saturate(1.45); }
+  100% { filter: hue-rotate(360deg) saturate(1.45); }
+}
+
+.qac-lx.dot-color-cycle .qac-led-chamber,
+.qac-lx.dot-color-cycle .qac-core-emitter {
+  animation: qac-dot-hue-cycle 1.85s linear infinite;
+}
+
+/* 실제 발광하는 원형 LED 알갱이 4x3 SVG 매트릭스 애니메이션 래퍼 */
+.qac-beads-anim {
+  position: absolute;
+  inset: 0;
+  display: block;
+  pointer-events: none;
+}
+
+.qac-beads-svg {
+  position: absolute;
+  inset: 1px;
+  width: calc(100% - 2px);
+  height: calc(100% - 2px);
+  display: block;
+  overflow: visible;
+  pointer-events: none;
+  animation: none !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+
+/* 고휘도 눈부심(Glare) 화이트아웃 오버레이: 셀 경계 내 균일하게 제한하여 인접 모듈 및 M8 밝기 편차 제거 */
+.qac-led-glare-gate {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: 2px;
+  opacity: var(--qac-dot-bloom, 0.72);
+  background: radial-gradient(
+    ellipse 68% 78% at 50% 50%,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(255, 255, 255, 0.78) 28%,
+    var(--qac-dot-c, var(--_cell-c, var(--qac-lc))) 60%,
+    transparent 96%
+  );
+  box-shadow:
+    inset 0 0 10px rgba(255, 255, 255, 0.9),
+    inset 0 0 16px var(--qac-dot-c, var(--_cell-c, var(--qac-lc)));
+}
+
+.qac-lx.dot-subtle .qac-led-glare-gate {
+  display: none;
+}
+
+@keyframes qac-dot-laser-strobe {
+  0%, 14% { opacity: 1; transform: scale(1.04); }
+  15%, 28% { opacity: var(--_min, 0.08); transform: scale(0.95); }
+  29%, 44% { opacity: 1; transform: scale(1.05); }
+  45%, 100% { opacity: var(--_min, 0.08); transform: scale(0.95); }
+}
+
+@keyframes qac-dot-laser-pulse {
+  0%, 100% { opacity: var(--_min, 0.14); transform: scale(0.95); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+
+@keyframes qac-dot-laser-wave {
+  0%, 100% { opacity: var(--_min, 0.12); transform: scale(0.94); }
+  22% { opacity: 1; transform: scale(1.06); }
+  48% { opacity: calc(0.35 + var(--_min, 0.15) * 0.5); transform: scale(1.0); }
+}
+
+.qac-lx.dot-strobe .qac-beads-anim {
+  animation: qac-dot-laser-strobe var(--qac-dot-spd, 0.45s) step-end infinite;
+}
+
+.qac-lx.dot-wave .qac-beads-anim {
+  animation: qac-dot-laser-wave var(--qac-dot-spd, 0.65s) var(--qac-d) ease-in-out infinite;
+}
+
+.qac-lx.dot-pulse .qac-beads-anim {
+  animation: qac-dot-laser-pulse var(--qac-dot-spd, 0.65s) ease-in-out infinite;
+}
+
+.qac-bar-stage.sync-active .qac-lx.dot-pulse .qac-beads-anim {
+  animation: none !important;
+  opacity: calc(var(--_min, 0.15) + (1 - var(--_min, 0.15)) * max(var(--qac-beat-amp, 0), var(--qac-beat-peak, 0)));
+  transform: scale(calc(0.95 + 0.10 * var(--qac-beat-peak, 0)));
+}
+
+.qac-settle .qac-beads-anim,
+.qac-calm .qac-beads-anim,
+.qac-settle .qac-led-chamber,
+.qac-calm .qac-led-chamber,
+.qac-settle .qac-core-emitter,
+.qac-calm .qac-core-emitter {
+  animation: none !important;
+}
+
+.qac-settle .qac-led-glare-gate,
+.qac-calm .qac-led-glare-gate {
+  display: none !important;
+}
+
+/* 아나모픽 십자가 후광 플레어 스파이크 (모듈 중앙 십자가 밝기 --qac-flare 슬라이더 직접 연동) */
+.qac-mx .qac-flare-h,
+.qac-mx .qac-flare-v {
+  position: absolute;
+  pointer-events: none;
+  z-index: 6;
+  opacity: calc(var(--qac-o) * min(1, (var(--qac-k, 0.75) * 0.8 + 0.25) * max(0.75, var(--qac-em, 1))) * var(--qac-flare, 1));
+  mix-blend-mode: screen;
+}
+
+.qac-bar-stage.flare-off .qac-flare-h,
+.qac-bar-stage.flare-off .qac-flare-v {
+  display: none !important;
+}
+
+.qac-mx .qac-flare-h {
+  left: 0%;
+  right: 0%;
+  top: 50%;
+  height: calc(2.4px * (0.6 + var(--qac-flare, 1) * 0.4));
+  margin-top: calc(-1.2px * (0.6 + var(--qac-flare, 1) * 0.4));
+  background: linear-gradient(90deg, transparent, var(--qac-lc) 22%, #ffffff 50%, var(--qac-lc) 78%, transparent);
+  box-shadow: 0 0 calc(6px * var(--qac-flare, 1)) var(--qac-lc);
+  filter: blur(0.2px);
+}
+
+.qac-mx .qac-flare-v {
+  top: -55%;
+  bottom: -55%;
+  left: 50%;
+  width: calc(2.2px * (0.6 + var(--qac-flare, 1) * 0.4));
+  margin-left: calc(-1.1px * (0.6 + var(--qac-flare, 1) * 0.4));
+  background: linear-gradient(180deg, transparent, var(--qac-lc) 26%, #ffffff 50%, var(--qac-lc) 74%, transparent);
+  box-shadow: 0 0 calc(7px * var(--qac-flare, 1)) var(--qac-lc);
+  filter: blur(0.3px);
+}
+
+.qac-bar-stage.em-standard .qac-flare-v {
+  opacity: calc(var(--qac-o) * 0.28 * var(--qac-flare, 1));
+}
+
+.qac-bar-stage.em-standard .qac-flare-h {
+  opacity: calc(var(--qac-o) * 0.58 * var(--qac-flare, 1));
+}
+
+.qac-bar-stage.em-bloom .qac-flare-v {
+  opacity: calc(var(--qac-o) * 0.65 * var(--qac-flare, 1));
+}
+
+.qac-bar-stage.em-localizer .qac-flare-h {
+  left: 0%;
+  right: 0%;
+  height: calc(3.0px * (0.6 + var(--qac-flare, 1) * 0.4));
+  margin-top: calc(-1.5px * (0.6 + var(--qac-flare, 1) * 0.4));
+}
+
+.qac-bar-stage.em-localizer .qac-flare-v {
+  top: -85%;
+  bottom: -95%;
+  width: calc(2.6px * (0.6 + var(--qac-flare, 1) * 0.4));
+  margin-left: calc(-1.3px * (0.6 + var(--qac-flare, 1) * 0.4));
+}
+
+/* 16종 경보·재난·안전·최후프로토콜 단색 광학 모듈 렌즈 구동 규칙 */
+.qac-mx svg.lens-pro-beacon .beacon-rays {
+  transform-origin: 12px 13px;
+  animation: qac-beacon-rays-flash calc(var(--qac-pat-lens-spd, 1.1s) * 0.72) var(--qac-d) step-end infinite;
+}
+.qac-mx svg.lens-pro-beacon .beacon-core {
+  transform-origin: 12px 14px;
+  animation: qac-beacon-core-pulse calc(var(--qac-pat-lens-spd, 1.1s) * 0.72) var(--qac-d) ease-in-out infinite;
+}
+
+.qac-mx svg.lens-pro-slit .slit-top {
+  animation: qac-slit-chase calc(var(--qac-pat-lens-spd, 1.1s) * 0.66) var(--qac-d) step-end infinite;
+}
+.qac-mx svg.lens-pro-slit .slit-mid {
+  animation: qac-slit-chase calc(var(--qac-pat-lens-spd, 1.1s) * 0.66) calc(var(--qac-d) + var(--qac-pat-lens-spd, 1.1s) * 0.22) step-end infinite;
+}
+.qac-mx svg.lens-pro-slit .slit-bot {
+  animation: qac-slit-chase calc(var(--qac-pat-lens-spd, 1.1s) * 0.66) calc(var(--qac-d) + var(--qac-pat-lens-spd, 1.1s) * 0.44) step-end infinite;
+}
+
+.qac-mx svg.lens-pro-chevron .chev-1 {
+  animation: qac-chev-chase calc(var(--qac-pat-lens-spd, 1.1s) * 0.62) var(--qac-d) step-end infinite;
+}
+.qac-mx svg.lens-pro-chevron .chev-2 {
+  animation: qac-chev-chase calc(var(--qac-pat-lens-spd, 1.1s) * 0.62) calc(var(--qac-d) + var(--qac-pat-lens-spd, 1.1s) * 0.28) step-end infinite;
+}
+
+.qac-mx svg .emblem-pulse {
+  transform-origin: 12px 12px;
+  animation: qac-emblem-pulse calc(var(--qac-pat-lens-spd, 1.1s) * 0.78) var(--qac-d) ease-in-out infinite;
+}
+.qac-mx svg .emblem-strobe {
+  transform-origin: 12px 12px;
+  animation: qac-emblem-strobe calc(var(--qac-pat-lens-spd, 1.1s) * 0.85) var(--qac-d) step-end infinite;
+}
+
+.qac-mx svg.lens-pro-dual_bar .bar-l { animation: qac-dual-alt-l calc(var(--qac-pat-lens-spd, 1.1s) * 0.4) step-end infinite; }
+.qac-mx svg.lens-pro-dual_bar .bar-r { animation: qac-dual-alt-r calc(var(--qac-pat-lens-spd, 1.1s) * 0.4) step-end infinite; }
+.qac-mx:nth-child(even) svg.lens-pro-dual_bar .bar-l { animation-name: qac-dual-alt-r; }
+.qac-mx:nth-child(even) svg.lens-pro-dual_bar .bar-r { animation-name: qac-dual-alt-l; }
+.qac-mx svg.lens-pro-dual_bar .bar-arc { animation: qac-beacon-core-pulse calc(var(--qac-pat-lens-spd, 1.1s) * 0.22) ease-in-out infinite; }
+
+.qac-mx svg.lens-pro-triangle .tri-body {
+  animation: qac-beacon-core-pulse calc(var(--qac-pat-lens-spd, 1.1s) * 0.68) var(--qac-d) ease-in-out infinite;
+  transform-origin: 12px 12px;
+}
+
+.qac-mx svg.lens-pro-radar .siren-wave-1 {
+  transform-origin: 14px 11px;
+  animation: qac-siren-wave calc(var(--qac-pat-lens-spd, 1.1s) * 0.68) var(--qac-d) step-end infinite;
+}
+.qac-mx svg.lens-pro-radar .siren-wave-2 {
+  transform-origin: 14px 11px;
+  animation: qac-siren-wave calc(var(--qac-pat-lens-spd, 1.1s) * 0.68) calc(var(--qac-d) + var(--qac-pat-lens-spd, 1.1s) * 0.22) step-end infinite;
+}
+
+.qac-mx svg.lens-pro-turbine .rad-spin {
+  transform-origin: 12px 12px;
+  animation: qac-beacon-spin calc(var(--qac-pat-lens-spd, 1.1s) * 2.2) var(--qac-d) linear infinite;
+}
+
+.qac-mx svg.lens-pro-waveform .bell-body {
+  transform-origin: 12px 4px;
+  animation: qac-bell-shake calc(var(--qac-pat-lens-spd, 1.1s) * 0.68) var(--qac-d) ease-in-out infinite;
+}
+.qac-mx svg.lens-pro-waveform .bell-wave {
+  transform-origin: 12px 9px;
+  animation: qac-bell-wave-pulse calc(var(--qac-pat-lens-spd, 1.1s) * 0.68) var(--qac-d) step-end infinite;
+}
+
+.qac-mx svg.lens-pro-shutter .lockdown-pulse {
+  transform-origin: 12px 12px;
+  animation: qac-emblem-strobe calc(var(--qac-pat-lens-spd, 1.1s) * 0.88) var(--qac-d) step-end infinite;
+}
+
+.qac-mx svg.lens-pro-arrow_chase .arrow-s1 {
+  animation: qac-chev-chase calc(var(--qac-pat-lens-spd, 1.1s) * 0.6) var(--qac-d) step-end infinite;
+}
+.qac-mx svg.lens-pro-arrow_chase .arrow-s2 {
+  animation: qac-chev-chase calc(var(--qac-pat-lens-spd, 1.1s) * 0.6) calc(var(--qac-d) + var(--qac-pat-lens-spd, 1.1s) * 0.2) step-end infinite;
+}
+.qac-mx svg.lens-pro-arrow_chase .arrow-s3 {
+  animation: qac-chev-chase calc(var(--qac-pat-lens-spd, 1.1s) * 0.6) calc(var(--qac-d) + var(--qac-pat-lens-spd, 1.1s) * 0.4) step-end infinite;
+}
+
+.qac-mx svg.lens-pro-volt .volt-flash {
+  transform-origin: 12px 12px;
+  animation: qac-volt-flicker calc(var(--qac-pat-lens-spd, 1.1s) * 0.56) var(--qac-d) step-end infinite;
+}
+
+/* 렌즈 아이콘 & 삼각형 섬광 경고 */
+@keyframes qac-lens-strobe-fx {
+  0%, 16% { opacity: 1; visibility: visible; filter: drop-shadow(0 0 8px var(--qac-lens-fg, #fff)) drop-shadow(0 0 3px #fff) brightness(1.45); transform: scale(1.1); }
+  17%, 38% { opacity: 0; visibility: hidden; filter: none; transform: scale(0.94); }
+  39%, 56% { opacity: 1; visibility: visible; filter: drop-shadow(0 0 7px var(--qac-lens-fg, #fff)) brightness(1.35); transform: scale(1.06); }
+  57%, 100% { opacity: 0; visibility: hidden; filter: none; transform: scale(0.96); }
+}
+
+@keyframes qac-lens-pulse-fx {
+  0%, 100% { opacity: 0.08; transform: scale(0.92); }
+  50% { opacity: 1; transform: scale(1.12); filter: drop-shadow(0 0 8px var(--qac-lens-fg, #fff)); }
+}
+
+@keyframes qac-lens-alt-fx {
+  0%, 49% { opacity: 1; visibility: visible; filter: drop-shadow(0 0 7px var(--qac-lens-fg, #fff)) brightness(1.28); transform: scale(1.06); }
+  50%, 100% { opacity: 0; visibility: hidden; filter: none; transform: scale(0.92); }
+}
+
+@keyframes qac-lens-hue-cycle {
+  0% { filter: hue-rotate(0deg) drop-shadow(0 0 6px #ff1428); }
+  25% { filter: hue-rotate(90deg) drop-shadow(0 0 6px #18ff6d); }
+  50% { filter: hue-rotate(180deg) drop-shadow(0 0 6px #00e5ff); }
+  75% { filter: hue-rotate(270deg) drop-shadow(0 0 6px #c42bff); }
+  100% { filter: hue-rotate(360deg) drop-shadow(0 0 6px #ff1428); }
+}
+
+.qac-mx > svg.qac-lens-svg {
+  position: relative;
+  z-index: 7;
+  max-width: 86%;
+  max-height: 82%;
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.92)) drop-shadow(0 0 5px var(--qac-lens-fg, rgba(255, 255, 255, 0.65)));
+  animation: qac-lbi calc(var(--qac-spd, 1.1s) * 2.8) var(--qac-d) step-end infinite;
+}
+
+.qac-mx svg.lens-strobe {
+  animation: qac-lens-strobe-fx calc(var(--qac-spd, 1.1s) * 0.9) var(--qac-d) step-end infinite !important;
+}
+
+.qac-mx svg.lens-pulse {
+  animation: qac-lens-pulse-fx calc(var(--qac-spd, 1.1s) * 1.1) var(--qac-d) ease-in-out infinite !important;
+}
+
+.qac-mx svg.lens-alt {
+  animation: qac-lens-alt-fx calc(var(--qac-spd, 1.1s) * 0.95) step-end infinite !important;
+}
+
+.qac-mx:nth-child(even) svg.lens-alt {
+  animation-delay: calc(var(--qac-spd, 1.1s) * -0.475) !important;
+}
+
+.qac-mx svg.lens-solid {
+  animation: none !important;
+  opacity: 1 !important;
+}
+
+.qac-mx svg.tri-flash .tri-body {
+  animation: qac-tri-flash-body calc(var(--qac-spd, 1.1s) * 1.45) var(--qac-d) step-end infinite;
+}
+
+.qac-mx svg.tri-flash .tri-bang {
+  animation: qac-tri-flash-bang calc(var(--qac-spd, 1.1s) * 1.45) var(--qac-d) step-end infinite;
+}
+
+.qac-mx svg.tri-sync .tri-body {
+  fill: #070a10;
+  fill-opacity: 0.78;
+  stroke: var(--qac-lc);
+  filter: drop-shadow(0 0 5px var(--qac-lc)) drop-shadow(0 0 2px #fff);
+}
+
+.qac-mx svg.tri-sync .tri-bang {
+  stroke: #ffffff;
+}
+
+.qac-mx svg.tri-contrast .tri-body {
+  fill: #05070a;
+  fill-opacity: 0.96;
+  stroke: #ffffff;
+  filter: drop-shadow(0 0 3px rgba(0, 0, 0, 0.9));
+}
+
+.qac-mx svg.tri-contrast .tri-bang {
+  stroke: #ffffff;
+}
+
+.qac-mx svg.tri-white .tri-body {
+  fill: rgba(255, 255, 255, 0.95);
+  stroke: var(--qac-lc);
+  filter: drop-shadow(0 0 6px var(--qac-lc)) drop-shadow(0 0 2px #fff);
+}
+
+.qac-mx svg.tri-white .tri-bang {
+  stroke: #090c12;
+}
+
+/* 독립 광학 모듈 렌즈 색상 오버라이드 */
+.qac-mx svg.lens-tinted .tri-body {
+  fill: var(--qac-lens-fg) !important;
+  stroke: #ffffff !important;
+  animation: none !important;
+  filter: drop-shadow(0 0 6px var(--qac-lens-fg)) drop-shadow(0 0 2px #fff);
+}
+
+.qac-mx svg.lens-tinted .tri-bang {
+  stroke: #090c12 !important;
+  animation: none !important;
+}
+
+.qac-mx svg.lens-tinted .lens-shape-fill {
+  fill: var(--qac-lens-fg) !important;
+}
+
+.qac-mx svg.lens-tinted .lens-shape-stroke {
+  stroke: var(--qac-lens-fg) !important;
+}
+
+.qac-mx svg.lens-color-cycle {
+  animation: qac-lens-hue-cycle 1.8s linear infinite !important;
+}
+
+.qac-mx svg.lens-color-cycle .tri-body {
+  fill: #ff1428 !important;
+  stroke: #ffffff !important;
+  animation: none !important;
+}
+
+.qac-mx svg.lens-color-cycle .tri-bang {
+  stroke: #090c12 !important;
+  animation: none !important;
+}
+
+/* 알림음 박자 연동 모드 */
+.qac-bar-stage.sync-active.sync-pulse .qac-mx {
+  filter: saturate(calc(var(--qac-sat, 1.35) + var(--qac-beat-peak, 0) * 0.4))
+    brightness(calc(0.55 + var(--qac-k, 0.75) * 0.35 + var(--qac-beat-amp, 0) * 0.7 + var(--qac-beat-peak, 0) * 0.45));
+}
+
+.qac-bar-stage.sync-active.sync-pulse .qac-bar-spill {
+  animation: none !important;
+  opacity: calc(0.2 + (var(--qac-beat-amp, 0) * 0.62 + var(--qac-beat-peak, 0) * 0.38) * min(1.2, var(--qac-em, 1)));
+}
+
+.qac-bar-stage.sync-active.sync-pulse .qac-loc-price-cone {
+  animation: none !important;
+  opacity: calc(0.14 + (var(--qac-beat-amp, 0) * 0.5 + var(--qac-beat-peak, 0) * 0.4));
+}
+
+.qac-bar-stage.sync-active.sync-vu .qac-mx,
+.qac-bar-stage.sync-active.sync-step .qac-mx {
+  animation: none !important;
+  background: var(--qac-lcb) !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, calc(0.14 + 0.38 * var(--qac-o))),
+    inset 0 0 10px rgba(0, 0, 0, calc(0.86 - 0.62 * var(--qac-o))),
+    0 0 calc(22px * var(--qac-em, 1) * (0.35 + var(--qac-k, 0.75) * 0.85) * var(--qac-o)) calc(2.5px * var(--qac-em, 1) * var(--qac-o)) var(--qac-lc),
+    0 0 calc(8px * var(--qac-o)) calc(1px * var(--qac-o)) var(--qac-lc);
+}
+
+.qac-bar-stage.sync-active.sync-vu .qac-mx svg.qac-lens-svg,
+.qac-bar-stage.sync-active.sync-step .qac-mx svg.qac-lens-svg {
+  opacity: var(--qac-o);
+  visibility: visible;
+}
+
+.qac-bar-stage.sync-active.sync-hz .qac-lx {
+  filter: hue-rotate(var(--qac-hz-hue, 0deg)) saturate(var(--qac-sat, 1.45)) brightness(calc(0.95 + var(--qac-beat-amp, 0) * 0.35));
+}
+
+.qac-mx u {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  overflow: hidden;
+  pointer-events: none;
+  text-decoration: none;
+  border-radius: 2px;
+  background:
+    linear-gradient(105deg, transparent 42%, rgba(255, 255, 255, 0.36) 50%, transparent 58%) -160% 0 / 60% 100% no-repeat,
+    linear-gradient(rgba(255, 255, 255, 0.16), transparent 34%) 0 0 / 100% 100% no-repeat;
+  animation: qac-gs calc(var(--qac-spd, 1.1s) * 2.2) var(--qac-d) linear infinite;
+}
+
+/* 빗금 꺼짐 / 단색 / 2색 / 자동순환 시 황흑 대각선 줄무늬 완전히 제거하고 순수 단색 고강도 발산 */
+.qac-lx.no-hazard .qac-mx {
+  animation-name: qac-lbk-solid;
+}
+
+/* 패턴별 정밀 키프레임 */
+.qac-lx.pat-loc .qac-mx {
+  animation: qac-lbk-loc var(--qac-spd, 1.1s) var(--qac-d) ease-out infinite !important;
+}
+
+.qac-lx.pat-loc .qac-mx svg.qac-lens-svg {
+  animation: qac-lbi var(--qac-spd, 1.1s) var(--qac-d) step-end infinite !important;
+}
+
+.qac-lx.pat-run .qac-mx {
+  animation: qac-lbk-run var(--qac-spd, 1.05s) var(--qac-d) ease-out infinite !important;
+}
+
+.qac-lx.pat-run .qac-mx svg.qac-lens-svg {
+  animation: none !important;
+  opacity: var(--qac-o);
+}
+
+.qac-lx.pat-all .qac-mx {
+  animation: qac-lbk-all var(--qac-spd, 1.0s) step-end infinite !important;
+}
+
+.qac-lx.pat-all .qac-mx svg.qac-lens-svg {
+  animation: none !important;
+  opacity: var(--qac-o);
+}
+
+.qac-lx.pat-laser .qac-mx {
+  animation: qac-lbk-laser-cell var(--qac-spd, 0.95s) var(--qac-d) ease-out infinite !important;
+}
+
+.qac-lx.pat-laser .qac-mx svg.qac-lens-svg {
+  animation: none !important;
+  opacity: var(--qac-o);
+}
+
+.qac-lx.pat-pingpong .qac-mx,
+.qac-lx.pat-police .qac-mx,
+.qac-lx.pat-police_chase .qac-mx,
+.qac-lx.pat-police_alt .qac-mx,
+.qac-lx.pat-quad_slam .qac-mx {
+  animation: none !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, calc(0.14 + 0.38 * var(--qac-o))),
+    inset 0 0 10px rgba(0, 0, 0, calc(0.86 - 0.62 * var(--qac-o))),
+    0 0 calc(22px * var(--qac-em, 1) * (0.35 + var(--qac-k, 0.75) * 0.85) * var(--qac-o)) calc(2.5px * var(--qac-em, 1) * var(--qac-o)) var(--qac-lc),
+    0 0 calc(8px * var(--qac-o)) calc(1px * var(--qac-o)) var(--qac-lc);
+}
+
+.qac-lx.pat-pingpong .qac-mx svg.qac-lens-svg,
+.qac-lx.pat-police .qac-mx svg.qac-lens-svg,
+.qac-lx.pat-police_chase .qac-mx svg.qac-lens-svg,
+.qac-lx.pat-police_alt .qac-mx svg.qac-lens-svg,
+.qac-lx.pat-quad_slam .qac-mx svg.qac-lens-svg {
+  animation: none !important;
+  opacity: var(--qac-o);
+  visibility: visible;
+  transform: scale(calc(0.92 + 0.14 * var(--qac-o)));
+  transition: transform 65ms ease-out;
+}
+
+/* 8모듈 대칭 더블 스플릿 (좌 4개 M1~M4 vs 우 4개 M5~M8) */
+.qac-lx.pat-split_dbl .qac-mx:nth-child(-n+4) {
+  animation: qac-lbk-split-l var(--qac-spd, 1.05s) step-end infinite !important;
+}
+.qac-lx.pat-split_dbl .qac-mx:nth-child(n+5) {
+  animation: qac-lbk-split-r var(--qac-spd, 1.05s) step-end infinite !important;
+}
+.qac-lx.pat-split_dbl .qac-mx svg.qac-lens-svg {
+  animation: none !important;
+  opacity: var(--qac-o);
+  transform: scale(calc(0.92 + 0.12 * var(--qac-o)));
+}
+
+/* 짝홀 파도 (M1,3,5,7 vs M2,4,6,8 고속 교차 파도) */
+.qac-lx.pat-wave_alt .qac-mx {
+  animation: qac-lbk-tactical calc(var(--qac-spd, 0.9s) * 0.85) var(--qac-d) step-end infinite !important;
+}
+.qac-lx.pat-wave_alt .qac-mx svg.qac-lens-svg {
+  animation: none !important;
+  opacity: var(--qac-o);
+}
+
+.qac-lx.pat-inward .qac-mx {
+  animation: qac-lbk-loc var(--qac-spd, 0.95s) var(--qac-d) ease-out infinite !important;
+}
+.qac-lx.pat-inward .qac-mx svg.qac-lens-svg {
+  animation: none !important;
+  opacity: var(--qac-o);
+}
+
+.qac-lx.pat-center_pop .qac-mx {
+  animation: qac-lbk-center-pop var(--qac-spd, 1.0s) var(--qac-d) step-end infinite !important;
+}
+.qac-lx.pat-center_pop .qac-mx svg.qac-lens-svg {
+  animation: none !important;
+  opacity: var(--qac-o);
+}
+
+.qac-lx.pat-tactical .qac-mx {
+  animation: qac-lbk-tactical var(--qac-spd, 0.85s) var(--qac-d) step-end infinite !important;
+}
+.qac-lx.pat-tactical .qac-mx svg.qac-lens-svg {
+  animation: none !important;
+  opacity: var(--qac-o);
+}
+
+/* 적·청 경찰 경광등 자동 좌적/우청 분리: 좌4(#ff1428) / 우4(#1f7bff) 동일 밝기 유지 */
+.qac-lx.color-rb:not(.flow-active) .qac-mx:nth-child(-n+4) {
+  --qac-cA: #ff1428;
+  --qac-cB: #ff1428;
+  --qac-cC: #ff1428;
+  --qac-cD: #ff1428;
+}
+.qac-lx.color-rb:not(.flow-active) .qac-mx:nth-child(n+5) {
+  --qac-cA: #1f7bff;
+  --qac-cB: #1f7bff;
+  --qac-cC: #1f7bff;
+  --qac-cD: #1f7bff;
+}
+
+/* 전체 상시 발광 (8모듈 전원 100% 상시 동일 밝기 점등 — 알갱이 펄스/렌즈 구동/개별 색상은 모두 유지!) */
+.qac-lx.pat-steady_all .qac-mx {
+  animation: none !important;
+  --qac-o: 1;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.45),
+    0 0 calc(22px * var(--qac-em, 1) * (0.35 + var(--qac-k, 0.75) * 0.85)) calc(2px * var(--qac-em, 1)) var(--qac-lc),
+    0 0 8px var(--qac-lc);
+}
+.qac-lx.pat-steady_all .qac-mx u {
+  animation: none !important;
+  background: linear-gradient(rgba(255, 255, 255, 0.14), transparent 34%) 0 0 / 100% 100% no-repeat;
+}
+.qac-lx.pat-steady_all .qac-mx:nth-child(4n+1) { --qac-lc: var(--qac-cA); --qac-lcb: var(--qac-cA); background-color: var(--qac-cA); --qac-o: 1; }
+.qac-lx.pat-steady_all .qac-mx:nth-child(4n+2) { --qac-lc: var(--qac-cB); --qac-lcb: var(--qac-cB); background-color: var(--qac-cB); --qac-o: 1; }
+.qac-lx.pat-steady_all .qac-mx:nth-child(4n+3) { --qac-lc: var(--qac-cC); --qac-lcb: var(--qac-cC); background-color: var(--qac-cC); --qac-o: 1; }
+.qac-lx.pat-steady_all .qac-mx:nth-child(4n) { --qac-lc: var(--qac-cD); --qac-lcb: var(--qac-cD); background-color: var(--qac-cD); --qac-o: 1; }
+.qac-lx.pat-steady_all .qac-mx.has-mod-color { --qac-lc: var(--qac-mod-c); --qac-lcb: var(--qac-mod-c); background-color: var(--qac-mod-c); --qac-o: 1; }
+.qac-lx.pat-steady_all .qac-mx svg.qac-lens-svg {
+  animation: none !important;
+  opacity: 1;
+  visibility: visible;
+}
+
+.qac-lx.st .qac-mx,
+.qac-lx.st .qac-mx svg.qac-lens-svg,
+.qac-lx.st .qac-mx u {
+  animation: none !important;
+}
+
+.qac-lx.st .qac-mx svg.qac-lens-svg {
+  opacity: 1;
+}
+
+.qac-lx.st .qac-mx:nth-child(4n+1) { --qac-lc: var(--qac-cA); --qac-lcb: var(--qac-cA); background-color: var(--qac-cA); --qac-o: 1; }
+.qac-lx.st .qac-mx:nth-child(4n+2) { --qac-lc: var(--qac-cB); --qac-lcb: var(--qac-cB); background-color: var(--qac-cB); --qac-o: 1; }
+.qac-lx.st .qac-mx:nth-child(4n+3) {
+  --qac-lc: var(--qac-cC);
+  --qac-lcb: transparent;
+  background: repeating-linear-gradient(-45deg, var(--qac-cC) 0 6px, #0b0b0b 6px 12px);
+  --qac-o: 1;
+}
+.qac-lx.st .qac-mx:nth-child(4n) {
+  --qac-lc: var(--qac-cD);
+  --qac-lcb: transparent;
+  background: repeating-linear-gradient(-45deg, var(--qac-cD) 0 6px, #0b0b0b 6px 12px);
+  --qac-o: 1;
+}
+
+.qac-lx.st.no-hazard .qac-mx:nth-child(4n+3) {
+  --qac-lcb: var(--qac-cC);
+  background: var(--qac-cC);
+}
+
+.qac-lx.st.no-hazard .qac-mx:nth-child(4n) {
+  --qac-lcb: var(--qac-cD);
+  background: var(--qac-cD);
+}
+
+.qac-lx.st .qac-mx.has-mod-color {
+  --qac-lc: var(--qac-mod-c);
+  --qac-lcb: var(--qac-mod-c);
+  background: var(--qac-mod-c);
+  --qac-o: 1;
+}
+
+/* 모서리 프레넬 렌즈 비콘 v2 (4곳) */
+.qac-bkc {
+  position: absolute;
+  inset: 0;
+  z-index: 16;
+  pointer-events: none;
+  filter: brightness(calc(0.68 + var(--qac-k, 0.5) * 1.25));
+}
+
+.qac-bk {
+  --qac-bl: #ff2a3d;
+  --qac-bla: rgba(255, 42, 61, 0.42);
+  position: absolute;
+  width: 0;
+  height: 0;
+  animation: qac-domec 0.55s step-end infinite;
+}
+
+.qac-bk.tr,
+.qac-bk.bl { animation-delay: -0.275s; }
+
+.qac-bk.tl { left: 7px; top: 7px; }
+.qac-bk.tr { right: 7px; top: 7px; }
+.qac-bk.bl { left: 7px; bottom: 7px; }
+.qac-bk.br { right: 7px; bottom: 7px; }
+
+.qac-bk::before {
+  content: "";
+  position: absolute;
+  left: -44px;
+  top: -1.5px;
+  width: 88px;
+  height: 3px;
+  z-index: 3;
+  background: linear-gradient(90deg, transparent, var(--qac-bl) 24%, #fff 50%, var(--qac-bl) 76%, transparent);
+  filter: blur(0.6px);
+}
+
+/* 원본 누락 복원: 모서리 비콘 방사형 돔 글로우 */
+.qac-bk::after {
+  content: "";
+  position: absolute;
+  left: -62px;
+  top: -62px;
+  width: 124px;
+  height: 124px;
+  border-radius: 50%;
+  z-index: -1;
+  background: radial-gradient(circle, var(--qac-bla) 0%, transparent 68%);
+}
+
+.qac-bz {
+  --qac-bc: #ff2a3d;
+  --qac-bca: rgba(255, 42, 61, 0.34);
+  position: absolute;
+  left: -130px;
+  top: -130px;
+  width: 260px;
+  height: 260px;
+  border-radius: 50%;
+  background: conic-gradient(from -80deg, transparent 0, var(--qac-bca) 78deg, transparent 80deg, transparent 360deg);
+  -webkit-mask: radial-gradient(circle closest-side, #000 0, #000 10%, transparent 100%);
+  mask: radial-gradient(circle closest-side, #000 0, #000 10%, transparent 100%);
+  animation: qac-turn 1.1s linear infinite;
+}
+
+.qac-bz::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  filter: blur(1px);
+  background:
+    conic-gradient(from -1deg, transparent 0, #fff 1deg, transparent 2deg, transparent 360deg),
+    conic-gradient(from -4deg, transparent 0, var(--qac-bc) 4deg, transparent 8deg, transparent 360deg);
+}
+
+.qac-bz.r { animation-delay: var(--qac-bo, 0s); }
+.qac-bz.w { --qac-bc: #ffffff; --qac-bca: rgba(255, 255, 255, 0.28); animation-delay: calc(var(--qac-bo, 0s) - 0.55s); }
+.qac-bk.tr .qac-bz,
+.qac-bk.bl .qac-bz { scale: -1 1; }
+
+.qac-bd {
+  position: absolute;
+  left: -9px;
+  top: -9px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid #1a2028;
+  background: radial-gradient(circle at 36% 30%, #fff 0 14%, var(--qac-bl) 48%, #1a0206 100%);
+  box-shadow:
+    0 0 0 1px #000,
+    0 0 6px 2px var(--qac-bl),
+    0 0 calc(16px * var(--qac-g, 1)) calc(4px * var(--qac-g, 1)) var(--qac-bl);
+}
+
+.qac-bd::after {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  border-radius: 50%;
+  background: conic-gradient(#fff, transparent 60deg, transparent 360deg);
+  filter: blur(1px);
+  animation: qac-turn 1.1s linear infinite;
+}
+
+.qac-hl {
+  display: inline-block;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  color: #ffffff;
+  text-shadow: 0 0 10px var(--qac-red), 0 0 22px var(--qac-red);
+}
+
+.qac-fx-active .qac-hl {
+  animation: qac-hlf 1.1s infinite;
+}
+
+.qac-price-pulse {
+  display: inline-flex;
+  will-change: color, transform;
+  transform-origin: center center;
+  animation: qac-pf 0.92s ease-in-out infinite;
+}
+
+.qac-fx-active .qac-price-pulse {
+  animation: qac-pf calc(max(0.55s, var(--qac-spd, 0.92s))) ease-in-out infinite;
+}
+
+.qac-settle .qac-price-pulse,
+.qac-calm .qac-price-pulse {
+  color: #ffffff !important;
+  text-shadow: 0 0 12px rgba(255, 42, 61, 0.7) !important;
+  transform: none !important;
+}
+
+.qac-core {
+  position: relative;
+}
+
+.qac-core::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 120px;
+  height: 108px;
+  margin: -54px 0 0 -60px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 90'%3E%3Cpath d='M50 6 94 84H6Z' fill='none' stroke='%23ff2a3d' stroke-width='5' stroke-linejoin='round'/%3E%3Cpath d='M50 34v26M50 68v4' stroke='%23ff2a3d' stroke-width='7' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  opacity: 0.12;
+  pointer-events: none;
+  animation: qac-wm 1.1s infinite;
+}
+
+.qac-haz {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 7px;
+  z-index: 4;
+  background: repeating-linear-gradient(-45deg, var(--qac-amb) 0 8px, #140c00 8px 16px);
+  animation: qac-run 0.8s linear infinite;
+}
+
+/* 확인(CONFIRM) 배너 v2 */
+.qac-c-wrap {
+  position: relative;
+  filter: drop-shadow(0 0 5px rgba(92, 225, 255, 0.72));
+}
+
+.qac-c-bn {
+  padding: 2px;
+  background: linear-gradient(135deg, #5ce1ff, #0a1a26 60%, #5ce1ff);
+}
+
+.qac-c-in {
+  background: radial-gradient(120% 140% at 20% 0, #0e1a2b, #05080d);
+}
+
+.qac-leave {
+  animation: qac-leave 0.42s ease-in both !important;
+}
+
+/* 진정 단계 (마지막 2초) */
+.qac-settle .qac-u-wrap {
+  animation: none !important;
+  filter: drop-shadow(0 0 6px rgba(255, 42, 61, 0.5));
+}
+
+.qac-settle .qac-bn {
+  animation: none !important;
+  background: conic-gradient(var(--qac-red), var(--qac-hot), var(--qac-red));
+}
+
+.qac-settle .qac-in::before,
+.qac-settle .qac-haz,
+.qac-settle .qac-mx,
+.qac-settle .qac-cell-fill,
+.qac-settle .qac-mx::after,
+.qac-settle .qac-mx svg,
+.qac-settle .qac-mx svg.qac-lens-svg *,
+.qac-settle .qac-mx svg .tri-body,
+.qac-settle .qac-mx svg .tri-bang,
+.qac-settle .qac-mx u,
+.qac-settle .qac-bk,
+.qac-settle .qac-bd::after,
+.qac-settle .qac-hl,
+.qac-settle .qac-price-pulse,
+.qac-settle .qac-core::before,
+.qac-settle .qac-rim i,
+.qac-settle .qac-rim::before,
+.qac-settle .qac-u-wrap::before,
+.qac-settle .qac-flash::before,
+.qac-settle .qac-flash::after {
+  animation: none !important;
+}
+
+.qac-settle .qac-mx:not(.mod-disabled):not(.has-mod-color) {
+  background: var(--qac-cC, #ffb000) !important;
+  opacity: 0.55;
+  box-shadow: none;
+}
+.qac-settle .qac-mx.has-mod-color:not(.mod-disabled) {
+  background: var(--qac-mod-c) !important;
+  opacity: 0.72;
+  box-shadow: none;
+}
+
+.qac-settle .qac-bar-spill,
+.qac-settle .qac-loc-price-cone,
+.qac-settle .qac-laser-core,
+.qac-settle .qac-core-emitter,
+.qac-settle .qac-flare-h,
+.qac-settle .qac-flare-v {
+  display: none !important;
+}
+
+.qac-settle .qac-bz { display: none; }
+.qac-settle .qac-rim { opacity: 0 !important; transition-duration: 0.6s; }
+.qac-settle .qac-u-wrap::before { opacity: 0.2; }
+
+/* 움직임 줄이기: 점멸·회전은 끄되 사용자가 선택한 LED 색상은 정확히 유지 */
+.qac-calm .qac-boot,
+.qac-calm .qac-rings,
+.qac-calm .qac-rim,
+.qac-calm .qac-flash,
+.qac-calm .qac-bz,
+.qac-calm .qac-u-wrap::before,
+.qac-calm .qac-core-emitter,
+.qac-calm .qac-flare-h,
+.qac-calm .qac-flare-v,
+.qac-calm .qac-loc-price-cone {
+  display: none !important;
+}
+
+.qac-calm .qac-u-wrap,
+.qac-calm .qac-bn,
+.qac-calm .qac-in::before,
+.qac-calm .qac-haz,
+.qac-calm .qac-mx,
+.qac-calm .qac-cell-fill,
+.qac-calm .qac-mx::after,
+.qac-calm .qac-mx svg,
+.qac-calm .qac-mx svg.qac-lens-svg *,
+.qac-calm .qac-mx svg .tri-body,
+.qac-calm .qac-mx svg .tri-bang,
+.qac-calm .qac-mx u,
+.qac-calm .qac-bk,
+.qac-calm .qac-bd::after,
+.qac-calm .qac-hl,
+.qac-calm .qac-price-pulse,
+.qac-calm .qac-core::before,
+.qac-calm .qac-bar-stage.cycle .qac-lx,
+.qac-calm .qac-bar-spill,
+.qac-calm .qac-laser-core {
+  animation: none !important;
+}
+
+.qac-calm .qac-mx:nth-child(4n+1):not(.mod-disabled) { --qac-lc: var(--qac-cA); --qac-lcb: var(--qac-cA); --qac-o: 0.88; }
+.qac-calm .qac-mx:nth-child(4n+2):not(.mod-disabled) { --qac-lc: var(--qac-cB); --qac-lcb: var(--qac-cB); --qac-o: 0.88; }
+.qac-calm .qac-mx:nth-child(4n+3):not(.mod-disabled) { --qac-lc: var(--qac-cC); --qac-lcb: var(--qac-cC); --qac-o: 0.88; }
+.qac-calm .qac-mx:nth-child(4n):not(.mod-disabled) { --qac-lc: var(--qac-cD); --qac-lcb: var(--qac-cD); --qac-o: 0.88; }
+.qac-calm .qac-mx.has-mod-color:not(.mod-disabled) { --qac-lc: var(--qac-mod-c); --qac-lcb: var(--qac-mod-c); background-color: var(--qac-mod-c); --qac-o: 0.92; }
+
+.qac-calm .qac-bn {
+  background: conic-gradient(var(--qac-red), var(--qac-hot), var(--qac-red));
+}
+

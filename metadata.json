@@ -1,0 +1,6 @@
+{
+  "name": "퀵콜 매니저 — 갤럭시 Z 폴드5",
+  "description": "삼성 갤럭시 Z 폴드5용 카카오 T 픽커 실시간 6대 키워드 OCR 감지 및 수락하기 버튼 확인 클릭 보조 Android Kotlin 프로젝트 & 시뮬레이터",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

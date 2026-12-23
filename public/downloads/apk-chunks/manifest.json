@@ -1,0 +1,13 @@
+{
+  "filename": "QuickCallManager-v1.7.0-prebuilt-debug.apk",
+  "versionName": "1.7.0",
+  "versionCode": 8,
+  "sourceVersion": "1.8.3",
+  "prebuiltBinaryVersion": "1.7.0",
+  "changelogSummary": "서버 내장 프리빌드 APK는 v1.7.0(versionCode 8)이며, 인앱 업데이터가 포함된 v1.8.3(versionCode 12)은 GitHub Actions Release 또는 Android Studio로 빌드해야 합니다.",
+  "sizeBytes": 28984205,
+  "chunkSizeBytes": 4194304,
+  "totalChunks": 7,
+  "sha256": "140592cdc69cef80be8b7c3ef311cb00f0b1aad08e4485068af2c304dd4e62c7",
+  "builtAt": "2026-12-22T18:00:00.000Z"
+}

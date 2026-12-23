@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Legacy app UI & theme tokens -->
+    <color name="qc_bg">#F8FAFC</color>
+    <color name="qc_surface">#FFFFFF</color>
+    <color name="qc_border">#E2E8F0</color>
+    <color name="qc_text_primary">#0F172A</color>
+    <color name="qc_text_secondary">#475569</color>
+    <color name="qc_primary">#1D4ED8</color>
+    <color name="qc_success">#15803D</color>
+    <color name="qc_warning">#B45309</color>
+    <color name="qc_danger">#B91C1C</color>
+    <color name="qc_urgent_red">#DC2626</color>
+    <color name="qc_urgent_dark">#991B1B</color>
+    <color name="qc_blue_primary">#2563EB</color>
+    <color name="qc_check_blue">#1D4ED8</color>
+
+    <!-- Cyberpunk Dystopia Military HUD v1.0 Banner Palette -->
+    <color name="cyber_bg_deep">#05080D</color>
+    <color name="cyber_bg_radial_center">#0E1A2B</color>
+    <color name="cyber_hud_black">#000000</color>
+    <color name="cyber_text_primary">#FFFFFF</color>
+    <color name="cyber_text_type">#DCEBFA</color>
+    <color name="cyber_text_meta">#9DB4CA</color>
+    <color name="cyber_bar_unlit">#26303D</color>
+
+    <color name="cyber_urgent_neon">#FF3B4E</color>
+    <color name="cyber_urgent_sub">#FF9AA3</color>
+    <color name="cyber_confirm_neon">#22D3EE</color>
+    <color name="cyber_confirm_sub">#7DE8FA</color>
+    <color name="cyber_micro_neon">#34F5C5</color>
+    <color name="cyber_micro_sub">#8FFAE0</color>
+    <color name="cyber_unverified_neon">#FBBF24</color>
+    <color name="cyber_unverified_sub">#FCD571</color>
+</resources>

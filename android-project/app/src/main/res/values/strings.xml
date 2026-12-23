@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">퀵콜 매니저</string>
+    <string name="accessibility_service_label">퀵콜 매니저 클릭 보조</string>
+    <string name="accessibility_service_description">카카오 T 픽커 화면에서 검색어가 감지되고 실제 \'수락하기\' 버튼이 확인된 상태에서, 사용자가 직접 확인 버튼을 눌렀을 때만 해당 버튼을 1회 클릭합니다. 외부 서버로 화면 정보를 전송하지 않습니다.</string>
+    <string name="notification_channel_service">OCR 실행 상태</string>
+    <string name="notification_channel_alert">퀵콜 긴급알람 (조건 충족)</string>
+    <string name="notification_channel_check_alert">퀵콜 확인 알람 (검색어 표시)</string>
+    <string name="notification_channel_small_price_alert">퀵콜 소액 퀵 알람 (6,000원 미만)</string>
+</resources>

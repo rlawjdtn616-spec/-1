@@ -1,0 +1,1572 @@
+package com.quickcall.manager
+
+import android.Manifest
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.media.RingtoneManager
+import android.media.projection.MediaProjectionManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
+import android.view.View
+import android.view.accessibility.AccessibilityManager
+import android.widget.SeekBar
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import com.quickcall.manager.accessibility.QuickCallAccessibilityService
+import com.quickcall.manager.alert.OrderDeepLearningEngine
+import com.quickcall.manager.databinding.ActivityMainBinding
+import com.quickcall.manager.model.AlarmCategory
+import com.quickcall.manager.model.AutoTouchBannerMode
+import com.quickcall.manager.model.OcrRunState
+import com.quickcall.manager.model.QuickCallStateRepository
+import com.quickcall.manager.model.QuickCallUiState
+import com.quickcall.manager.model.UrgentAlertStyle
+import com.quickcall.manager.ocr.FoldDisplayMonitor
+import com.quickcall.manager.ocr.KeywordMatcher
+import com.quickcall.manager.ocr.PriceParser
+import com.quickcall.manager.ocr.QuickType
+import com.quickcall.manager.ocr.ScreenCaptureOcrService
+import com.quickcall.manager.sound.SoundPlayer
+import com.quickcall.manager.updater.ApkUpdater
+import com.quickcall.manager.updater.RemoteApkInfo
+import com.quickcall.manager.updater.UpdateCheckResult
+import com.quickcall.manager.updater.UpdateDownloadResult
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+class MainActivity : AppCompatActivity() {
+
+    private enum class TargetAppScope {
+        AUTO_TOUCH,
+        URGENT,
+        CHECK,
+        SMALL_PRICE
+    }
+
+    private lateinit var binding: ActivityMainBinding
+    private lateinit var foldDisplayMonitor: FoldDisplayMonitor
+    private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.KOREA)
+    private var restoringPrefs = false
+    private var pendingSoundAlarmCategory: AlarmCategory? = null
+    private var pendingRemoteApk: RemoteApkInfo? = null
+    private var pendingInstallApkFile: File? = null
+    private var isCheckingUpdate = false
+    private var isDownloadingUpdate = false
+
+    private val prefs by lazy {
+        getSharedPreferences("quickcall_prefs", Context.MODE_PRIVATE)
+    }
+
+    private val installPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        val apkFile = pendingInstallApkFile ?: return@registerForActivityResult
+        if (ApkUpdater.canInstallPackages(this)) {
+            if (!ApkUpdater.launchApkInstaller(this, apkFile)) {
+                binding.tvUpdaterStatus.text = "설치 화면을 열지 못했습니다. 다시 [다운로드·설치]를 눌러 주세요."
+            }
+        } else {
+            binding.tvUpdaterStatus.text = "알 수 없는 앱 설치 권한이 허용되지 않았습니다. 설정에서 허용 후 다시 눌러 주세요."
+        }
+    }
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (!granted) {
+            QuickCallStateRepository.addLog("알림 권한이 거부되어 상단 감지 알림이 표시되지 않을 수 있습니다.", isError = true)
+        }
+        requestMediaProjectionPermission()
+    }
+
+    private val mediaProjectionLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == RESULT_OK && result.data != null) {
+            val serviceIntent = Intent(this, ScreenCaptureOcrService::class.java).apply {
+                action = ScreenCaptureOcrService.ACTION_START
+                putExtra(ScreenCaptureOcrService.EXTRA_RESULT_CODE, result.resultCode)
+                putExtra(ScreenCaptureOcrService.EXTRA_RESULT_DATA, result.data)
+            }
+            ContextCompat.startForegroundService(this, serviceIntent)
+        } else {
+            QuickCallStateRepository.addLog("화면 캡처 권한이 취소되었습니다.", isError = true)
+        }
+    }
+
+    private val ringtonePickerLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val category = pendingSoundAlarmCategory ?: return@registerForActivityResult
+        pendingSoundAlarmCategory = null
+        if (result.resultCode != RESULT_OK) return@registerForActivityResult
+
+        val pickedUri: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            result.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            result.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+        }
+
+        if (pickedUri == null) {
+            QuickCallStateRepository.setAlarmCategorySoundRule(
+                category = category,
+                soundUri = SoundPlayer.SILENT_URI_SENTINEL,
+                soundTitle = "무음"
+            )
+        } else {
+            val title = try {
+                RingtoneManager.getRingtone(this, pickedUri)?.getTitle(this).orEmpty()
+            } catch (_: Exception) {
+                ""
+            }.ifBlank { "사용자 지정 알림음" }
+            QuickCallStateRepository.setAlarmCategorySoundRule(
+                category = category,
+                soundUri = pickedUri.toString(),
+                soundTitle = title
+            )
+        }
+        saveFilterPreferences()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        binding = ActivityMainBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+
+        ensureNotificationChannelsRegistered()
+        foldDisplayMonitor = FoldDisplayMonitor(this) { geometry ->
+            QuickCallStateRepository.updateDisplayGeometry(geometry)
+        }
+        foldDisplayMonitor.startInActivity(this, lifecycleScope)
+        SoundPlayer.initTts(this)
+        OrderDeepLearningEngine.ensureLoaded(applicationContext)
+        val dlInit = OrderDeepLearningEngine.getStats()
+        QuickCallStateRepository.updateDeepLearningStats(
+            capturedCount = dlInit.capturedCount,
+            trainedSteps = dlInit.trainedSteps,
+            accuracyPct = dlInit.estimatedAccuracyPct,
+            lastBoostPoints = dlInit.lastBoostPoints,
+            lastCapturePath = dlInit.lastCapturePath
+        )
+
+        restoreFilterPreferences()
+        initApkUpdaterUi()
+        setupClickListeners()
+        observeUiState()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        foldDisplayMonitor.emitCurrentGeometry(this)
+        val accessEnabled = isAccessibilityEnabled()
+        QuickCallStateRepository.setAccessibilityConnected(accessEnabled)
+        if (accessEnabled && !prefs.contains("auto_touch_enabled") && !QuickCallStateRepository.uiState.value.autoTouchEnabled) {
+            QuickCallStateRepository.setAutoTouchEnabled(true, "접근성 연결 확인 — 자동 수락 터치 기본 활성화됨")
+            QuickCallAccessibilityService.getInstance()?.onAutoTouchPreferenceChanged(true)
+            saveFilterPreferences()
+        }
+        renderPermissionSummary()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        foldDisplayMonitor.emitCurrentGeometry(this)
+    }
+
+    override fun onDestroy() {
+        foldDisplayMonitor.stop()
+        super.onDestroy()
+    }
+
+    private fun restoreFilterPreferences() {
+        restoringPrefs = true
+        val savedTypes = prefs.getStringSet("enabled_quick_types", null)
+        val restoredQuickTypes = if (savedTypes != null) {
+            savedTypes.mapNotNull { QuickType.fromShortLabel(it) }.toSet()
+        } else {
+            QuickType.ALL_TYPES.toSet()
+        }
+
+        val savedCargo = prefs.getStringSet("enabled_cargo", null)
+        val restoredCargo = savedCargo ?: KeywordMatcher.CARGO_KEYWORDS.toSet()
+
+        val savedMinPrice = prefs.getInt("min_price_won", PriceParser.DEFAULT_MIN_PRICE_WON)
+        val savedPriceEnabled = prefs.getBoolean("price_filter_enabled", true)
+        val savedAlarmEnabled = prefs.getBoolean("alarm_enabled", true)
+        val savedOcrAlarmEnabled = prefs.getBoolean("ocr_alarm_enabled", true)
+        val savedAutoTouch = if (prefs.contains("auto_touch_enabled")) {
+            prefs.getBoolean("auto_touch_enabled", false)
+        } else {
+            isAccessibilityEnabled()
+        }
+        val savedTargetAllApps = prefs.getBoolean("target_touch_all_apps", true)
+        val savedTargetPackages = prefs.getStringSet("target_touch_packages", emptySet())?.toSet() ?: emptySet()
+        val savedTargetSummary = prefs.getString("target_touch_summary", "모든 앱 (화면 전체)")
+            ?: "모든 앱 (화면 전체)"
+
+        val savedBlacklistEnabled = prefs.getBoolean("blacklist_enabled", true)
+        val savedExcludedKeywords = prefs.getStringSet("excluded_keywords", null)
+            ?: setOf("생수", "케이크")
+        val savedBlacklistExceptionPrice = prefs.getInt("blacklist_exception_price_won", 25000)
+        val savedTtsEnabled = prefs.getBoolean("tts_enabled", true)
+        val savedSmallPriceAlarm = prefs.getBoolean("small_price_alarm_enabled", true)
+        val savedUrgentAlarm = prefs.getBoolean("urgent_alarm_enabled", true)
+        val savedCheckAlarm = prefs.getBoolean("check_alarm_enabled", true)
+        val savedUrgentSoundEnabled = prefs.getBoolean("urgent_sound_enabled", true)
+        val savedCheckSoundEnabled = prefs.getBoolean("check_sound_enabled", true)
+        val savedSmallPriceSoundEnabled = prefs.getBoolean("small_price_sound_enabled", true)
+        val savedUrgentTargetAll = prefs.getBoolean("urgent_target_all_apps", true)
+        val savedUrgentTargetPkgs = prefs.getStringSet("urgent_target_packages", emptySet())?.toSet() ?: emptySet()
+        val savedUrgentTargetSummary = prefs.getString("urgent_target_summary", "모든 앱 (화면 전체)") ?: "모든 앱 (화면 전체)"
+        val savedCheckTargetAll = prefs.getBoolean("check_target_all_apps", true)
+        val savedCheckTargetPkgs = prefs.getStringSet("check_target_packages", emptySet())?.toSet() ?: emptySet()
+        val savedCheckTargetSummary = prefs.getString("check_target_summary", "모든 앱 (화면 전체)") ?: "모든 앱 (화면 전체)"
+        val savedSmallTargetAll = prefs.getBoolean("small_price_target_all_apps", true)
+        val savedSmallTargetPkgs = prefs.getStringSet("small_price_target_packages", emptySet())?.toSet() ?: emptySet()
+        val savedSmallTargetSummary = prefs.getString("small_price_target_summary", "모든 앱 (화면 전체)") ?: "모든 앱 (화면 전체)"
+        val savedUrgentSoundUri = prefs.getString("urgent_sound_uri", null)
+        val savedUrgentSoundTitle = prefs.getString("urgent_sound_title", "시스템 알림 설정 따름") ?: "시스템 알림 설정 따름"
+        val savedCheckSoundUri = prefs.getString("check_sound_uri", null)
+        val savedCheckSoundTitle = prefs.getString("check_sound_title", "시스템 알림 설정 따름") ?: "시스템 알림 설정 따름"
+        val savedSmallSoundUri = prefs.getString("small_price_sound_uri", null)
+        val savedSmallSoundTitle = prefs.getString("small_price_sound_title", "시스템 알림 설정 따름") ?: "시스템 알림 설정 따름"
+        val savedUrgentStyle = UrgentAlertStyle.fromPref(prefs.getString("urgent_alert_style", UrgentAlertStyle.PREMIUM_HUD.prefValue))
+        val savedUrgentIntro = prefs.getBoolean("urgent_intro_enabled", true)
+        val savedUrgentBand = prefs.getBoolean("urgent_screen_band_enabled", true)
+        val savedUrgentGlow = prefs.getFloat("urgent_band_glow", 1.0f).coerceIn(0.2f, 1.0f)
+        val savedUrgentDurRaw = prefs.getInt("urgent_display_seconds", 60)
+        val savedUrgentDur = if (savedUrgentDurRaw in setOf(5, 8, 12)) 60 else savedUrgentDurRaw.coerceIn(10, 180)
+        val savedUrgentCalm = prefs.getBoolean("urgent_calm_mode", false)
+        val savedUrgentAutoCapDl = prefs.getBoolean("urgent_auto_capture_dl_enabled", true)
+        val savedHudMinimized = prefs.getBoolean("auto_touch_banner_minimized", true)
+        val savedHudMode = AutoTouchBannerMode.fromPref(
+            prefs.getString("auto_touch_banner_mode", null),
+            savedHudMinimized
+        )
+        val savedFloodEnabled = prefs.getBoolean("urgent_flood_guard_enabled", true)
+        val savedFloodCooldownMs = prefs.getLong("urgent_flood_cooldown_ms", 2_500L).coerceIn(500L, 15_000L)
+        val savedFloodMaxInWin = prefs.getInt("urgent_flood_max_in_window", 2).coerceIn(1, 10)
+        val savedOptEnabled = prefs.getBoolean("optical_bar_enabled", true)
+        val savedOptPreset = prefs.getString("optical_preset", "police_rb") ?: "police_rb"
+        val savedOptHazard = prefs.getBoolean("optical_hazard_stripe", false)
+
+        QuickCallStateRepository.restoreFilterSelection(
+            quickTypes = restoredQuickTypes,
+            cargoKeywords = restoredCargo,
+            minPriceWon = savedMinPrice,
+            priceFilterEnabled = savedPriceEnabled,
+            alarmEnabled = savedAlarmEnabled,
+            ocrAlarmEnabled = savedOcrAlarmEnabled,
+            autoTouchEnabled = savedAutoTouch,
+            targetAllApps = savedTargetAllApps,
+            targetAppPackages = savedTargetPackages,
+            targetAppSummary = savedTargetSummary,
+            blacklistEnabled = savedBlacklistEnabled,
+            excludedKeywords = savedExcludedKeywords,
+            blacklistExceptionPriceWon = savedBlacklistExceptionPrice,
+            ttsEnabled = savedTtsEnabled,
+            smallPriceAlarmEnabled = savedSmallPriceAlarm,
+            urgentAlarmEnabled = savedUrgentAlarm,
+            checkAlarmEnabled = savedCheckAlarm,
+            urgentSoundEnabled = savedUrgentSoundEnabled,
+            checkSoundEnabled = savedCheckSoundEnabled,
+            smallPriceSoundEnabled = savedSmallPriceSoundEnabled,
+            urgentTargetAllApps = savedUrgentTargetAll,
+            urgentTargetAppPackages = savedUrgentTargetPkgs,
+            urgentTargetAppSummary = savedUrgentTargetSummary,
+            checkTargetAllApps = savedCheckTargetAll,
+            checkTargetAppPackages = savedCheckTargetPkgs,
+            checkTargetAppSummary = savedCheckTargetSummary,
+            smallPriceTargetAllApps = savedSmallTargetAll,
+            smallPriceTargetAppPackages = savedSmallTargetPkgs,
+            smallPriceTargetAppSummary = savedSmallTargetSummary,
+            urgentSoundUri = savedUrgentSoundUri,
+            urgentSoundTitle = savedUrgentSoundTitle,
+            checkSoundUri = savedCheckSoundUri,
+            checkSoundTitle = savedCheckSoundTitle,
+            smallPriceSoundUri = savedSmallSoundUri,
+            smallPriceSoundTitle = savedSmallSoundTitle,
+            urgentAlertStyle = savedUrgentStyle,
+            urgentIntroEnabled = savedUrgentIntro,
+            urgentScreenBandEnabled = savedUrgentBand,
+            urgentBandGlow = savedUrgentGlow,
+            urgentDisplaySeconds = savedUrgentDur,
+            urgentCalmMode = savedUrgentCalm,
+            urgentAutoCaptureLearningEnabled = savedUrgentAutoCapDl,
+            autoTouchBannerMinimized = savedHudMode != AutoTouchBannerMode.EXPANDED,
+            autoTouchBannerMode = savedHudMode,
+            urgentFloodGuardEnabled = savedFloodEnabled,
+            urgentFloodCooldownMs = savedFloodCooldownMs,
+            urgentFloodMaxInWindow = savedFloodMaxInWin,
+            opticalBarEnabled = savedOptEnabled,
+            opticalPreset = savedOptPreset,
+            opticalHazardStripe = savedOptHazard
+        )
+
+        binding.chipTypeGeneral.isChecked = restoredQuickTypes.contains(QuickType.GENERAL)
+        binding.chipTypeReservation.isChecked = restoredQuickTypes.contains(QuickType.RESERVATION)
+        binding.chipTypeExpress.isChecked = restoredQuickTypes.contains(QuickType.EXPRESS)
+        binding.chipTypeHalfDay.isChecked = restoredQuickTypes.contains(QuickType.HALF_DAY)
+        binding.chipTypeAffiliate.isChecked = restoredQuickTypes.contains(QuickType.AFFILIATE)
+        binding.chipTypeBiz.isChecked = restoredQuickTypes.contains(QuickType.BIZ)
+
+        binding.chipCargoMicro.isChecked = restoredCargo.contains("초소형")
+        binding.chipCargoSmall.isChecked = restoredCargo.contains("소형")
+        binding.chipCargoMedium.isChecked = restoredCargo.contains("중형")
+
+        binding.etMinPriceWon.setText(savedMinPrice.toString())
+        binding.switchPriceFilter.isChecked = savedPriceEnabled
+        binding.switchAlarmEnabled.isChecked = savedAlarmEnabled
+        binding.switchOcrAlarm.isChecked = savedOcrAlarmEnabled
+        binding.switchAutoTouch.isChecked = savedAutoTouch
+        binding.switchTtsEnabled.isChecked = savedTtsEnabled
+        binding.switchUrgentAlarmEnabled.isChecked = savedUrgentAlarm
+        binding.switchUrgentSoundEnabled.isChecked = savedUrgentSoundEnabled
+        binding.switchUrgentIntroEnabled.isChecked = savedUrgentIntro
+        binding.switchUrgentScreenBandEnabled.isChecked = savedUrgentBand
+        binding.seekUrgentBandGlow.progress = ((savedUrgentGlow - 0.2f) * 100f).toInt().coerceIn(0, 80)
+        binding.switchUrgentCalmMode.isChecked = savedUrgentCalm
+        binding.switchUrgentFloodGuard.isChecked = savedFloodEnabled
+        binding.switchOpticalBarEnabled.isChecked = savedOptEnabled
+        binding.switchOpticalHazardStripe.isChecked = savedOptHazard
+        binding.switchUrgentAutoCaptureDl.isChecked = savedUrgentAutoCapDl
+        binding.switchCheckAlarmEnabled.isChecked = savedCheckAlarm
+        binding.switchCheckSoundEnabled.isChecked = savedCheckSoundEnabled
+        binding.switchSmallPriceAlarm.isChecked = savedSmallPriceAlarm
+        binding.switchSmallPriceSoundEnabled.isChecked = savedSmallPriceSoundEnabled
+        binding.switchBlacklistEnabled.isChecked = savedBlacklistEnabled
+        binding.etExcludedKeywords.setText(savedExcludedKeywords.joinToString(", "))
+        binding.etBlacklistExceptionPrice.setText(savedBlacklistExceptionPrice.toString())
+        restoringPrefs = false
+    }
+
+    private fun saveFilterPreferences() {
+        val state = QuickCallStateRepository.uiState.value
+        prefs.edit()
+            .putStringSet("enabled_quick_types", state.enabledQuickTypes.map { it.shortLabel }.toSet())
+            .putStringSet("enabled_cargo", state.enabledCargoKeywords)
+            .putInt("min_price_won", state.minPriceWon)
+            .putBoolean("price_filter_enabled", state.priceFilterEnabled)
+            .putBoolean("alarm_enabled", state.alarmEnabled)
+            .putBoolean("ocr_alarm_enabled", state.ocrAlarmEnabled)
+            .putBoolean("auto_touch_enabled", state.autoTouchEnabled)
+            .putBoolean("target_touch_all_apps", state.targetAllApps)
+            .putStringSet("target_touch_packages", state.targetAppPackages)
+            .putString("target_touch_summary", state.targetAppSummary)
+            .putBoolean("blacklist_enabled", state.blacklistEnabled)
+            .putStringSet("excluded_keywords", state.excludedKeywords)
+            .putInt("blacklist_exception_price_won", state.blacklistExceptionPriceWon)
+            .putBoolean("tts_enabled", state.ttsEnabled)
+            .putBoolean("small_price_alarm_enabled", state.smallPriceAlarmEnabled)
+            .putBoolean("urgent_alarm_enabled", state.urgentAlarmEnabled)
+            .putBoolean("check_alarm_enabled", state.checkAlarmEnabled)
+            .putBoolean("urgent_sound_enabled", state.urgentSoundEnabled)
+            .putBoolean("check_sound_enabled", state.checkSoundEnabled)
+            .putBoolean("small_price_sound_enabled", state.smallPriceSoundEnabled)
+            .putBoolean("urgent_target_all_apps", state.urgentTargetAllApps)
+            .putStringSet("urgent_target_packages", state.urgentTargetAppPackages)
+            .putString("urgent_target_summary", state.urgentTargetAppSummary)
+            .putBoolean("check_target_all_apps", state.checkTargetAllApps)
+            .putStringSet("check_target_packages", state.checkTargetAppPackages)
+            .putString("check_target_summary", state.checkTargetAppSummary)
+            .putBoolean("small_price_target_all_apps", state.smallPriceTargetAllApps)
+            .putStringSet("small_price_target_packages", state.smallPriceTargetAppPackages)
+            .putString("small_price_target_summary", state.smallPriceTargetAppSummary)
+            .putString("urgent_sound_uri", state.urgentSoundUri)
+            .putString("urgent_sound_title", state.urgentSoundTitle)
+            .putString("check_sound_uri", state.checkSoundUri)
+            .putString("check_sound_title", state.checkSoundTitle)
+            .putString("small_price_sound_uri", state.smallPriceSoundUri)
+            .putString("small_price_sound_title", state.smallPriceSoundTitle)
+            .putString("urgent_alert_style", state.urgentAlertStyle.prefValue)
+            .putBoolean("urgent_intro_enabled", state.urgentIntroEnabled)
+            .putBoolean("urgent_screen_band_enabled", state.urgentScreenBandEnabled)
+            .putFloat("urgent_band_glow", state.urgentBandGlow)
+            .putInt("urgent_display_seconds", state.urgentDisplaySeconds)
+            .putBoolean("urgent_calm_mode", state.urgentCalmMode)
+            .putBoolean("urgent_auto_capture_dl_enabled", state.urgentAutoCaptureLearningEnabled)
+            .putString("auto_touch_banner_mode", state.autoTouchBannerMode.prefValue)
+            .putBoolean("auto_touch_banner_minimized", state.autoTouchBannerMode != AutoTouchBannerMode.EXPANDED)
+            .putBoolean("urgent_flood_guard_enabled", state.urgentFloodGuardEnabled)
+            .putLong("urgent_flood_cooldown_ms", state.urgentFloodCooldownMs)
+            .putInt("urgent_flood_max_in_window", state.urgentFloodMaxInWindow)
+            .putBoolean("optical_bar_enabled", state.opticalBarEnabled)
+            .putString("optical_preset", state.opticalPreset)
+            .putBoolean("optical_hazard_stripe", state.opticalHazardStripe)
+            .apply()
+    }
+
+    private fun setupClickListeners() {
+        binding.btnStartOcr.setOnClickListener {
+            val currentState = QuickCallStateRepository.uiState.value.runState
+            if (currentState == OcrRunState.PAUSED) {
+                startService(Intent(this, ScreenCaptureOcrService::class.java).apply {
+                    action = ScreenCaptureOcrService.ACTION_RESUME
+                })
+                return@setOnClickListener
+            }
+            explainAndStartOcrFlow()
+        }
+
+        binding.btnPauseOcr.setOnClickListener {
+            startService(Intent(this, ScreenCaptureOcrService::class.java).apply {
+                action = ScreenCaptureOcrService.ACTION_PAUSE
+            })
+        }
+
+        binding.btnStopOcr.setOnClickListener {
+            startService(Intent(this, ScreenCaptureOcrService::class.java).apply {
+                action = ScreenCaptureOcrService.ACTION_STOP
+            })
+        }
+
+        binding.switchAlarmEnabled.setOnCheckedChangeListener { _, isChecked ->
+            if (restoringPrefs) return@setOnCheckedChangeListener
+            QuickCallStateRepository.setAlarmEnabled(isChecked)
+            saveFilterPreferences()
+        }
+
+        binding.switchOcrAlarm.setOnCheckedChangeListener { _, isChecked ->
+            if (restoringPrefs) return@setOnCheckedChangeListener
+            QuickCallStateRepository.setOcrAlarmEnabled(isChecked)
+            saveFilterPreferences()
+        }
+
+        binding.switchTtsEnabled.setOnCheckedChangeListener { _, isChecked ->
+            if (restoringPrefs) return@setOnCheckedChangeListener
+            QuickCallStateRepository.setTtsEnabled(isChecked)
+            saveFilterPreferences()
+        }
+
+        // 1. 긴급알람 독립 설정
+        binding.switchUrgentAlarmEnabled.setOnCheckedChangeListener { _, isChecked ->
+            if (restoringPrefs) return@setOnCheckedChangeListener
+            QuickCallStateRepository.setAlarmCategoryEnabled(AlarmCategory.URGENT, isChecked)
+            saveFilterPreferences()
+        }
+        binding.switchUrgentSoundEnabled.setOnCheckedChangeListener { _, isChecked ->
+            if (restoringPrefs) return@setOnCheckedChangeListener
+            QuickCallStateRepository.setAlarmCategorySoundEnabled(AlarmCategory.URGENT, isChecked)
+            saveFilterPreferences()
+        }
+        binding.btnUrgentSoundPick.setOnClickListener {
+            openSoundPickerDialog(AlarmCategory.URGENT)
+        }
+        binding.btnUrgentSoundChannel.setOnClickListener {
+            openNotificationChannelSettings(QuickCallAccessibilityService.CHANNEL_ID_ALERT_V2)
+        }
+        binding.btnUrgentSelectApps.setOnClickListener {
+            showTargetAppPickerDialog(TargetAppScope.URGENT)
+        }
+        binding.btnUrgentResetApps.setOnClickListener {
+            QuickCallStateRepository.setAlarmCategoryTargetAppRule(
+                category = AlarmCategory.URGENT,
+                targetAllApps = true,
+                packages = emptySet(),
+                summaryLabel = "모든 앱 (화면 전체)"
+            )
+            saveFilterPreferences()
+            QuickCallAccessibilityService.getInstance()?.onTargetAppsChanged()
+        }
+
+        // 1-B. 긴급 경보 디자인·연출·표시 시간·딥러닝 캡처 옵션
+        binding.btnUrgentStylePremium.setOnClickListener {
+            QuickCallStateRepository.setUrgentAlertStyle(UrgentAlertStyle.PREMIUM_HUD)
+            saveFilterPreferences()
+        }
+        binding.btnUrgentStyleRedAlert.setOnClickListener {
+            QuickCallStateRepository.setUrgentAlertStyle(UrgentAlertStyle.RED_ALERT_CARD)
+            saveFilterPreferences()
+        }
+        binding.switchUrgentIntroEnabled.setOnCheckedChangeListener { _, isChecked ->
+            if (restoringPrefs) return@setOnCheckedChangeListener
+            QuickCallStateRepository.setUrgentIntroEnabled(isChecked)
+            saveFilterPreferences()
+        }
+        binding.switchUrgentScreenBandEnabled.setOnCheckedChangeListener { _, isChecked ->
+            if (restoringPrefs) return@setOnCheckedChangeListener
+            QuickCallStateRepository.setUrgentScreenBandEnabled(isChecked)
+            saveFilterPreferences()
+        }
+        binding.seekUrgentBandGlow.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (!fromUser || restoringPrefs) return
+                val glow = (0.20f + progress / 100f).coerceIn(0.2f, 1.0f)
+                QuickCallStateRepository.setUrgentBandGlow(glow)
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                saveFilterPreferences()
+            }
+        })
+        binding.btnUrgentDur5.setOnClickListener {
+            QuickCallStateRepository.setUrgentDisplaySeconds(30)
+            saveFilterPreferences()
+        }
+        binding.btnUrgentDur8.setOnClickListener {
+            QuickCallStateRepository.setUrgentDisplaySeconds(60)
+            saveFilterPreferences()
+        }
+        binding.btnUrgentDur12.setOnClickListener {
+            QuickCallStateRepository.setUrgentDisplaySeconds(180)
+            saveFilterPreferences()
+        }
+        binding.switchUrgentCalmMode.setOnCheckedChangeListener { _, isChecked ->
+            if (restoringPrefs) return@setOnCheckedChangeListener
+            QuickCallStateRepository.setUrgentCalmMode(isChecked)
+            saveFilterPreferences()
+        }
+        binding.switchOpticalBarEnabled.setOnCheckedChangeListener { _, isChecked ->
+            if (restoringPrefs) return@setOnCheckedChangeListener
+            QuickCallStateRepository.setOpticalBarEnabled(isChecked)
+            saveFilterPreferences()
+        }
+        binding.btnOptPoliceRb.setOnClickListener {
+            QuickCallStateRepository.setOpticalPreset("police_rb")
+            saveFilterPreferences()
+        }
+        binding.btnOptLocalizer.setOnClickListener {
+            QuickCallStateRepository.setOpticalPreset("localizer")
+            saveFilterPreferences()
+        }
+        binding.btnOptSearchlight.setOnClickListener {
+            QuickCallStateRepository.setOpticalPreset("searchlight")
+            saveFilterPreferences()
+        }
+        binding.btnOptFourHazard.setOnClickListener {
+            QuickCallStateRepository.setOpticalPreset("four_hazard")
+            saveFilterPreferences()
+        }
+        binding.switchOpticalHazardStripe.setOnCheckedChangeListener { _, isChecked ->
+            if (restoringPrefs) return@setOnCheckedChangeListener
+            QuickCallStateRepository.setOpticalHazardStripe(isChecked)
+            saveFilterPreferences()
+        }
+        binding.btnTestUrgentAlert.setOnClickListener {
+            val svc = QuickCallAccessibilityService.getInstance()
+            if (svc == null) {
+                QuickCallStateRepository.addLog("테스트 경보를 띄우려면 접근성 서비스에서 '퀵콜 매니저'를 켜주세요.", isError = true)
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            } else {
+                svc.triggerTestUrgentAlert()
+            }
+        }
+        binding.switchUrgentAutoCaptureDl.setOnCheckedChangeListener { _, isChecked ->
+            if (restoringPrefs) return@setOnCheckedChangeListener
+            QuickCallStateRepository.setUrgentAutoCaptureLearningEnabled(isChecked)
+            saveFilterPreferences()
+        }
+        binding.btnResetDlModel.setOnClickListener {
+            AlertDialog.Builder(this)
+                .setTitle("딥러닝 학습 초기화")
+                .setMessage("저장된 긴급 오더 캡처 사진과 온디바이스 신경망 가중치를 초기화할까요?")
+                .setPositiveButton("초기화") { _, _ ->
+                    OrderDeepLearningEngine.resetAll(applicationContext)
+                    val s = OrderDeepLearningEngine.getStats()
+                    QuickCallStateRepository.updateDeepLearningStats(
+                        capturedCount = s.capturedCount,
+                        trainedSteps = s.trainedSteps,
+                        accuracyPct = s.estimatedAccuracyPct,
+                        lastBoostPoints = s.lastBoostPoints,
+                        lastCapturePath = s.lastCapturePath,
+                        logMessage = "온디바이스 딥러닝 가중치 및 캡처 데이터셋 초기화 완료"
+                    )
+                }
+                .setNegativeButton("취소", null)
+                .show()
+        }
+
+        // 2. 확인알람 독립 설정
+        binding.switchCheckAlarmEnabled.setOnCheckedChangeListener { _, isChecked ->
+            if (restoringPrefs) return@setOnCheckedChangeListener
+            QuickCallStateRepository.setAlarmCategoryEnabled(AlarmCategory.CHECK, isChecked)
+            saveFilterPreferences()
+        }
+        binding.switchCheckSoundEnabled.setOnCheckedChangeListener { _, isChecked ->
+            if (restoringPrefs) return@setOnCheckedChangeListener
+            QuickCallStateRepository.setAlarmCategorySoundEnabled(AlarmCategory.CHECK, isChecked)
+            saveFilterPreferences()
+        }
+        binding.btnCheckSoundPick.setOnClickListener {
+            openSoundPickerDialog(AlarmCategory.CHECK)
+        }
+        binding.btnCheckSoundChannel.setOnClickListener {
+            openNotificationChannelSettings(QuickCallAccessibilityService.CHANNEL_ID_CHECK_ALERT_V2)
+        }
+        binding.btnCheckSelectApps.setOnClickListener {
+            showTargetAppPickerDialog(TargetAppScope.CHECK)
+        }
+        binding.btnCheckResetApps.setOnClickListener {
+            QuickCallStateRepository.setAlarmCategoryTargetAppRule(
+                category = AlarmCategory.CHECK,
+                targetAllApps = true,
+                packages = emptySet(),
+                summaryLabel = "모든 앱 (화면 전체)"
+            )
+            saveFilterPreferences()
+            QuickCallAccessibilityService.getInstance()?.onTargetAppsChanged()
+        }
+
+        // 3. 소액 퀵 수락 알람 독립 설정
+        binding.switchSmallPriceAlarm.setOnCheckedChangeListener { _, isChecked ->
+            if (restoringPrefs) return@setOnCheckedChangeListener
+            QuickCallStateRepository.setAlarmCategoryEnabled(AlarmCategory.SMALL_PRICE, isChecked)
+            saveFilterPreferences()
+        }
+        binding.switchSmallPriceSoundEnabled.setOnCheckedChangeListener { _, isChecked ->
+            if (restoringPrefs) return@setOnCheckedChangeListener
+            QuickCallStateRepository.setAlarmCategorySoundEnabled(AlarmCategory.SMALL_PRICE, isChecked)
+            saveFilterPreferences()
+        }
+        binding.btnSmallPriceSoundPick.setOnClickListener {
+            openSoundPickerDialog(AlarmCategory.SMALL_PRICE)
+        }
+        binding.btnSmallPriceSoundChannel.setOnClickListener {
+            openNotificationChannelSettings(QuickCallAccessibilityService.CHANNEL_ID_SMALL_PRICE_ALERT_V2)
+        }
+        binding.btnSmallPriceSelectApps.setOnClickListener {
+            showTargetAppPickerDialog(TargetAppScope.SMALL_PRICE)
+        }
+        binding.btnSmallPriceResetApps.setOnClickListener {
+            QuickCallStateRepository.setAlarmCategoryTargetAppRule(
+                category = AlarmCategory.SMALL_PRICE,
+                targetAllApps = true,
+                packages = emptySet(),
+                summaryLabel = "모든 앱 (화면 전체)"
+            )
+            saveFilterPreferences()
+            QuickCallAccessibilityService.getInstance()?.onTargetAppsChanged()
+        }
+
+        binding.switchBlacklistEnabled.setOnCheckedChangeListener { _, isChecked ->
+            if (restoringPrefs) return@setOnCheckedChangeListener
+            val currentKeywords = QuickCallStateRepository.uiState.value.excludedKeywords
+            val currentPrice = QuickCallStateRepository.uiState.value.blacklistExceptionPriceWon
+            QuickCallStateRepository.setBlacklistRule(
+                enabled = isChecked,
+                keywords = currentKeywords,
+                exceptionPriceWon = currentPrice
+            )
+            KeywordMatcher.resetDeduplication()
+            saveFilterPreferences()
+        }
+
+        binding.btnApplyBlacklist.setOnClickListener {
+            val text = binding.etExcludedKeywords.text.toString().trim()
+            val parsedKeywords = text.split(",", " ", "\n")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toSet()
+            val price = binding.etBlacklistExceptionPrice.text.toString().toIntOrNull() ?: 25000
+            QuickCallStateRepository.setBlacklistRule(
+                enabled = binding.switchBlacklistEnabled.isChecked,
+                keywords = parsedKeywords,
+                exceptionPriceWon = price
+            )
+            KeywordMatcher.resetDeduplication()
+            saveFilterPreferences()
+            QuickCallStateRepository.addLog("기피 단어 필터 적용됨: [${parsedKeywords.joinToString(", ")}] (예외 기준: ${PriceParser.formatWon(price)})")
+        }
+
+        val presetChips = listOf(
+            binding.chipPresetWater to "생수",
+            binding.chipPresetCake to "케이크",
+            binding.chipPresetFlower to "꽃",
+            binding.chipPresetRoom to "원룸",
+            binding.chipPresetMart to "마트"
+        )
+        for ((chip, word) in presetChips) {
+            chip.setOnClickListener {
+                val currentText = binding.etExcludedKeywords.text.toString().trim()
+                val currentSet = currentText.split(",", " ", "\n")
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .toMutableSet()
+                currentSet.add(word)
+                binding.etExcludedKeywords.setText(currentSet.joinToString(", "))
+                binding.btnApplyBlacklist.performClick()
+            }
+        }
+
+        binding.switchAutoTouch.setOnCheckedChangeListener { _, isChecked ->
+            if (restoringPrefs) return@setOnCheckedChangeListener
+            if (isChecked && !isAccessibilityEnabled()) {
+                restoringPrefs = true
+                binding.switchAutoTouch.isChecked = false
+                restoringPrefs = false
+                QuickCallStateRepository.addLog("자동 수락 터치를 사용하려면 먼저 접근성 설정에서 '퀵콜 매니저'를 켜주세요.", isError = true)
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                return@setOnCheckedChangeListener
+            }
+            QuickCallStateRepository.setAutoTouchEnabled(isChecked)
+            QuickCallAccessibilityService.getInstance()?.onAutoTouchPreferenceChanged(isChecked)
+            saveFilterPreferences()
+        }
+
+        fun applyBannerMode(mode: AutoTouchBannerMode) {
+            QuickCallStateRepository.setAutoTouchBannerMode(mode)
+            saveFilterPreferences()
+            QuickCallAccessibilityService.getInstance()?.refreshHudFromPreferences()
+        }
+
+        binding.btnHudModeStatusBar.setOnClickListener {
+            applyBannerMode(AutoTouchBannerMode.STATUS_BAR)
+        }
+        binding.btnHudModeNotification.setOnClickListener {
+            applyBannerMode(AutoTouchBannerMode.NOTIFICATION_ONLY)
+        }
+        binding.btnHudModeMicro.setOnClickListener {
+            applyBannerMode(AutoTouchBannerMode.MICRO_PILL)
+        }
+        binding.btnHudModeExpanded.setOnClickListener {
+            applyBannerMode(AutoTouchBannerMode.EXPANDED)
+        }
+
+        binding.switchUrgentFloodGuard.setOnCheckedChangeListener { _, isChecked ->
+            if (restoringPrefs) return@setOnCheckedChangeListener
+            val cur = QuickCallStateRepository.uiState.value
+            QuickCallStateRepository.setUrgentFloodLimit(
+                enabled = isChecked,
+                cooldownMs = cur.urgentFloodCooldownMs,
+                maxInWindow = cur.urgentFloodMaxInWindow
+            )
+            saveFilterPreferences()
+        }
+
+        fun applyFloodPreset(cooldownMs: Long, maxInWin: Int) {
+            QuickCallStateRepository.setUrgentFloodLimit(
+                enabled = true,
+                cooldownMs = cooldownMs,
+                maxInWindow = maxInWin
+            )
+            saveFilterPreferences()
+        }
+
+        binding.btnFloodStrict.setOnClickListener { applyFloodPreset(4_000L, 1) }
+        binding.btnFloodStandard.setOnClickListener { applyFloodPreset(2_500L, 2) }
+        binding.btnFloodRelaxed.setOnClickListener { applyFloodPreset(1_200L, 4) }
+        binding.btnFloodResetCount.setOnClickListener {
+            QuickCallStateRepository.resetUrgentFloodBlockedCount()
+        }
+
+        binding.btnSelectTargetApps.setOnClickListener {
+            showTargetAppPickerDialog(TargetAppScope.AUTO_TOUCH)
+        }
+
+        binding.btnResetAllApps.setOnClickListener {
+            QuickCallStateRepository.setTargetAppRule(
+                targetAllApps = true,
+                packages = emptySet(),
+                summaryLabel = "모든 앱 (화면 전체)"
+            )
+            KeywordMatcher.resetDeduplication()
+            saveFilterPreferences()
+            QuickCallAccessibilityService.getInstance()?.onTargetAppsChanged()
+        }
+
+        val quickTypeChips = listOf(
+            binding.chipTypeGeneral to QuickType.GENERAL,
+            binding.chipTypeReservation to QuickType.RESERVATION,
+            binding.chipTypeExpress to QuickType.EXPRESS,
+            binding.chipTypeHalfDay to QuickType.HALF_DAY,
+            binding.chipTypeAffiliate to QuickType.AFFILIATE,
+            binding.chipTypeBiz to QuickType.BIZ
+        )
+        for ((chip, type) in quickTypeChips) {
+            chip.setOnCheckedChangeListener { _, isChecked ->
+                if (restoringPrefs) return@setOnCheckedChangeListener
+                QuickCallStateRepository.setQuickTypeEnabled(type, isChecked)
+                KeywordMatcher.resetDeduplication()
+                saveFilterPreferences()
+            }
+        }
+
+        binding.chipCargoMicro.setOnCheckedChangeListener { _, isChecked ->
+            if (restoringPrefs) return@setOnCheckedChangeListener
+            QuickCallStateRepository.setCargoKeywordEnabled("초소형", isChecked)
+            KeywordMatcher.resetDeduplication()
+            saveFilterPreferences()
+        }
+
+        binding.chipCargoSmall.setOnCheckedChangeListener { _, isChecked ->
+            if (restoringPrefs) return@setOnCheckedChangeListener
+            QuickCallStateRepository.setCargoKeywordEnabled("소형", isChecked)
+            KeywordMatcher.resetDeduplication()
+            saveFilterPreferences()
+        }
+
+        binding.chipCargoMedium.setOnCheckedChangeListener { _, isChecked ->
+            if (restoringPrefs) return@setOnCheckedChangeListener
+            QuickCallStateRepository.setCargoKeywordEnabled("중형", isChecked)
+            KeywordMatcher.resetDeduplication()
+            saveFilterPreferences()
+        }
+
+        binding.switchPriceFilter.setOnCheckedChangeListener { _, isChecked ->
+            if (restoringPrefs) return@setOnCheckedChangeListener
+            val entered = binding.etMinPriceWon.text.toString().toIntOrNull()
+                ?: QuickCallStateRepository.uiState.value.minPriceWon
+            QuickCallStateRepository.setPriceRule(entered, isChecked)
+            KeywordMatcher.resetDeduplication()
+            saveFilterPreferences()
+        }
+
+        binding.btnApplyMinPrice.setOnClickListener {
+            val entered = binding.etMinPriceWon.text.toString().toIntOrNull()
+            if (entered == null || entered < 0) {
+                QuickCallStateRepository.addLog("올바른 최소 금액(숫자)을 입력해 주세요.", isError = true)
+                return@setOnClickListener
+            }
+            QuickCallStateRepository.setPriceRule(entered, binding.switchPriceFilter.isChecked)
+            KeywordMatcher.resetDeduplication()
+            saveFilterPreferences()
+        }
+
+        binding.btnConfirmAndClick.setOnClickListener {
+            val detection = QuickCallStateRepository.uiState.value.lastDetection
+            val accessibility = QuickCallAccessibilityService.getInstance()
+            if (detection == null || !detection.acceptButton.isVerified) {
+                QuickCallStateRepository.addLog("수락 버튼이 확인되지 않아 클릭할 수 없습니다.", isError = true)
+                return@setOnClickListener
+            }
+            if (!detection.priceConditionMet) {
+                QuickCallStateRepository.addLog("최소 단가 기준에 미달하여 클릭을 차단했습니다.", isError = true)
+                return@setOnClickListener
+            }
+            if (accessibility == null) {
+                QuickCallStateRepository.addLog("접근성 서비스가 켜져 있지 않습니다. 접근성 설정에서 활성화해 주세요.", isError = true)
+                return@setOnClickListener
+            }
+            accessibility.performUserConfirmedAcceptClick(detection)
+        }
+
+        binding.btnOpenAccessibility.setOnClickListener {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
+
+        binding.btnOpenOverlay.setOnClickListener {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:$packageName")
+            )
+            startActivity(intent)
+        }
+
+        binding.btnOpenBattery.setOnClickListener {
+            val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                data = Uri.parse("package:$packageName")
+            }
+            startActivity(intent)
+        }
+
+        binding.btnClearLogs.setOnClickListener {
+            QuickCallStateRepository.clearLogs()
+        }
+
+        binding.btnCheckLatestApk.setOnClickListener {
+            checkLatestApkUpdate()
+        }
+
+        binding.btnDownloadInstallApk.setOnClickListener {
+            downloadAndInstallLatestApk()
+        }
+    }
+
+    private fun initApkUpdaterUi() {
+        val (verName, verCode) = ApkUpdater.getInstalledVersionInfo(this)
+        binding.tvUpdaterCurrentVersion.text = "현재 설치 버전: v$verName (빌드 코드 $verCode)"
+        val savedSource = prefs.getString(ApkUpdater.PREF_KEY_SOURCE_URL, ApkUpdater.DEFAULT_SERVER_URL)
+            ?.takeIf { it.isNotBlank() }
+            ?: ApkUpdater.DEFAULT_SERVER_URL
+        binding.etUpdaterSource.setText(savedSource)
+    }
+
+    private fun checkLatestApkUpdate() {
+        if (isCheckingUpdate || isDownloadingUpdate) return
+        val sourceInput = binding.etUpdaterSource.text?.toString()?.trim().orEmpty()
+            .ifBlank { ApkUpdater.DEFAULT_SERVER_URL }
+        prefs.edit().putString(ApkUpdater.PREF_KEY_SOURCE_URL, sourceInput).apply()
+
+        val (installedVer, installedCode) = ApkUpdater.getInstalledVersionInfo(this)
+        isCheckingUpdate = true
+        binding.btnCheckLatestApk.isEnabled = false
+        binding.btnDownloadInstallApk.isEnabled = false
+        binding.progressApkUpdate.visibility = View.GONE
+        binding.tvUpdaterStatus.text = "최신 APK 빌드 정보를 확인하는 중..."
+
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                ApkUpdater.checkLatest(sourceInput, installedVer, installedCode)
+            }
+            isCheckingUpdate = false
+            binding.btnCheckLatestApk.isEnabled = true
+
+            when (result) {
+                is UpdateCheckResult.Error -> {
+                    pendingRemoteApk = null
+                    binding.tvUpdaterStatus.text = result.message
+                    QuickCallStateRepository.addLog("APK 업데이트 확인 오류: ${result.message}", isError = true)
+                }
+
+                is UpdateCheckResult.Success -> {
+                    val info = result.info
+                    pendingRemoteApk = info
+                    val sizeMb = if (info.sizeBytes > 0) {
+                        String.format(Locale.US, "%.1f MB", info.sizeBytes / (1024.0 * 1024.0))
+                    } else {
+                        "크기 미확인"
+                    }
+                    binding.btnDownloadInstallApk.isEnabled = true
+                    binding.btnDownloadInstallApk.text = if (info.isUpdateAvailable) {
+                        "v${info.versionName} 설치"
+                    } else {
+                        "APK 다시 받기"
+                    }
+                    val statusMsg = buildString {
+                        if (info.isUpdateAvailable) {
+                            append("신규 빌드 발견: v${info.versionName} (${info.filename} · $sizeMb)")
+                        } else {
+                            append("원격 APK: v${info.versionName} ($sizeMb) — 현재 v$installedVer 이 최신이거나 같음")
+                        }
+                        if (info.isPrebuiltOutdated) {
+                            append("\n※ 서버 프리빌드 APK는 구버전입니다. GitHub 저장소(owner/repo)를 입력하면 GitHub Actions 최신 APK를 바로 받을 수 있습니다.")
+                        }
+                        if (info.changelogSummary.isNotBlank()) {
+                            append("\n변경 사항: ${info.changelogSummary}")
+                        }
+                    }
+                    binding.tvUpdaterStatus.text = statusMsg
+                    QuickCallStateRepository.addLog("원격 APK 확인 완료: v${info.versionName} (${info.filename})")
+                }
+            }
+        }
+    }
+
+    private fun downloadAndInstallLatestApk() {
+        val info = pendingRemoteApk
+        if (info == null) {
+            checkLatestApkUpdate()
+            return
+        }
+        if (isDownloadingUpdate) return
+
+        val readyFile = pendingInstallApkFile
+        if (readyFile != null && readyFile.exists() && readyFile.name == ApkUpdater.sanitizeFilename(info.filename)) {
+            proceedToApkInstall(readyFile, info)
+            return
+        }
+
+        isDownloadingUpdate = true
+        binding.btnCheckLatestApk.isEnabled = false
+        binding.btnDownloadInstallApk.isEnabled = false
+        binding.progressApkUpdate.visibility = View.VISIBLE
+        binding.progressApkUpdate.progress = 0
+        binding.tvUpdaterStatus.text = "${info.filename} 다운로드 시작..."
+
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                ApkUpdater.downloadApk(applicationContext, info) { pct, loaded, total ->
+                    runOnUiThread {
+                        binding.progressApkUpdate.progress = pct
+                        val loadedMb = String.format(Locale.US, "%.1f", loaded / (1024.0 * 1024.0))
+                        val totalMb = if (total > 0) {
+                            String.format(Locale.US, "%.1f", total / (1024.0 * 1024.0))
+                        } else {
+                            "?"
+                        }
+                        binding.tvUpdaterStatus.text = "다운로드 중 $pct% ($loadedMb / $totalMb MB)"
+                    }
+                }
+            }
+            isDownloadingUpdate = false
+            binding.btnCheckLatestApk.isEnabled = true
+            binding.btnDownloadInstallApk.isEnabled = true
+
+            when (result) {
+                is UpdateDownloadResult.Error -> {
+                    binding.tvUpdaterStatus.text = result.message
+                    QuickCallStateRepository.addLog("APK 다운로드 오류: ${result.message}", isError = true)
+                }
+
+                is UpdateDownloadResult.ReadyToInstall -> {
+                    pendingInstallApkFile = result.apkFile
+                    binding.tvUpdaterStatus.text = "다운로드 및 무결성 확인 완료 — 설치 화면을 엽니다."
+                    QuickCallStateRepository.addLog("APK 다운로드 완료: ${result.info.filename}")
+                    proceedToApkInstall(result.apkFile, result.info)
+                }
+            }
+        }
+    }
+
+    private fun proceedToApkInstall(apkFile: File, info: RemoteApkInfo) {
+        if (!ApkUpdater.canInstallPackages(this)) {
+            binding.tvUpdaterStatus.text = "APK 직접 설치를 위해 '알 수 없는 앱 설치 허용'을 켜 주세요."
+            AlertDialog.Builder(this)
+                .setTitle("앱 설치 권한 필요")
+                .setMessage("퀵콜 매니저 안에서 최신 APK(${info.filename})를 바로 설치하려면 '이 출처 허용'을 켜야 합니다.")
+                .setPositiveButton("설정 열기") { _, _ ->
+                    installPermissionLauncher.launch(ApkUpdater.createInstallPermissionIntent(this))
+                }
+                .setNegativeButton("취소", null)
+                .show()
+            return
+        }
+        if (!ApkUpdater.launchApkInstaller(this, apkFile)) {
+            binding.tvUpdaterStatus.text = "설치 화면을 열지 못했습니다."
+            QuickCallStateRepository.addLog("APK 설치 인텐트 실행 실패", isError = true)
+        }
+    }
+
+    private fun explainAndStartOcrFlow() {
+        val state = QuickCallStateRepository.uiState.value
+        val priceNotice = if (state.priceFilterEnabled) {
+            "최종 수익/단가 ${PriceParser.formatWon(state.minPriceWon)} 이상 조건"
+        } else {
+            "단가 제한 없음"
+        }
+        AlertDialog.Builder(this)
+            .setTitle("화면 공유(OCR) 기능 안내 및 시작")
+            .setMessage(
+                "• 화면 공유(MediaProjection OCR)는 어떤 기능인가요?\n" +
+                    "  접근성만으로 글자가 읽히지 않는 이미지형·커스텀 캔버스 오더카드나 지도 위 플로팅 창까지 화면 픽셀을 기기 내 ML Kit OCR로 직접 판독합니다.\n\n" +
+                    "• 주요 장점\n" +
+                    "  1) 일반 퀵·예약·급송·반나절·제휴·비즈 배지와 크기, $priceNotice 정확 판별\n" +
+                    "  2) Y축 행 분리로 퀵/도보/대리 혼입 차단 및 청록색 '수락' 좌표 정밀 탐색\n" +
+                    "  3) Z 폴드5 접힘↔펼침·회전 시 화면 해상도 자동 재조정\n\n" +
+                    "※ 화면 영상은 외부 서버로 전송되지 않으며, 기기 메모리 내에서만 실시간 분석 후 즉시 폐기됩니다."
+            )
+            .setPositiveButton("화면 공유 시작") { _, _ ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    requestMediaProjectionPermission()
+                }
+            }
+            .setNegativeButton("취소", null)
+            .show()
+    }
+
+    private fun requestMediaProjectionPermission() {
+        val projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        mediaProjectionLauncher.launch(projectionManager.createScreenCaptureIntent())
+    }
+
+    private fun ensureNotificationChannelsRegistered() {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        listOf(
+            Triple(QuickCallAccessibilityService.CHANNEL_ID_ALERT_V2, getString(R.string.notification_channel_alert), NotificationManager.IMPORTANCE_DEFAULT),
+            Triple(QuickCallAccessibilityService.CHANNEL_ID_CHECK_ALERT_V2, getString(R.string.notification_channel_check_alert), NotificationManager.IMPORTANCE_DEFAULT),
+            Triple(QuickCallAccessibilityService.CHANNEL_ID_SMALL_PRICE_ALERT_V2, getString(R.string.notification_channel_small_price_alert), NotificationManager.IMPORTANCE_DEFAULT),
+            Triple(QuickCallAccessibilityService.CHANNEL_ID_AUTO_TOUCH_HUD, "자동터치 상단 상태바 표시", NotificationManager.IMPORTANCE_LOW)
+        ).forEach { (id, name, importance) ->
+            val channel = NotificationChannel(id, name, importance).apply {
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                if (id == QuickCallAccessibilityService.CHANNEL_ID_AUTO_TOUCH_HUD) {
+                    setSound(null, null)
+                    enableVibration(false)
+                    setShowBadge(false)
+                }
+            }
+            nm.createNotificationChannel(channel)
+        }
+    }
+
+    private fun openSoundPickerDialog(category: AlarmCategory) {
+        val label = when (category) {
+            AlarmCategory.URGENT -> "긴급알람"
+            AlarmCategory.CHECK -> "확인알람"
+            AlarmCategory.SMALL_PRICE -> "소액 퀵 알람"
+        }
+        val state = QuickCallStateRepository.uiState.value
+        val existingUriStr = when (category) {
+            AlarmCategory.URGENT -> state.urgentSoundUri
+            AlarmCategory.CHECK -> state.checkSoundUri
+            AlarmCategory.SMALL_PRICE -> state.smallPriceSoundUri
+        }
+        val options = arrayOf(
+            "시스템 벨소리·알림음 목록에서 고르기",
+            "안드로이드 알림 채널 설정 따르기",
+            "무음으로 설정"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("$label 알림음 설정")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> {
+                        pendingSoundAlarmCategory = category
+                        val pickerIntent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                            putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION)
+                            putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "$label 알림음 선택")
+                            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
+                            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                            if (!existingUriStr.isNullOrBlank() && existingUriStr != SoundPlayer.SILENT_URI_SENTINEL) {
+                                putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Uri.parse(existingUriStr))
+                            }
+                        }
+                        ringtonePickerLauncher.launch(pickerIntent)
+                    }
+                    1 -> {
+                        QuickCallStateRepository.setAlarmCategorySoundRule(category, null, "시스템 알림 설정 따름")
+                        saveFilterPreferences()
+                    }
+                    2 -> {
+                        QuickCallStateRepository.setAlarmCategorySoundRule(category, SoundPlayer.SILENT_URI_SENTINEL, "무음")
+                        saveFilterPreferences()
+                    }
+                }
+            }
+            .setNegativeButton("취소", null)
+            .show()
+    }
+
+    private fun openNotificationChannelSettings(channelId: String) {
+        ensureNotificationChannelsRegistered()
+        try {
+            val intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                putExtra(Settings.EXTRA_CHANNEL_ID, channelId)
+            }
+            startActivity(intent)
+        } catch (_: Exception) {
+            try {
+                val fallback = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                    putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                }
+                startActivity(fallback)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun showTargetAppPickerDialog(scope: TargetAppScope) {
+        val pm = packageManager
+        val launchIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.queryIntentActivities(launchIntent, PackageManager.ResolveInfoFlags.of(0L))
+        } else {
+            @Suppress("DEPRECATION")
+            pm.queryIntentActivities(launchIntent, 0)
+        }
+
+        val priorityKeywords = listOf("카카오", "픽커", "배민", "쿠팡", "퀵", "부릉", "바로고", "로지", "kakao", "picker", "baemin", "coupang")
+        val appEntries = resolved
+            .mapNotNull { info ->
+                val pkg = info.activityInfo?.packageName ?: return@mapNotNull null
+                if (pkg == packageName) return@mapNotNull null
+                val label = info.loadLabel(pm).toString().trim().ifEmpty { pkg }
+                pkg to label
+            }
+            .distinctBy { it.first }
+            .sortedWith(
+                compareByDescending<Pair<String, String>> { (pkg, label) ->
+                    val hay = "$label $pkg".lowercase(Locale.KOREA)
+                    priorityKeywords.any { hay.contains(it) }
+                }.thenBy { it.second.lowercase(Locale.KOREA) }
+            )
+
+        if (appEntries.isEmpty()) {
+            QuickCallStateRepository.addLog("설치된 앱 목록을 불러올 수 없어 전체 앱 모드를 유지합니다.", isError = true)
+            return
+        }
+
+        val currentState = QuickCallStateRepository.uiState.value
+        val (dialogTitle, currentlyAll, currentPkgs) = when (scope) {
+            TargetAppScope.AUTO_TOUCH -> Triple("접근성 자동 터치 적용 앱 선택", currentState.targetAllApps, currentState.targetAppPackages)
+            TargetAppScope.URGENT -> Triple("긴급알람 적용 앱 선택", currentState.urgentTargetAllApps, currentState.urgentTargetAppPackages)
+            TargetAppScope.CHECK -> Triple("확인알람 적용 앱 선택", currentState.checkTargetAllApps, currentState.checkTargetAppPackages)
+            TargetAppScope.SMALL_PRICE -> Triple("소액 퀵 알람 적용 앱 선택", currentState.smallPriceTargetAllApps, currentState.smallPriceTargetAppPackages)
+        }
+
+        val displayItems = appEntries.map { (pkg, label) -> "$label\n($pkg)" }.toTypedArray()
+        val checkedItems = BooleanArray(appEntries.size) { index ->
+            !currentlyAll && currentPkgs.contains(appEntries[index].first)
+        }
+
+        fun applyScopeRule(allApps: Boolean, pkgs: Set<String>, summary: String) {
+            when (scope) {
+                TargetAppScope.AUTO_TOUCH -> QuickCallStateRepository.setTargetAppRule(allApps, pkgs, summary)
+                TargetAppScope.URGENT -> QuickCallStateRepository.setAlarmCategoryTargetAppRule(AlarmCategory.URGENT, allApps, pkgs, summary)
+                TargetAppScope.CHECK -> QuickCallStateRepository.setAlarmCategoryTargetAppRule(AlarmCategory.CHECK, allApps, pkgs, summary)
+                TargetAppScope.SMALL_PRICE -> QuickCallStateRepository.setAlarmCategoryTargetAppRule(AlarmCategory.SMALL_PRICE, allApps, pkgs, summary)
+            }
+            KeywordMatcher.resetDeduplication()
+            saveFilterPreferences()
+            QuickCallAccessibilityService.getInstance()?.onTargetAppsChanged()
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle(dialogTitle)
+            .setMultiChoiceItems(displayItems, checkedItems) { _, which, isChecked ->
+                checkedItems[which] = isChecked
+            }
+            .setPositiveButton("선택 앱에만 적용") { _, _ ->
+                val chosenPairs = appEntries.filterIndexed { idx, _ -> checkedItems[idx] }
+                if (chosenPairs.isEmpty()) {
+                    applyScopeRule(true, emptySet(), "모든 앱 (화면 전체)")
+                } else {
+                    val chosenPkgs = chosenPairs.map { it.first }.toSet()
+                    val firstLabel = chosenPairs.first().second
+                    val summary = if (chosenPairs.size == 1) {
+                        firstLabel
+                    } else {
+                        "$firstLabel 외 ${chosenPairs.size - 1}개"
+                    }
+                    applyScopeRule(false, chosenPkgs, summary)
+                }
+            }
+            .setNeutralButton("전체 앱 허용") { _, _ ->
+                applyScopeRule(true, emptySet(), "모든 앱 (화면 전체)")
+            }
+            .setNegativeButton("취소", null)
+            .show()
+    }
+
+    private fun observeUiState() {
+        lifecycleScope.launch {
+            QuickCallStateRepository.uiState.collectLatest { state ->
+                renderUiState(state)
+            }
+        }
+    }
+
+    private fun renderUiState(state: QuickCallUiState) {
+        binding.tvAppVersionBadge.text = "v${QuickCallStateRepository.APP_VERSION}"
+        binding.tvVersionChangelog.text =
+            "v${QuickCallStateRepository.APP_VERSION} 기록: ${QuickCallStateRepository.VERSION_CHANGELOG_INLINE}"
+        binding.tvDeviceScreenInfo.text = "현재 폴드5 화면: ${state.displayGeometry.summaryKorean()}"
+
+        val runLabel = when {
+            state.runState == OcrRunState.RUNNING -> "화면 공유 OCR 실행 중"
+            state.runState == OcrRunState.PAUSED -> "OCR 일시정지됨"
+            state.autoTouchEnabled && state.accessibilityConnected -> "접근성 단독 자동 인식 작동 중 (화면 공유 불필요)"
+            state.autoTouchEnabled -> "접근성 연결 대기 중"
+            else -> "정지됨"
+        }
+        binding.tvKeywordStatus.text = "인식 상태: $runLabel"
+
+        binding.btnStartOcr.isEnabled = state.runState != OcrRunState.RUNNING
+        binding.btnPauseOcr.isEnabled = state.runState == OcrRunState.RUNNING
+        binding.btnStopOcr.isEnabled = state.runState != OcrRunState.IDLE
+
+        if (binding.switchAlarmEnabled.isChecked != state.alarmEnabled) {
+            restoringPrefs = true
+            binding.switchAlarmEnabled.isChecked = state.alarmEnabled
+            restoringPrefs = false
+        }
+        binding.tvAlarmStatus.text = if (state.alarmEnabled) {
+            "접근성·팝업 알람 켜짐"
+        } else {
+            "접근성·팝업 알람 꺼짐"
+        }
+
+        if (binding.switchOcrAlarm.isChecked != state.ocrAlarmEnabled) {
+            restoringPrefs = true
+            binding.switchOcrAlarm.isChecked = state.ocrAlarmEnabled
+            restoringPrefs = false
+        }
+        binding.tvOcrAlarmStatus.text = if (state.ocrAlarmEnabled) {
+            "OCR 화면 인식 알람 켜짐"
+        } else {
+            "OCR 화면 인식 알람 꺼짐"
+        }
+
+        // 1. 긴급알람
+        if (binding.switchUrgentAlarmEnabled.isChecked != state.urgentAlarmEnabled) {
+            restoringPrefs = true
+            binding.switchUrgentAlarmEnabled.isChecked = state.urgentAlarmEnabled
+            restoringPrefs = false
+        }
+        binding.tvUrgentAlarmStatus.text = if (state.urgentAlarmEnabled) {
+            "긴급알람 켜짐 (6,000원 이상 / 3조건 충족 시 오더별 1회 알림)"
+        } else {
+            "긴급알람 꺼짐 (확인알람·소액알람과 별개로 중단됨)"
+        }
+        if (binding.switchUrgentSoundEnabled.isChecked != state.urgentSoundEnabled) {
+            restoringPrefs = true
+            binding.switchUrgentSoundEnabled.isChecked = state.urgentSoundEnabled
+            restoringPrefs = false
+        }
+        binding.tvUrgentSoundSummary.text = if (state.urgentSoundEnabled) {
+            "긴급 알림음: ${state.urgentSoundTitle}"
+        } else {
+            "긴급 알림음: 꺼짐 (무음 · 배너만 표시)"
+        }
+        binding.tvUrgentTargetApps.text = "긴급알람 적용 앱: ${state.urgentTargetAppSummary}"
+        binding.btnUrgentResetApps.isEnabled = !state.urgentTargetAllApps
+
+        // 1-B. 긴급 경보 스타일·연출·표시 시간·딥러닝 상태 렌더
+        binding.tvUrgentStyleSummary.text = "긴급 경보 디자인: ${state.urgentAlertStyle.labelKo}"
+        binding.btnUrgentStylePremium.alpha = if (state.urgentAlertStyle == UrgentAlertStyle.PREMIUM_HUD) 1.0f else 0.55f
+        binding.btnUrgentStyleRedAlert.alpha = if (state.urgentAlertStyle == UrgentAlertStyle.RED_ALERT_CARD) 1.0f else 0.55f
+        if (binding.switchUrgentIntroEnabled.isChecked != state.urgentIntroEnabled) {
+            restoringPrefs = true
+            binding.switchUrgentIntroEnabled.isChecked = state.urgentIntroEnabled
+            restoringPrefs = false
+        }
+        if (binding.switchUrgentScreenBandEnabled.isChecked != state.urgentScreenBandEnabled) {
+            restoringPrefs = true
+            binding.switchUrgentScreenBandEnabled.isChecked = state.urgentScreenBandEnabled
+            restoringPrefs = false
+        }
+        val glowPct = (state.urgentBandGlow * 100f).toInt().coerceIn(20, 100)
+        binding.tvUrgentGlowLabel.text = "경보 띠 밝기: ${glowPct}%"
+        val targetProg = (glowPct - 20).coerceIn(0, 80)
+        if (binding.seekUrgentBandGlow.progress != targetProg) {
+            restoringPrefs = true
+            binding.seekUrgentBandGlow.progress = targetProg
+            restoringPrefs = false
+        }
+        val durLabel = if (state.urgentDisplaySeconds >= 60 && state.urgentDisplaySeconds % 60 == 0) {
+            "${state.urgentDisplaySeconds / 60}분(${state.urgentDisplaySeconds}초)"
+        } else {
+            "${state.urgentDisplaySeconds}초"
+        }
+        binding.tvUrgentDurationLabel.text = "경보 표시 시간: $durLabel · 배너 터치 시 즉시 종료 · 다중 오더 7초 페이지 전환(3분)"
+        binding.btnUrgentDur5.alpha = if (state.urgentDisplaySeconds == 30) 1.0f else 0.55f
+        binding.btnUrgentDur8.alpha = if (state.urgentDisplaySeconds == 60) 1.0f else 0.55f
+        binding.btnUrgentDur12.alpha = if (state.urgentDisplaySeconds == 180) 1.0f else 0.55f
+        if (binding.switchUrgentCalmMode.isChecked != state.urgentCalmMode) {
+            restoringPrefs = true
+            binding.switchUrgentCalmMode.isChecked = state.urgentCalmMode
+            restoringPrefs = false
+        }
+        if (binding.switchOpticalBarEnabled.isChecked != state.opticalBarEnabled) {
+            restoringPrefs = true
+            binding.switchOpticalBarEnabled.isChecked = state.opticalBarEnabled
+            restoringPrefs = false
+        }
+        if (binding.switchOpticalHazardStripe.isChecked != state.opticalHazardStripe) {
+            restoringPrefs = true
+            binding.switchOpticalHazardStripe.isChecked = state.opticalHazardStripe
+            restoringPrefs = false
+        }
+        binding.btnOptPoliceRb.alpha = if (state.opticalPreset == "police_rb") 1.0f else 0.52f
+        binding.btnOptLocalizer.alpha = if (state.opticalPreset == "localizer") 1.0f else 0.52f
+        binding.btnOptSearchlight.alpha = if (state.opticalPreset == "searchlight") 1.0f else 0.52f
+        binding.btnOptFourHazard.alpha = if (state.opticalPreset == "four_hazard") 1.0f else 0.52f
+        if (binding.switchUrgentAutoCaptureDl.isChecked != state.urgentAutoCaptureLearningEnabled) {
+            restoringPrefs = true
+            binding.switchUrgentAutoCaptureDl.isChecked = state.urgentAutoCaptureLearningEnabled
+            restoringPrefs = false
+        }
+        val boostSign = if (state.dlLastBoostPoints >= 0) "+" else ""
+        binding.tvDlStatsSummary.text =
+            "온디바이스 신경망(16→12→8→1): 저장 캡처 ${state.dlCapturedCount}장 · 학습 ${state.dlTrainedSteps}회 · 신뢰 정확도 ${state.dlAccuracyPct}% · 보정 ${boostSign}${state.dlLastBoostPoints}p"
+
+        // 2. 확인알람
+        if (binding.switchCheckAlarmEnabled.isChecked != state.checkAlarmEnabled) {
+            restoringPrefs = true
+            binding.switchCheckAlarmEnabled.isChecked = state.checkAlarmEnabled
+            restoringPrefs = false
+        }
+        binding.tvCheckAlarmStatus.text = if (state.checkAlarmEnabled) {
+            "확인알람 켜짐 (검색어 조건 일치 시 파란 배너 1회 안내)"
+        } else {
+            "확인알람 꺼짐 (긴급알람·소액알람과 별개로 중단됨)"
+        }
+        if (binding.switchCheckSoundEnabled.isChecked != state.checkSoundEnabled) {
+            restoringPrefs = true
+            binding.switchCheckSoundEnabled.isChecked = state.checkSoundEnabled
+            restoringPrefs = false
+        }
+        binding.tvCheckSoundSummary.text = if (state.checkSoundEnabled) {
+            "확인 알림음: ${state.checkSoundTitle}"
+        } else {
+            "확인 알림음: 꺼짐 (무음 · 배너만 표시)"
+        }
+        binding.tvCheckTargetApps.text = "확인알람 적용 앱: ${state.checkTargetAppSummary}"
+        binding.btnCheckResetApps.isEnabled = !state.checkTargetAllApps
+
+        // 3. 소액 퀵 알람
+        if (binding.switchSmallPriceAlarm.isChecked != state.smallPriceAlarmEnabled) {
+            restoringPrefs = true
+            binding.switchSmallPriceAlarm.isChecked = state.smallPriceAlarmEnabled
+            restoringPrefs = false
+        }
+        binding.tvSmallPriceAlarmStatus.text = if (state.smallPriceAlarmEnabled) {
+            "소액 퀵 알림 켜짐 (3,000원·4,000원대 등 6,000원 미만 전체)"
+        } else {
+            "소액 퀵 알림 꺼짐"
+        }
+        if (binding.switchSmallPriceSoundEnabled.isChecked != state.smallPriceSoundEnabled) {
+            restoringPrefs = true
+            binding.switchSmallPriceSoundEnabled.isChecked = state.smallPriceSoundEnabled
+            restoringPrefs = false
+        }
+        binding.tvSmallPriceSoundSummary.text = if (state.smallPriceSoundEnabled) {
+            "소액 퀵 알림음: ${state.smallPriceSoundTitle}"
+        } else {
+            "소액 퀵 알림음: 꺼짐 (무음 · 배너만 표시)"
+        }
+        binding.tvSmallPriceTargetApps.text = "소액 퀵 적용 앱: ${state.smallPriceTargetAppSummary}"
+        binding.btnSmallPriceResetApps.isEnabled = !state.smallPriceTargetAllApps
+
+        if (binding.switchAutoTouch.isChecked != state.autoTouchEnabled) {
+            restoringPrefs = true
+            binding.switchAutoTouch.isChecked = state.autoTouchEnabled
+            restoringPrefs = false
+        }
+        binding.tvAutoTouchStatus.text = state.autoTouchStatusMessage
+        binding.btnHudModeStatusBar.alpha =
+            if (state.autoTouchBannerMode == AutoTouchBannerMode.STATUS_BAR) 1.0f else 0.52f
+        binding.btnHudModeNotification.alpha =
+            if (state.autoTouchBannerMode == AutoTouchBannerMode.NOTIFICATION_ONLY) 1.0f else 0.52f
+        binding.btnHudModeMicro.alpha =
+            if (state.autoTouchBannerMode == AutoTouchBannerMode.MICRO_PILL) 1.0f else 0.52f
+        binding.btnHudModeExpanded.alpha =
+            if (state.autoTouchBannerMode == AutoTouchBannerMode.EXPANDED) 1.0f else 0.52f
+        val floodInfo = if (state.urgentFloodBlockedCount > 0) {
+            " · 폭주 차단 ${state.urgentFloodBlockedCount}건"
+        } else {
+            ""
+        }
+        binding.tvAutoTouchBannerModeStatus.text =
+            "배너 위치: ${state.autoTouchBannerMode.labelKo}${floodInfo}"
+
+        if (binding.switchUrgentFloodGuard.isChecked != state.urgentFloodGuardEnabled) {
+            restoringPrefs = true
+            binding.switchUrgentFloodGuard.isChecked = state.urgentFloodGuardEnabled
+            restoringPrefs = false
+        }
+        binding.btnFloodStrict.alpha =
+            if (state.urgentFloodGuardEnabled && state.urgentFloodCooldownMs >= 3_500L && state.urgentFloodMaxInWindow == 1) 1.0f else 0.55f
+        binding.btnFloodStandard.alpha =
+            if (state.urgentFloodGuardEnabled && state.urgentFloodCooldownMs in 2_000L..3_000L && state.urgentFloodMaxInWindow == 2) 1.0f else 0.55f
+        binding.btnFloodRelaxed.alpha =
+            if (state.urgentFloodGuardEnabled && state.urgentFloodCooldownMs <= 1_500L && state.urgentFloodMaxInWindow >= 4) 1.0f else 0.55f
+        binding.tvFloodLimitSummary.text = if (state.urgentFloodGuardEnabled) {
+            val secStr = String.format(java.util.Locale.US, "%.1f초", state.urgentFloodCooldownMs / 1000.0)
+            "폭주 제한: 켜짐 (최소 간격 $secStr · 20초 최대 ${state.urgentFloodMaxInWindow}건 · 차단 ${state.urgentFloodBlockedCount}건)"
+        } else {
+            "폭주 제한: 꺼짐 (연속 긴급알람 허용 · 차단 ${state.urgentFloodBlockedCount}건)"
+        }
+        binding.tvTargetAppsSummary.text = if (state.targetAllApps) {
+            "접근성 터치 적용 앱: 모든 앱 (화면 전체)"
+        } else {
+            "접근성 터치 적용 앱: ${state.targetAppSummary} (선택한 앱에서만 터치)"
+        }
+        binding.btnResetAllApps.isEnabled = !state.targetAllApps
+
+        binding.tvPriceFilterSummary.text = if (state.priceFilterEnabled) {
+            "알림 조건: 최종 수익 ${PriceParser.formatWon(state.minPriceWon)} 이상일 때만 알림 (착불·유의사항 제외)"
+        } else {
+            "알림 조건: 금액 제한 꺼짐 (유형·검색어 일치 시 알림)"
+        }
+
+        if (binding.switchTtsEnabled.isChecked != state.ttsEnabled) {
+            restoringPrefs = true
+            binding.switchTtsEnabled.isChecked = state.ttsEnabled
+            restoringPrefs = false
+        }
+        binding.tvTtsStatus.text = if (state.ttsEnabled) {
+            "TTS 음성 켜짐 (내비 음악 자동 덕킹 + 오더 요약 한국어 발화)"
+        } else {
+            "TTS 음성 꺼짐 (설정된 알림음만 출력)"
+        }
+
+        if (binding.switchBlacklistEnabled.isChecked != state.blacklistEnabled) {
+            restoringPrefs = true
+            binding.switchBlacklistEnabled.isChecked = state.blacklistEnabled
+            restoringPrefs = false
+        }
+        binding.tvBlacklistSummary.text = if (state.blacklistEnabled) {
+            "• 1단계(일반단가): 기피 단어[${state.excludedKeywords.joinToString(", ")}] 포함 시 자동터치 및 모든 경보 완전 차단\n• 2단계(${PriceParser.formatWon(state.blacklistExceptionPriceWon)} 이상 고단가): 자동터치 오작동 방지 차단 유지 + 기사가 직접 확인할 수 있도록 [확인 알람(파란 배너)] 안내"
+        } else {
+            "기피 단어 필터 꺼짐 (모든 키워드 허용)"
+        }
+
+        val detection = state.lastDetection
+        if (detection == null) {
+            binding.tvDetectedQuickType.text = "인식된 퀵 유형: 미확인"
+            binding.tvLastDetectedKeyword.text = "최근 감지된 검색어: 없음"
+            binding.tvDetectedPriceStatus.text = "인식된 단가: 미확인 (${PriceParser.formatWon(state.minPriceWon)} 이상 기준)"
+            binding.tvAcceptButtonStatus.text = "수락 버튼 인식: 미확인 ('상세보기'·'넘기기' 제외)"
+            binding.btnConfirmAndClick.isEnabled = false
+        } else {
+            val timeText = timeFormat.format(Date(detection.detectedAtEpochMs))
+            val cargoText = if (detection.matchedCargoKeywords.isNotEmpty()) {
+                detection.matchedCargoKeywords.joinToString(", ")
+            } else {
+                "크기 미표시"
+            }
+            binding.tvDetectedQuickType.text = "인식된 퀵 유형: ${detection.quickTypeLabel}"
+            binding.tvLastDetectedKeyword.text = "최근 감지된 항목: ${detection.quickTypeLabel} · $cargoText ($timeText)"
+            binding.tvDetectedPriceStatus.text = "인식된 단가: ${detection.priceSummaryKorean}"
+
+            val btn = detection.acceptButton
+            val box = btn.boundsInScreen
+            binding.tvAcceptButtonStatus.text = if (btn.isVerified && box != null) {
+                "수락 버튼 확인됨 · 위치(${box.left},${box.top}) 크기(${box.width()}x${box.height()}px)"
+            } else {
+                "수락 버튼 미확인 · ${btn.confidenceReason}"
+            }
+
+            binding.btnConfirmAndClick.isEnabled =
+                state.runState == OcrRunState.RUNNING &&
+                    detection.priceConditionMet &&
+                    btn.isVerified &&
+                    !btn.popupBlocked &&
+                    !detection.clickConsumed &&
+                    state.accessibilityConnected
+        }
+
+        binding.tvClickResultStatus.text = "클릭 상태: ${state.clickStatusMessage}"
+        renderPermissionSummary()
+
+        binding.tvDetectionLogs.text = if (state.logs.isEmpty()) {
+            "감지 기록이 없습니다."
+        } else {
+            state.logs.joinToString("\n") { entry ->
+                val prefix = if (entry.isError) "[오류]" else "[기록]"
+                "${entry.timestampText} $prefix ${entry.message}"
+            }
+        }
+    }
+
+    private fun renderPermissionSummary() {
+        val notifOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+        val accessOk = isAccessibilityEnabled()
+        val overlayOk = Settings.canDrawOverlays(this)
+        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        val batteryOk = pm.isIgnoringBatteryOptimizations(packageName)
+
+        binding.tvPermissionStatus.text =
+            "알림: ${if (notifOk) "허용" else "필요"} · " +
+                "접근성: ${if (accessOk) "활성화" else "필요"} · " +
+                "다른 앱 위 표시: ${if (overlayOk) "허용" else "선택"} · " +
+                "배터리 최적화 제외: ${if (batteryOk) "설정됨" else "권장"}"
+    }
+
+    private fun isAccessibilityEnabled(): Boolean {
+        val am = getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
+        val enabledServices = am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+        return enabledServices.any {
+            it.resolveInfo.serviceInfo.packageName == packageName
+        }
+    }
+}
