@@ -180,10 +180,10 @@ enum class AlarmCategory {
 }
 
 object QuickCallStateRepository {
-    const val APP_VERSION = "1.8.2"
-    const val APP_VERSION_CODE = 11
+    const val APP_VERSION = "1.8.5"
+    const val APP_VERSION_CODE = 14
     const val VERSION_CHANGELOG_INLINE =
-        "폭주 제한 설정 · 상태바(시간·배터리 줄) 무침범 배치 · 배너 겹침 제거 · 실기기 알림 디자인 시뮬레이터 통일"
+        "페이지·배너별 컨트롤러 탭 전면 분리(OCR·필터/알람1·2·3/배너·LED/자동터치/권한·로그) · Fold5 스크롤 피로 제거"
 
     private val _uiState = MutableStateFlow(QuickCallUiState())
     val uiState: StateFlow<QuickCallUiState> = _uiState.asStateFlow()

@@ -6,20 +6,44 @@ export interface VersionHistoryEntry {
   summaryInline: string;
 }
 
-export const APP_VERSION = '1.8.3';
-export const APP_VERSION_CODE = 12;
+export const APP_VERSION = '1.8.5';
+export const APP_VERSION_CODE = 14;
 export const APK_LATEST_FILENAME = `QuickCallManager-v${APP_VERSION}-debug.apk`;
 export const ZIP_LATEST_FILENAME = `QuickCallManager_v${APP_VERSION}_GalaxyZFold5.zip`;
 
 export const VERSION_CHANGELOG_INLINE =
-  '인앱 최신 APK 확인·다운로드·설치 · GitHub Release 직접 .apk 배포 · SHA-256 무결성 검증';
+  '컨트롤러 페이지·배너별 탭 전면 분리(스크롤 피로 제거) · 알람1·2·3/광학바/렌즈/알림음/딥러닝 개별 페이지 · 모바일 버튼 잘림 보정';
 
 export const VERSION_HISTORY: VersionHistoryEntry[] = [
+  {
+    version: '1.8.5',
+    versionCode: 14,
+    date: '2026-12-23',
+    summaryInline: VERSION_CHANGELOG_INLINE,
+    changes: [
+      '웹 시뮬레이터 컨트롤러를 5개 페이지 탭(감지·필터 / 알람·터치 / 배너·광학바 / 딥러닝·검증 / 로그)으로 분리해 긴 단일 스크롤 제거',
+      '배너·광학바 센터 내부를 4개 서브 탭(배너·제어 / LED·프레임 / 렌즈·광원 / 알림음40)으로 분리하고, 알람·터치에 배너별 전환(전체 / 1.긴급 / 2.확인 / 3.소액) 추가',
+      '실기기 Android 앱(activity_main.xml + MainActivity.kt)에도 동일한 5페이지 탭 바(OCR·필터 / 알람 1·2·3 / 배너·LED / 자동터치 / 권한·로그) 및 배너별 알람 전환 적용',
+      'Fold5 커버 화면 웹 UI 버튼 줄바꿈·넘침 수정: 화면공유 OCR 1+2 그리드, 딥러닝 피드백 버튼(정확함/오탐/PNG) 가로 정렬 및 필터 게이트 초기화 버튼 세로 꺾임 방지',
+    ],
+  },
+  {
+    version: '1.8.4',
+    versionCode: 13,
+    date: '2026-12-23',
+    summaryInline: 'Fold5 실기기 버튼·글꼴 잘림 전면 개선 · 긴급 배너/인트로 겹침 제거 · 8각 속보카드 클리핑 보정',
+    changes: [
+      '갤럭시 Z Fold5 커버 화면(좁은 폭 + 큰 글꼴) 버튼 세로 잘림 및 1글자 축약(경/단/4) 전면 해결: 모든 MaterialButton 기본 inset 제거 + 2x2 그리드 재배치 + 다크 헤더 카드 적용',
+      'BannerSpecRenderer 오버레이 겹침·클리핑 완전 수정: 시스템 fontScale 안전 클램프, 프리미엄 HUD 헤더(확인0:01 겹침) 분리, 파형/Hz 고정폭, RX/ID 및 하단 메타-신뢰도 간격 확보',
+      '적색경보 속보 카드 8각 클리핑 컨테이너(OctagonClipFrameLayout) 신규 적용, 헤더 타이머 분리로 신뢰도 줄바꿈 어긋남 제거, 전체화면 인트로(적색 경보/긴급) 좌우 잘림 및 겹침 해결',
+      '단가 미확인 + 낮은 신뢰도(65% 미만) 오더가 적색 긴급 카드로 오표시되지 않도록 황색 UNVERIFIED 카드로 안전 표시, 상태바 HUD 캡슐 시계·알림 아이콘 회피 여백 확대',
+    ],
+  },
   {
     version: '1.8.3',
     versionCode: 12,
     date: '2026-12-23',
-    summaryInline: VERSION_CHANGELOG_INLINE,
+    summaryInline: '인앱 최신 APK 확인·다운로드·설치 · GitHub Release 직접 .apk 배포 · SHA-256 무결성 검증',
     changes: [
       '앱 내 [최신 APK 인앱 업데이트] 기능 탑재: 서버 주소(/api/apk-meta) 또는 GitHub 저장소(owner/repo)에서 최신 APK 빌드를 확인·다운로드·바로 설치',
       '보안·무결성 강화: 사용자 버튼 클릭 시에만 HTTPS 통신 수행(OCR·화면 정보 외부 전송 없음), SHA-256 해시 검증 및 FileProvider 안전 설치 적용',

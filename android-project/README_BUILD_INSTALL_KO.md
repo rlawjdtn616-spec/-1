@@ -5,18 +5,18 @@
 - **대상 기기**: 삼성 갤럭시 Z 폴드5 (One UI 5.1.1 / 6.x, Android 13~15)
 - **SDK 설정**: `minSdk = 28`, `targetSdk = 35`, `compileSdk = 35`
 - **온디바이스 OCR**: Google ML Kit 한국어 문자 인식(`com.google.mlkit:text-recognition-korean:16.0.1`) — 외부 서버로 화면 정보를 전송하지 않고 기기 내에서 처리합니다.
-- **실기기 검증 안내**: 즉시 다운로드 APK는 구버전(v1.7.0) 바이너리이므로, 실제 **v1.8.3** 기능을 휴대폰에 설치하려면 아래 절차대로 **GitHub Actions(`.github/workflows/build-apk.yml`)** 또는 **Android Studio**로 APK를 빌드해 설치해야 합니다.
+- **실기기 검증 안내**: 즉시 다운로드 APK는 구버전(v1.7.0) 바이너리이므로, 실제 **v1.8.4** 기능을 휴대폰에 설치하려면 아래 절차대로 **GitHub Actions(`.github/workflows/build-apk.yml`)** 또는 **Android Studio**로 APK를 빌드해 설치해야 합니다.
 
-## 2. GitHub Releases 직접 APK & Android Studio에서 v1.8.3 빌드하기
+## 2. GitHub Releases 직접 APK & Android Studio에서 v1.8.4 빌드하기
 1. 본 프로젝트 폴더(`QuickCallManager` / `android-project`)를 ZIP으로 다운로드한 뒤 압축을 해제합니다.
 2. **Android Studio (Ladybug 2024.2 이상 권장)** 를 실행하고 **Open**을 눌러 압축 해제한 폴더를 엽니다.
 3. Gradle Sync가 완료되면 상단 메뉴에서 **Build > Build Bundle(s) / APK(s) > Build APK(s)** 를 선택합니다.
 4. 빌드가 완료되면 우측 하단 알림의 **locate**를 클릭하여 `app/build/outputs/apk/debug/app-debug.apk` 파일을 확인합니다.
-5. **PC/ZIP 해제 없이 휴대폰에서 바로 APK 자동 설치 (권장)**: 압축 해제한 폴더를 GitHub 저장소에 올리면 포함된 `.github/workflows/build-apk.yml`이 자동 실행되어 **Releases**에 순수 `.apk`(`QuickCallManager-v1.8.3-debug.apk`)와 `latest.json`이 직접 배포됩니다. 이후 앱 내 **최신 APK 인앱 업데이트** 카드에 GitHub 저장소(`owner/repo`)를 입력해 두면 휴대폰 앱 안에서 클릭 한 번으로 최신 빌드를 확인·다운로드·설치할 수 있습니다.
+5. **PC/ZIP 해제 없이 휴대폰에서 바로 APK 자동 설치 (권장)**: 압축 해제한 폴더를 GitHub 저장소에 올리면 포함된 `.github/workflows/build-apk.yml`이 자동 실행되어 **Releases**에 순수 `.apk`(`QuickCallManager-v1.8.4-debug.apk`)와 `latest.json`이 직접 배포됩니다. 이후 앱 내 **최신 APK 인앱 업데이트** 카드에 GitHub 저장소(`owner/repo`)를 입력해 두면 휴대폰 앱 안에서 클릭 한 번으로 최신 빌드를 확인·다운로드·설치할 수 있습니다.
 
 ## 3. 갤럭시 Z 폴드5 설치 및 권한 설정
 1. 생성된 APK를 USB 케이블(ADB: `adb install -r app-debug.apk`) 또는 파일 전송으로 갤럭시 Z 폴드5에 복사하여 설치합니다. (이전 버전과 서명 키가 다를 경우 기존 앱 삭제 후 설치해 주세요.)
-2. v1.8.3 주요 업그레이드: 앱 내 **[최신 APK 인앱 업데이트]** (HTTPS·SHA-256 검증·FileProvider 설치) 추가, GitHub Release 직접 `.apk` 및 `latest.json` 자동 배포 워크플로우 고도화.
+2. v1.8.4 주요 업그레이드: 갤럭시 Z Fold5 커버 화면(좁은 폭 + 큰 글꼴) 버튼·텍스트 잘림 전면 수정(2x2 그리드, 다크 헤더, Material inset 제거), 긴급 배너/인트로 겹침 제거, 적색경보 8각 클리핑 보정, 상태바 캡슐 위치 최적화.
 3. 앱을 실행한 뒤 아래 권한을 순서대로 허용합니다.
    - **알림 권한**: 검색어·유형 감지 시 즉시 소리·진동·상단 알림을 받기 위해 허용합니다.
    - **접근성 서비스(`퀵콜 매니저 클릭 보조`)**: 설정 > 접근성 > 설치된 앱 > `퀵콜 매니저 클릭 보조`를 켜짐으로 설정합니다. (Android 13 이상에서 APK 직접 설치 시 '제한된 설정' 안내가 나오면 설정 > 애플리케이션 > 퀵콜 매니저 > 우측 상단 ⋮ 메뉴 > **제한된 설정 허용**을 먼저 눌러주세요.)

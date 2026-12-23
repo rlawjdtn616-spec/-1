@@ -1955,14 +1955,15 @@ class QuickCallAccessibilityService : AccessibilityService() {
     }
 
     private fun statusBarSafeLeftOffsetPx(): Int {
-        // 삼성 One UI 좌측 시계(약 54dp) + 알림 아이콘 1~2개 구간을 피해 상태바 빈 공간에 배치
-        return dpToPx(82)
+        // 삼성 One UI 좌측 시계(약 56dp) + 알림 아이콘 2~3개 구간을 여유 있게 회피하여 배치
+        val widthDp = resources.displayMetrics.widthPixels / resources.displayMetrics.density.coerceAtLeast(1f)
+        return if (widthDp < 385f) dpToPx(98) else dpToPx(112)
     }
 
     private fun statusBarCapsuleMaxWidthPx(): Int {
         val screenW = resources.displayMetrics.widthPixels
         val leftOffset = statusBarSafeLeftOffsetPx()
-        var maxRight = screenW - dpToPx(132)
+        var maxRight = screenW - dpToPx(124)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             try {
                 val cutoutRects = windowManager?.currentWindowMetrics?.windowInsets?.displayCutout?.boundingRects.orEmpty()
@@ -1974,7 +1975,7 @@ class QuickCallAccessibilityService : AccessibilityService() {
             } catch (_: Exception) {
             }
         }
-        return (maxRight - leftOffset).coerceIn(dpToPx(64), dpToPx(160))
+        return (maxRight - leftOffset).coerceIn(dpToPx(56), dpToPx(150))
     }
 
     @Suppress("DEPRECATION")
@@ -1985,10 +1986,12 @@ class QuickCallAccessibilityService : AccessibilityService() {
         floodBlockedCount: Int
     ) {
         val statusBarH = getStatusBarTopPx().coerceAtLeast(dpToPx(20))
-        val pillH = (statusBarH - dpToPx(6)).coerceIn(dpToPx(15), dpToPx(22))
+        val pillH = (statusBarH - dpToPx(6)).coerceIn(dpToPx(15), dpToPx(21))
         val yOffset = ((statusBarH - pillH) / 2).coerceAtLeast(dpToPx(2))
         val xOffset = statusBarSafeLeftOffsetPx()
         val maxW = statusBarCapsuleMaxWidthPx()
+        val dm = resources.displayMetrics
+        val fontClamp = resources.configuration.fontScale.coerceIn(0.9f, 1.05f)
         val floodSuffix = if (floodBlockedCount > 0) " · 폭주$floodBlockedCount" else ""
         val dotColor = when {
             isUrgentOn -> "#FF3B4E"
@@ -2015,13 +2018,13 @@ class QuickCallAccessibilityService : AccessibilityService() {
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
                     cornerRadius = pillH / 2f
-                    setColor(Color.parseColor("#D9040912"))
+                    setColor(Color.parseColor("#E6040912"))
                     setStroke(dpToPx(1).coerceAtLeast(1), Color.parseColor(borderColor))
                 }
                 val dot = TextView(context).apply {
                     tag = "sb_dot"
                     text = "●"
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 7.5f)
+                    setTextSize(TypedValue.COMPLEX_UNIT_PX, 7.5f * dm.density * fontClamp)
                     setTextColor(Color.parseColor(dotColor))
                     setPadding(0, 0, dpToPx(3), 0)
                     includeFontPadding = false
@@ -2030,7 +2033,7 @@ class QuickCallAccessibilityService : AccessibilityService() {
                     tag = "sb_label"
                     text = "$chipText$floodSuffix"
                     typeface = android.graphics.Typeface.MONOSPACE
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.8f)
+                    setTextSize(TypedValue.COMPLEX_UNIT_PX, 8.6f * dm.density * fontClamp)
                     setTextColor(Color.parseColor(textColor))
                     maxLines = 1
                     ellipsize = android.text.TextUtils.TruncateAt.END

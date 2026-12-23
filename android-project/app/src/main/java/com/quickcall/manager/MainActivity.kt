@@ -8,7 +8,9 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.Color
 import android.media.RingtoneManager
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
@@ -24,6 +26,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.button.MaterialButton
 import com.quickcall.manager.accessibility.QuickCallAccessibilityService
 import com.quickcall.manager.alert.OrderDeepLearningEngine
 import com.quickcall.manager.databinding.ActivityMainBinding
@@ -170,8 +173,67 @@ class MainActivity : AppCompatActivity() {
 
         restoreFilterPreferences()
         initApkUpdaterUi()
+        setupControllerTabs()
         setupClickListeners()
         observeUiState()
+    }
+
+    private fun setupControllerTabs() {
+        binding.btnTabOcrFilter.setOnClickListener { selectControllerPage("ocr") }
+        binding.btnTabAlarms.setOnClickListener { selectControllerPage("alarms") }
+        binding.btnTabBannerLed.setOnClickListener { selectControllerPage("banner") }
+        binding.btnTabAutoTouch.setOnClickListener { selectControllerPage("autotouch") }
+        binding.btnTabSystemLogs.setOnClickListener { selectControllerPage("system") }
+
+        binding.btnAlarmSubAll.setOnClickListener { selectAlarmSubTab("all") }
+        binding.btnAlarmSubUrgent.setOnClickListener { selectAlarmSubTab("urgent") }
+        binding.btnAlarmSubCheck.setOnClickListener { selectAlarmSubTab("check") }
+        binding.btnAlarmSubSmall.setOnClickListener { selectAlarmSubTab("small") }
+
+        selectControllerPage("ocr")
+        selectAlarmSubTab("all")
+    }
+
+    private fun selectControllerPage(page: String) {
+        binding.pageOcrFilter.visibility = if (page == "ocr") View.VISIBLE else View.GONE
+        binding.pageAlarms.visibility = if (page == "alarms") View.VISIBLE else View.GONE
+        binding.pageBannerLed.visibility = if (page == "banner") View.VISIBLE else View.GONE
+        binding.pageAutoTouch.visibility = if (page == "autotouch") View.VISIBLE else View.GONE
+        binding.pageSystemLogs.visibility = if (page == "system") View.VISIBLE else View.GONE
+
+        val dark = ContextCompat.getColor(this, R.color.qc_header_bg)
+        styleTabButton(binding.btnTabOcrFilter, page == "ocr", dark)
+        styleTabButton(binding.btnTabAlarms, page == "alarms", dark)
+        styleTabButton(binding.btnTabBannerLed, page == "banner", dark)
+        styleTabButton(binding.btnTabAutoTouch, page == "autotouch", dark)
+        styleTabButton(binding.btnTabSystemLogs, page == "system", dark)
+        binding.mainScrollView.post { binding.mainScrollView.scrollTo(0, 0) }
+    }
+
+    private fun selectAlarmSubTab(sub: String) {
+        binding.cardUrgentAlarm.visibility = if (sub == "all" || sub == "urgent") View.VISIBLE else View.GONE
+        binding.cardCheckAlarm.visibility = if (sub == "all" || sub == "check") View.VISIBLE else View.GONE
+        binding.cardSmallAlarm.visibility = if (sub == "all" || sub == "small") View.VISIBLE else View.GONE
+
+        styleTabButton(binding.btnAlarmSubAll, sub == "all", ContextCompat.getColor(this, R.color.qc_header_bg))
+        styleTabButton(binding.btnAlarmSubUrgent, sub == "urgent", ContextCompat.getColor(this, R.color.qc_urgent_red))
+        styleTabButton(binding.btnAlarmSubCheck, sub == "check", ContextCompat.getColor(this, R.color.qc_blue_primary))
+        styleTabButton(binding.btnAlarmSubSmall, sub == "small", ContextCompat.getColor(this, R.color.qc_teal))
+    }
+
+    private fun styleTabButton(button: MaterialButton, active: Boolean, activeBgColor: Int) {
+        if (active) {
+            button.backgroundTintList = ColorStateList.valueOf(activeBgColor)
+            button.setTextColor(Color.WHITE)
+            button.strokeWidth = 0
+        } else {
+            val border = ContextCompat.getColor(this, R.color.qc_border)
+            val text = ContextCompat.getColor(this, R.color.qc_text_secondary)
+            button.backgroundTintList = ColorStateList.valueOf(Color.WHITE)
+            button.setTextColor(text)
+            button.strokeColor = ColorStateList.valueOf(border)
+            button.strokeWidth = (resources.displayMetrics.density * 1f).toInt().coerceAtLeast(1)
+        }
     }
 
     override fun onResume() {

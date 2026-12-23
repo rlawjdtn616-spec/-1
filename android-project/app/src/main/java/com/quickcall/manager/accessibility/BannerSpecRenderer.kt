@@ -262,6 +262,19 @@ object BannerSpecRenderer {
         }
     }
 
+    /**
+     * Galaxy Z Fold5 등에서 사용자가 시스템 글꼴 크기를 크게 설정하더라도
+     * 고정 밀도 HUD 배너/인트로 레이아웃이 깨지거나 겹치지 않도록 fontScale을 안전하게 보정한다.
+     */
+    private fun TextView.setHudSp(sp: Float) {
+        val dm = context.resources.displayMetrics
+        val fontScale = context.resources.configuration.fontScale.coerceIn(0.92f, 1.06f)
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, sp * dm.density * fontScale)
+    }
+
+    private fun pxFromDp(context: Context, dp: Float): Int =
+        (dp * context.resources.displayMetrics.density).roundToInt()
+
     fun buildTopHudBar(
         context: Context,
         statusChipText: String,
@@ -314,21 +327,23 @@ object BannerSpecRenderer {
 
                     val dotView = TextView(context).apply {
                         text = "●"
-                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
+                        setHudSp(8.5f)
                         setTextColor(chipColor)
                         setPadding(0, 0, (4 * d).roundToInt(), 0)
                         maxLines = 1
+                        includeFontPadding = false
                     }
                     addView(dotView)
 
                     val ultraShortLabel = TextView(context).apply {
                         text = statusChipText
                         typeface = Typeface.MONOSPACE
-                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
+                        setHudSp(8.8f)
                         letterSpacing = 0.02f
                         setTextColor(if (isUrgentOn) BannerKind.URGENT.subColor else COLOR_TEXT_WHITE)
                         maxLines = 1
                         ellipsize = TextUtils.TruncateAt.END
+                        includeFontPadding = false
                     }
                     addView(ultraShortLabel)
 
@@ -336,10 +351,11 @@ object BannerSpecRenderer {
                         val floodBadge = TextView(context).apply {
                             text = "폭주$floodBlockedCount"
                             typeface = Typeface.MONOSPACE
-                            setTextSize(TypedValue.COMPLEX_UNIT_SP, 8f)
+                            setHudSp(7.8f)
                             setTextColor(Color.parseColor("#FCD34D"))
                             setPadding((5 * d).roundToInt(), 0, 0, 0)
                             maxLines = 1
+                            includeFontPadding = false
                         }
                         addView(floodBadge)
                     }
@@ -348,12 +364,13 @@ object BannerSpecRenderer {
                         val notifBtn = TextView(context).apply {
                             text = "알림창"
                             typeface = Typeface.DEFAULT_BOLD
-                            setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.2f)
+                            setHudSp(8.0f)
                             setTextColor(Color.parseColor("#7DE8FA"))
                             setPadding((6 * d).roundToInt(), (1 * d).roundToInt(), (4 * d).roundToInt(), (1 * d).roundToInt())
                             isClickable = true
                             setOnClickListener { onMoveToNotification() }
                             maxLines = 1
+                            includeFontPadding = false
                         }
                         addView(notifBtn)
                     }
@@ -361,10 +378,11 @@ object BannerSpecRenderer {
                     val expandChevron = TextView(context).apply {
                         text = "▾"
                         typeface = Typeface.MONOSPACE
-                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
+                        setHudSp(8.8f)
                         setTextColor(COLOR_TEXT_TYPE)
                         setPadding((2 * d).roundToInt(), 0, 0, 0)
                         maxLines = 1
+                        includeFontPadding = false
                     }
                     addView(expandChevron)
                 }
@@ -476,15 +494,25 @@ object BannerSpecRenderer {
         onTapDismiss: (() -> Unit)? = null
     ): BannerViewHandle {
         val calm = urgentConfig.calmMode || isReducedMotionEnabled(context)
+        // 단가 미확인 + 낮은 신뢰도(65% 미만) 오더가 적색 긴급 카드로 오표시되지 않도록 불확실(황색) 카드로 안전 표시
+        val effectiveData = if (
+            data.kind == BannerKind.URGENT &&
+            (data.priceWon == null || data.priceWon <= 0) &&
+            data.confidenceScore < 65
+        ) {
+            data.copy(kind = BannerKind.UNVERIFIED)
+        } else {
+            data
+        }
         return when {
-            data.kind == BannerKind.URGENT && urgentConfig.style == UrgentAlertStyle.RED_ALERT_CARD -> {
-                buildRedAlertCardHandle(context, data, urgentConfig, calm, onTapDismiss)
+            effectiveData.kind == BannerKind.URGENT && urgentConfig.style == UrgentAlertStyle.RED_ALERT_CARD -> {
+                buildRedAlertCardHandle(context, effectiveData, urgentConfig, calm, onTapDismiss)
             }
-            data.kind == BannerKind.URGENT -> {
-                buildPremiumHudUrgentHandle(context, data, urgentConfig, calm, onTapDismiss)
+            effectiveData.kind == BannerKind.URGENT -> {
+                buildPremiumHudUrgentHandle(context, effectiveData, urgentConfig, calm, onTapDismiss)
             }
             else -> {
-                buildStandardHudBannerHandle(context, data, calm, onTapDismiss)
+                buildStandardHudBannerHandle(context, effectiveData, calm, onTapDismiss)
             }
         }
     }
@@ -584,15 +612,15 @@ object BannerSpecRenderer {
             )
         }
 
-        // 1) 최상단 8모듈 광학 LED 라이트 바
+        // 1) 최상단 8모듈 광학 LED 라이트 바 (Fold5에서도 또렷한 높이 확보)
         val opticalBar = if (config.opticalBarEnabled) {
-            val barH = ((if (m.isNarrow) 32 else if (m.isWide) 42 else 37) * d).roundToInt()
+            val barH = ((if (m.isNarrow) 38 else if (m.isWide) 48 else 43) * d).roundToInt()
             OpticalLightbarView(context, config, calm).apply {
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     barH
                 ).apply {
-                    bottomMargin = ((if (m.isNarrow) 6 else 8) * d).roundToInt()
+                    bottomMargin = ((if (m.isNarrow) 7 else 9) * d).roundToInt()
                 }
             }
         } else null
@@ -600,40 +628,55 @@ object BannerSpecRenderer {
             bodyCol.addView(opticalBar)
         }
 
-        // 2) 중앙 헤드라인 ("긴급 오더 · 즉시 확인") + 우측 경과 타이머 ("00:00")
-        val headerRow = FrameLayout(context).apply {
+        // 2) 중앙 헤드라인 ("긴급 오더 · 즉시 확인") + 우측 경과 타이머 ("00:00") — 겹침 원천 차단 LinearLayout
+        val headerRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             setPadding((4 * d).roundToInt(), 0, (4 * d).roundToInt(), (2 * d).roundToInt())
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             )
         }
+        val headerLeftSpacer = View(context).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                pxFromDp(context, 42f),
+                1
+            )
+        }
         val headlineTv = TextView(context).apply {
             text = "긴급 오더 · 즉시 확인"
             typeface = Typeface.DEFAULT_BOLD
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (m.isNarrow) 11.5f else 13f)
-            letterSpacing = 0.04f
+            setHudSp(if (m.isNarrow) 11.5f else 13f)
+            letterSpacing = 0.03f
             setTextColor(0xFFFFE4E8.toInt())
             setShadowLayer(10f, 0f, 0f, 0xCCFF2A3D.toInt())
             gravity = Gravity.CENTER
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.CENTER
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(
+                0,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                1f
             )
         }
         val timerTv = TextView(context).apply {
             text = "00:00"
             typeface = Typeface.MONOSPACE
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            setHudSp(10f)
             setTextColor(0xFFCBD5E1.toInt())
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.END or Gravity.CENTER_VERTICAL
-            )
+            maxLines = 1
+            includeFontPadding = false
+            minWidth = pxFromDp(context, 38f)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginStart = pxFromDp(context, 4f)
+            }
         }
+        headerRow.addView(headerLeftSpacer)
         headerRow.addView(headlineTv)
         headerRow.addView(timerTv)
         bodyCol.addView(headerRow)
@@ -642,7 +685,7 @@ object BannerSpecRenderer {
         val coreCol = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, (3 * d).roundToInt(), 0, (4 * d).roundToInt())
+            setPadding(0, (4 * d).roundToInt(), 0, (5 * d).roundToInt())
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -655,16 +698,16 @@ object BannerSpecRenderer {
         }
         val targetPrice = data.priceWon ?: 0
         val centerPriceSp = when {
-            m.isNarrow -> (m.priceUrgentSp + 7f).coerceAtLeast(24f)
-            m.isWide -> (m.priceUrgentSp + 11f).coerceAtLeast(32f)
-            else -> (m.priceUrgentSp + 9.5f).coerceAtLeast(28f)
+            m.isNarrow -> (m.priceUrgentSp + 6.5f).coerceAtLeast(24f)
+            m.isWide -> (m.priceUrgentSp + 10.5f).coerceAtLeast(32f)
+            else -> (m.priceUrgentSp + 9f).coerceAtLeast(28f)
         }
         val priceTv = TextView(context).apply {
-            text = if (targetPrice > 0) String.format("%,d", targetPrice) else "확인 필요"
+            text = if (targetPrice > 0) String.format("%,d", targetPrice) else "단가 확인"
             typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, centerPriceSp)
-            setTextColor(COLOR_TEXT_WHITE)
-            setShadowLayer(14f, 0f, 0f, 0xFFFF2A3D.toInt())
+            setHudSp(if (targetPrice > 0) centerPriceSp else (centerPriceSp - 4f).coerceAtLeast(19f))
+            setTextColor(if (targetPrice > 0) COLOR_TEXT_WHITE else 0xFFFFE59A.toInt())
+            setShadowLayer(14f, 0f, 0f, if (targetPrice > 0) 0xFFFF2A3D.toInt() else 0xAAFFB020.toInt())
             maxLines = 1
             includeFontPadding = false
         }
@@ -674,7 +717,7 @@ object BannerSpecRenderer {
             val wonTv = TextView(context).apply {
                 text = "원"
                 typeface = Typeface.DEFAULT_BOLD
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (m.isNarrow) 13f else 15f)
+                setHudSp(if (m.isNarrow) 13f else 15f)
                 setTextColor(COLOR_TEXT_WHITE)
                 setShadowLayer(10f, 0f, 0f, 0xFFFF2A3D.toInt())
                 setPadding((3 * d).roundToInt(), 0, 0, (4 * d).roundToInt())
@@ -687,38 +730,41 @@ object BannerSpecRenderer {
         val cargoBadgeTv = TextView(context).apply {
             text = data.typeCargoLine
             typeface = Typeface.DEFAULT_BOLD
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (m.isNarrow) 11.5f else 13f)
-            letterSpacing = 0.04f
+            setHudSp(if (m.isNarrow) 11.2f else 12.5f)
+            letterSpacing = 0.03f
             setTextColor(0xFFFFE8EB.toInt())
             gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
             setPadding(
                 (10 * d).roundToInt(),
-                (2.5f * d).roundToInt(),
+                (3f * d).roundToInt(),
                 (10 * d).roundToInt(),
-                (2.5f * d).roundToInt()
+                (3f * d).roundToInt()
             )
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xBF000000.toInt())
+                setColor(0xCC000000.toInt())
+                cornerRadius = 4f * d
                 setStroke((1f * d).roundToInt().coerceAtLeast(1), 0x8CFF2A3D.toInt())
             }
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                topMargin = (5 * d).roundToInt()
+                topMargin = (6 * d).roundToInt()
             }
         }
         coreCol.addView(cargoBadgeTv)
         bodyCol.addView(coreCol)
 
-        // 4) 실시간 파형 + Hz 주파수 + 경보음 이름 스트립
+        // 4) 실시간 파형 + Hz 주파수 + 경보음 이름 스트립 (가로 흔들림/오버플로우 차단)
         val waveBox = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_VERTICAL
             setPadding(
-                (6 * d).roundToInt(),
+                (7 * d).roundToInt(),
                 (4 * d).roundToInt(),
-                (6 * d).roundToInt(),
+                (7 * d).roundToInt(),
                 (4 * d).roundToInt()
             )
             background = WaveformStripBgDrawable(density = d)
@@ -731,70 +777,91 @@ object BannerSpecRenderer {
         }
         val waveCanvas = WaveformStripView(context, calm).apply {
             layoutParams = LinearLayout.LayoutParams(
-                ((if (m.isNarrow) 68 else 92) * d).roundToInt(),
+                ((if (m.isNarrow) 62 else 88) * d).roundToInt(),
                 (20 * d).roundToInt()
             ).apply {
-                marginEnd = (7 * d).roundToInt()
+                marginEnd = (6 * d).roundToInt()
             }
         }
         val hzValTv = TextView(context).apply {
             text = if (calm) "— Hz" else "1,480 Hz"
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setHudSp(10.2f)
             setTextColor(COLOR_TEXT_WHITE)
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            minWidth = pxFromDp(context, 56f)
             maxLines = 1
+            includeFontPadding = false
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                marginEnd = (8 * d).roundToInt()
+                marginEnd = (7 * d).roundToInt()
             }
         }
         val soundTitleTv = TextView(context).apply {
             text = config.soundTitle.ifBlank { "시스템 알림 설정 따름" }
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            setHudSp(10.0f)
             setTextColor(0xFFD6E2F0.toInt())
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(
+                0,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                1f
+            )
         }
         waveBox.addView(waveCanvas)
         waveBox.addView(hzValTv)
         waveBox.addView(soundTitleTv)
         bodyCol.addView(waveBox)
 
-        // 5) 수신 시각(RX) / 오더 ID / 중복 차단 Row
+        // 5) 수신 시각(RX) / 오더 ID / 중복 차단 Row (잘림 방지)
         val rxRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding((3 * d).roundToInt(), (4 * d).roundToInt(), (3 * d).roundToInt(), 0)
+            setPadding((3 * d).roundToInt(), (5 * d).roundToInt(), (3 * d).roundToInt(), 0)
         }
         val rxTv = TextView(context).apply {
             text = "RX $rxTimeText"
             typeface = Typeface.MONOSPACE
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
-            letterSpacing = 0.03f
+            setHudSp(9.2f)
+            letterSpacing = 0.02f
             setTextColor(0xFFB4C5D8.toInt())
             maxLines = 1
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            includeFontPadding = false
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginEnd = pxFromDp(context, 8f)
+            }
         }
         val idCoolTv = TextView(context).apply {
-            text = "ID $shortOrderId · 중복 차단 ${config.cooldownSeconds}s"
+            text = "ID $shortOrderId · 차단 ${config.cooldownSeconds}s"
             typeface = Typeface.MONOSPACE
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
-            letterSpacing = 0.03f
+            setHudSp(9.2f)
+            letterSpacing = 0.02f
             setTextColor(0xFFB4C5D8.toInt())
             maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.END
+            includeFontPadding = false
+            layoutParams = LinearLayout.LayoutParams(
+                0,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                1f
+            )
         }
         rxRow.addView(rxTv)
         rxRow.addView(idCoolTv)
         bodyCol.addView(rxRow)
 
-        // 6) 하단 단가 출처 메타 + 우측 5-bar 신뢰도 미터
+        // 6) 하단 단가 출처 메타 + 우측 5-bar 신뢰도 미터 (여유 간격 확보)
         val bottomRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding((3 * d).roundToInt(), (3 * d).roundToInt(), (3 * d).roundToInt(), 0)
+            setPadding((3 * d).roundToInt(), (4 * d).roundToInt(), (3 * d).roundToInt(), 0)
         }
         val dlSuffix = if (data.dlBoostPoints != 0) {
             val sign = if (data.dlBoostPoints > 0) "+" else ""
@@ -804,12 +871,18 @@ object BannerSpecRenderer {
         }
         val metaTv = TextView(context).apply {
             text = "${data.metaText}$dlSuffix · 탭하여 닫기"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            setHudSp(9.8f)
             setTextColor(0xFFD6E2F0.toInt())
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
-            setLineSpacing(0f, 1.08f)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            setLineSpacing(0f, 1.12f)
+            layoutParams = LinearLayout.LayoutParams(
+                0,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                1f
+            ).apply {
+                marginEnd = pxFromDp(context, 8f)
+            }
         }
         bottomRow.addView(metaTv)
 
@@ -859,7 +932,7 @@ object BannerSpecRenderer {
                     opticalBar?.updatePhase(f)
                     waveCanvas.updatePhase(f)
                     // 단가 흰색 <-> 적색 네온 고휘도 교차 섬광 (시뮬레이터 qac-price-pulse 동일)
-                    if (!settled) {
+                    if (!settled && targetPrice > 0) {
                         val pulseHot = f < 0.45f
                         priceTv.setTextColor(if (pulseHot) COLOR_TEXT_WHITE else 0xFFFF5E6E.toInt())
                     }
@@ -947,42 +1020,66 @@ object BannerSpecRenderer {
         val handler = Handler(Looper.getMainLooper())
         val startedAtMs = System.currentTimeMillis()
 
-        val cardBg = RedAlertOctagonDrawable(density = d, calm = calm)
-        val root = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            background = cardBg
+        val octagonChamferDp = if (m.isNarrow) 16f else 20f
+        val cardBg = RedAlertOctagonDrawable(density = d, calm = calm, chamferDp = octagonChamferDp)
+        val clipContainer = OctagonClipFrameLayout(context, chamferDp = octagonChamferDp, borderDrawable = cardBg).apply {
             elevation = 10f * d
-            setPadding((4 * d).roundToInt(), (4 * d).roundToInt(), (4 * d).roundToInt(), (4 * d).roundToInt())
             if (onTapDismiss != null) {
                 isClickable = true
                 setOnClickListener { onTapDismiss() }
             }
         }
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        clipContainer.addView(root)
 
         // 1) 상단 해저드 경고 띠
         val tapeView = HazardTapeView(context, calm).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                ((if (m.isNarrow) 9 else 11) * d).roundToInt()
+                ((if (m.isNarrow) 10 else 12) * d).roundToInt()
             )
         }
         root.addView(tapeView)
 
-        // 2) 헤더: 긴급 오더 포착 + 3구 사선 경광 램프
+        // 2) 헤더: 긴급 오더 포착 + 경과 시간 + 3구 사선 경광 램프
         val headRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding((m.padHDp * d).roundToInt(), (6 * d).roundToInt(), (m.padHDp * d).roundToInt(), (3 * d).roundToInt())
+            setPadding((m.padHDp * d).roundToInt() + (4 * d).roundToInt(), (7 * d).roundToInt(), (m.padHDp * d).roundToInt() + (4 * d).roundToInt(), (3 * d).roundToInt())
         }
         val titleTv = TextView(context).apply {
             text = "긴급 오더 포착"
             typeface = Typeface.DEFAULT_BOLD
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (m.isNarrow) 15.5f else if (m.isWide) 20f else 18f)
+            setHudSp(if (m.isNarrow) 14.5f else if (m.isWide) 19f else 17f)
             setTextColor(COLOR_TEXT_WHITE)
             setShadowLayer(12f, 0f, 0f, COLOR_RED_ALERT)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         headRow.addView(titleTv)
+
+        val headTimerTv = TextView(context).apply {
+            text = "00:00"
+            typeface = Typeface.MONOSPACE
+            setHudSp(10.0f)
+            setTextColor(0xFFCBD5E1.toInt())
+            maxLines = 1
+            includeFontPadding = false
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginEnd = (7 * d).roundToInt()
+            }
+        }
+        headRow.addView(headTimerTv)
 
         val lampRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -994,8 +1091,8 @@ object BannerSpecRenderer {
                 setBackgroundColor(COLOR_RED_ALERT)
                 rotation = -14f
                 layoutParams = LinearLayout.LayoutParams(
-                    ((if (m.isNarrow) 8 else 10) * d).roundToInt(),
-                    ((if (m.isNarrow) 14 else 18) * d).roundToInt()
+                    ((if (m.isNarrow) 7 else 9) * d).roundToInt(),
+                    ((if (m.isNarrow) 13 else 16) * d).roundToInt()
                 ).apply {
                     marginStart = (4 * d).roundToInt()
                 }
@@ -1018,16 +1115,16 @@ object BannerSpecRenderer {
 
         // 2-B) 8모듈 광학 LED 바 (M1~M8 균일 휘도 · 단색 경보 렌즈)
         val redCardOpticalBar = if (config.opticalBarEnabled) {
-            val barH = ((if (m.isNarrow) 26 else if (m.isWide) 36 else 30) * d).roundToInt()
+            val barH = ((if (m.isNarrow) 30 else if (m.isWide) 38 else 34) * d).roundToInt()
             OpticalLightbarView(context, config, calm).apply {
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     barH
                 ).apply {
-                    marginStart = (m.padHDp * d).roundToInt()
-                    marginEnd = (m.padHDp * d).roundToInt()
+                    marginStart = (m.padHDp * d).roundToInt() + (2 * d).roundToInt()
+                    marginEnd = (m.padHDp * d).roundToInt() + (2 * d).roundToInt()
                     topMargin = (2 * d).roundToInt()
-                    bottomMargin = (3 * d).roundToInt()
+                    bottomMargin = (4 * d).roundToInt()
                 }
             }
         } else null
@@ -1035,17 +1132,17 @@ object BannerSpecRenderer {
             root.addView(redCardOpticalBar)
         }
 
-        // 3) 중앙 레이더 + 사이렌 + 대형 단가 행 (화면 크기별 최적화로 단가 가림 0%)
+        // 3) 중앙 레이더 + 사이렌 + 대형 단가 행
         val heroRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding((m.padHDp * d).roundToInt(), (3 * d).roundToInt(), (m.padHDp * d).roundToInt(), (3 * d).roundToInt())
+            setPadding((m.padHDp * d).roundToInt() + (2 * d).roundToInt(), (3 * d).roundToInt(), (m.padHDp * d).roundToInt() + (2 * d).roundToInt(), (4 * d).roundToInt())
         }
 
-        val radarSize = (m.radarDp * d).roundToInt()
+        val radarSize = ((if (m.isNarrow) 58 else m.radarDp) * d).roundToInt()
         val radarView = RadarSirenView(context, calm).apply {
             layoutParams = LinearLayout.LayoutParams(radarSize, radarSize).apply {
-                marginEnd = ((if (m.isNarrow) 8 else 12) * d).roundToInt()
+                marginEnd = ((if (m.isNarrow) 9 else 12) * d).roundToInt()
             }
         }
         heroRow.addView(radarView)
@@ -1062,10 +1159,10 @@ object BannerSpecRenderer {
         }
         val targetPrice = data.priceWon ?: 0
         val wonNumberTv = TextView(context).apply {
-            text = if (targetPrice > 0) String.format("%,d", targetPrice) else "확인"
+            text = if (targetPrice > 0) String.format("%,d", targetPrice) else "단가 확인"
             typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, m.priceRedCardSp)
-            setTextColor(COLOR_TEXT_WHITE)
+            setHudSp(if (targetPrice > 0) m.priceRedCardSp else (m.priceRedCardSp - 5f).coerceAtLeast(18f))
+            setTextColor(if (targetPrice > 0) COLOR_TEXT_WHITE else 0xFFFFE59A.toInt())
             setShadowLayer(16f, 0f, 0f, COLOR_RED_ALERT)
             maxLines = 1
             includeFontPadding = false
@@ -1075,18 +1172,19 @@ object BannerSpecRenderer {
             val wonUnitTv = TextView(context).apply {
                 text = "원"
                 typeface = Typeface.DEFAULT_BOLD
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, m.wonUnitSp + 2f)
+                setHudSp(m.wonUnitSp + 1.5f)
                 setTextColor(COLOR_TEXT_WHITE)
-                setPadding((3 * d).roundToInt(), 0, 0, (3 * d).roundToInt())
+                setPadding((3 * d).roundToInt(), 0, 0, (2 * d).roundToInt())
+                maxLines = 1
             }
             priceLine.addView(wonUnitTv)
         }
         heroRight.addView(priceLine)
 
-        // 호박색 칩 행 (유형 · 크기 · 수락 확인 — 전체 표시)
+        // 호박색 칩 행 (유형 · 크기 — 잘림 없이 1줄 정렬)
         val chipsRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, (4 * d).roundToInt(), 0, 0)
+            setPadding(0, (5 * d).roundToInt(), 0, 0)
         }
         val tokens = data.typeCargoLine
             .split("·", " ", "+")
@@ -1097,12 +1195,15 @@ object BannerSpecRenderer {
             val chip = TextView(context).apply {
                 text = label
                 typeface = Typeface.DEFAULT_BOLD
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (m.isNarrow) 10.5f else 12f)
+                setHudSp(if (m.isNarrow) 9.8f else 11.2f)
                 setTextColor(COLOR_AMBER)
-                setPadding((6 * d).roundToInt(), (2 * d).roundToInt(), (6 * d).roundToInt(), (2 * d).roundToInt())
+                maxLines = 1
+                includeFontPadding = false
+                setPadding((6 * d).roundToInt(), (2.5f * d).roundToInt(), (6 * d).roundToInt(), (2.5f * d).roundToInt())
                 background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(0x26FFC22E)
-                    setStroke((1.2f * d).roundToInt().coerceAtLeast(1), COLOR_AMBER)
+                    setColor(0x28FFC22E)
+                    cornerRadius = 3f * d
+                    setStroke((1.1f * d).roundToInt().coerceAtLeast(1), COLOR_AMBER)
                 }
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -1115,39 +1216,44 @@ object BannerSpecRenderer {
         heroRow.addView(heroRight)
         root.addView(heroRow)
 
-        // 4) 신뢰도 세그먼트 바 + 경과 시간
+        // 4) 신뢰도 세그먼트 바 (시간은 헤더로 분리하여 2줄 어긋남 완전 제거!)
         val statRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding((14 * d).roundToInt(), (4 * d).roundToInt(), (14 * d).roundToInt(), (6 * d).roundToInt())
+            setPadding((m.padHDp * d).roundToInt() + (2 * d).roundToInt(), (4 * d).roundToInt(), (m.padHDp * d).roundToInt() + (2 * d).roundToInt(), (6 * d).roundToInt())
         }
         val statLabel = TextView(context).apply {
             text = "신뢰도"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setHudSp(10.5f)
             setTextColor(0xFFAAB8D0.toInt())
+            maxLines = 1
+            includeFontPadding = false
         }
         val segBar = SegmentedConfidenceBarView(context, data.confidenceScore).apply {
-            layoutParams = LinearLayout.LayoutParams(0, (9 * d).roundToInt(), 1f).apply {
-                marginStart = (8 * d).roundToInt()
-                marginEnd = (8 * d).roundToInt()
+            layoutParams = LinearLayout.LayoutParams(0, (8 * d).roundToInt(), 1f).apply {
+                marginStart = (7 * d).roundToInt()
+                marginEnd = (7 * d).roundToInt()
             }
         }
         val dlTag = if (data.dlBoostPoints != 0) {
             val sign = if (data.dlBoostPoints > 0) "+" else ""
-            " (DL ${sign}${data.dlBoostPoints}p)"
+            " · DL ${sign}${data.dlBoostPoints}p"
         } else ""
         val statVal = TextView(context).apply {
-            text = "${data.confidenceScore}% ${data.confidenceGrade.labelKo}$dlTag · 00:00"
+            text = "${data.confidenceScore}% ${data.confidenceGrade.labelKo}$dlTag"
             typeface = Typeface.MONOSPACE
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setHudSp(10.2f)
             setTextColor(0xFF38E1FF.toInt())
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            includeFontPadding = false
         }
         statRow.addView(statLabel)
         statRow.addView(segBar)
         statRow.addView(statVal)
         root.addView(statRow)
 
-        // 5) 속보 티커 바
+        // 5) 속보 티커 바 (8각 클립 컨테이너 내부에서 깨끗하게 재단)
         val newsRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -1156,16 +1262,17 @@ object BannerSpecRenderer {
         val breakingBadge = TextView(context).apply {
             text = "속보"
             typeface = Typeface.DEFAULT_BOLD
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setHudSp(11.5f)
             setTextColor(Color.WHITE)
             setBackgroundColor(COLOR_RED_ALERT)
+            maxLines = 1
             setPadding((10 * d).roundToInt(), (6 * d).roundToInt(), (10 * d).roundToInt(), (6 * d).roundToInt())
         }
         val priceSummary = if (targetPrice > 0) "${String.format("%,d", targetPrice)}원" else "고단가"
         val tickerTv = TextView(context).apply {
-            text = "   ${data.typeCargoLine} $priceSummary 오더 포착 (${data.metaText}). 내용을 확인하세요.   "
+            text = "   ${data.typeCargoLine} $priceSummary 오더 포착 (${data.metaText}) · 탭하여 닫기   "
             typeface = Typeface.DEFAULT_BOLD
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setHudSp(11.5f)
             setTextColor(0xFF0A0A0A.toInt())
             isSingleLine = true
             ellipsize = TextUtils.TruncateAt.MARQUEE
@@ -1178,15 +1285,25 @@ object BannerSpecRenderer {
         newsRow.addView(tickerTv)
         root.addView(newsRow)
 
-        // 6) 확인하고 닫기 버튼
+        // 6) 확인하고 닫기 버튼 (상단 레드 헤어라인 + 8각 하단 챔퍼 내부 깔끔 정렬)
+        val closeDivider = View(context).apply {
+            setBackgroundColor(0x66FF2D46.toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                (1f * d).roundToInt().coerceAtLeast(1)
+            )
+        }
+        root.addView(closeDivider)
+
         val closeBtn = TextView(context).apply {
             text = "확인하고 닫기"
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+            setHudSp(12.5f)
             setTextColor(Color.WHITE)
-            setBackgroundColor(0xFF14060A.toInt())
-            minimumHeight = (44 * d).roundToInt()
+            setBackgroundColor(0xFF18070C.toInt())
+            setPadding((16 * d).roundToInt(), (10 * d).roundToInt(), (16 * d).roundToInt(), (11 * d).roundToInt())
+            minimumHeight = (42 * d).roundToInt()
             if (onTapDismiss != null) {
                 isClickable = true
                 setOnClickListener { onTapDismiss() }
@@ -1202,6 +1319,7 @@ object BannerSpecRenderer {
                 addUpdateListener { va ->
                     val f = va.animatedValue as Float
                     cardBg.updatePhase(f)
+                    clipContainer.invalidate()
                     tapeView.updatePhase(f)
                     radarView.updatePhase(f)
                     redCardOpticalBar?.updatePhase(f)
@@ -1222,34 +1340,28 @@ object BannerSpecRenderer {
                 animators.add(countUp)
             }
 
-            root.alpha = 0f
-            root.scaleX = 1.12f
-            root.scaleY = 1.12f
-            root.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(380L).start()
+            clipContainer.alpha = 0f
+            clipContainer.scaleX = 1.08f
+            clipContainer.scaleY = 1.08f
+            clipContainer.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(360L).start()
         }
 
         val clockRunnable = object : Runnable {
             override fun run() {
                 val sec = ((System.currentTimeMillis() - startedAtMs) / 1000L).toInt().coerceAtLeast(0)
-                statVal.text = String.format(
-                    "%d%% %s%s · %02d:%02d",
-                    data.confidenceScore,
-                    data.confidenceGrade.labelKo,
-                    dlTag,
-                    sec / 60,
-                    sec % 60
-                )
+                headTimerTv.text = String.format("%02d:%02d", sec / 60, sec % 60)
                 handler.postDelayed(this, 500L)
             }
         }
         handler.post(clockRunnable)
 
         return BannerViewHandle(
-            view = root,
+            view = clipContainer,
             onSettle = {
                 animators.forEach { it.cancel() }
                 lampViews.forEach { it.alpha = 0.85f }
                 cardBg.enterSettle()
+                clipContainer.invalidate()
                 radarView.enterSettle()
                 redCardOpticalBar?.enterSettle()
             },
@@ -1310,11 +1422,17 @@ object BannerSpecRenderer {
             val confirmTagTv = TextView(context).apply {
                 text = "CONFIRM · 확인$suffix"
                 typeface = Typeface.DEFAULT_BOLD
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (m.isNarrow) 10.5f else 11.5f)
-                letterSpacing = 0.08f
+                setHudSp(if (m.isNarrow) 10.2f else 11.2f)
+                letterSpacing = 0.06f
                 setTextColor(0xFF9EEEFF.toInt())
                 maxLines = 1
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                ellipsize = TextUtils.TruncateAt.END
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    marginEnd = pxFromDp(context, 8f)
+                }
             }
             val priceText = if (data.priceWon != null && data.priceWon > 0) {
                 "${String.format("%,d", data.priceWon)}원 · ${data.typeCargoLine}"
@@ -1324,10 +1442,11 @@ object BannerSpecRenderer {
             val rightHeadlineTv = TextView(context).apply {
                 text = priceText
                 typeface = Typeface.DEFAULT_BOLD
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (m.isNarrow) 11f else 12.5f)
+                setHudSp(if (m.isNarrow) 10.8f else 12.2f)
                 setTextColor(COLOR_TEXT_WHITE)
                 gravity = Gravity.END
                 maxLines = 2
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
             topRow.addView(confirmTagTv)
             topRow.addView(rightHeadlineTv)
@@ -1341,18 +1460,21 @@ object BannerSpecRenderer {
             val tapHint = if (onTapDismiss != null) " · 탭하여 닫기" else ""
             val metaTv = TextView(context).apply {
                 text = "${data.metaText}$tapHint"
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+                setHudSp(10.0f)
                 setTextColor(0xFFC7D7E8.toInt())
                 maxLines = 2
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                ellipsize = TextUtils.TruncateAt.END
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = pxFromDp(context, 8f)
+                }
             }
             val scoreTv = TextView(context).apply {
                 text = "${data.confidenceScore}% ${data.confidenceGrade.labelKo}"
                 typeface = Typeface.MONOSPACE
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+                setHudSp(9.2f)
                 setTextColor(0xFF7DE8FA.toInt())
                 gravity = Gravity.END
-                setPadding((8 * d).roundToInt(), 0, 0, 0)
+                maxLines = 1
             }
             bottomRow.addView(metaTv)
             bottomRow.addView(scoreTv)
@@ -1398,8 +1520,8 @@ object BannerSpecRenderer {
         val tagText = TextView(context).apply {
             text = "${data.kind.tagText}$suffix"
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, m.tagSp)
-            letterSpacing = 0.08f
+            setHudSp(m.tagSp)
+            letterSpacing = 0.06f
             setTextColor(data.kind.subColor)
             maxLines = 1
         }
@@ -1409,7 +1531,7 @@ object BannerSpecRenderer {
             val headline = TextView(context).apply {
                 text = "인식 불확실 — 직접 확인"
                 typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (m.isNarrow) 15.5f else 18f)
+                setHudSp(if (m.isNarrow) 14.5f else 17f)
                 setTextColor(data.kind.subColor)
                 maxLines = 2
                 ellipsize = null
@@ -1426,7 +1548,7 @@ object BannerSpecRenderer {
                 val priceTv = TextView(context).apply {
                     text = String.format("%,d", data.priceWon)
                     typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, m.priceStdSp)
+                    setHudSp(m.priceStdSp)
                     setTextColor(COLOR_TEXT_WHITE)
                     maxLines = 1
                     includeFontPadding = false
@@ -1434,7 +1556,7 @@ object BannerSpecRenderer {
                 val wonTv = TextView(context).apply {
                     text = "원"
                     typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, m.wonUnitSp)
+                    setHudSp(m.wonUnitSp)
                     setTextColor(data.kind.subColor)
                     setPadding((2 * d).roundToInt(), 0, (6 * d).roundToInt(), (1 * d).roundToInt())
                     maxLines = 1
@@ -1445,7 +1567,7 @@ object BannerSpecRenderer {
             val typeTv = TextView(context).apply {
                 text = data.typeCargoLine
                 typeface = Typeface.DEFAULT_BOLD
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, m.typeSp)
+                setHudSp(m.typeSp)
                 setTextColor(COLOR_TEXT_TYPE)
                 maxLines = 2
                 ellipsize = null
@@ -1470,7 +1592,7 @@ object BannerSpecRenderer {
                 "${data.metaPrefix} ▸ ${data.metaText}$tapHint"
             }
             typeface = Typeface.MONOSPACE
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, m.metaSp)
+            setHudSp(m.metaSp)
             setTextColor(COLOR_TEXT_META)
             maxLines = if (m.isNarrow) 3 else 2
             ellipsize = null
@@ -1678,31 +1800,74 @@ object BannerSpecRenderer {
         val centerCol = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(pxFromDp(context, 20f), 0, pxFromDp(context, 20f), 0)
             layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.CENTER
             )
         }
 
-        val subTop = TextView(context).apply {
-            text = "적 색  경 보"
-            typeface = Typeface.DEFAULT_BOLD
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            letterSpacing = 0.25f
-            setTextColor(BannerKind.URGENT.subColor)
-            gravity = Gravity.CENTER
-        }
-        centerCol.addView(subTop)
-
         if (style == UrgentAlertStyle.PREMIUM_HUD) {
             val radar = RadarSirenView(context, false).apply {
-                layoutParams = LinearLayout.LayoutParams((140 * d).roundToInt(), (140 * d).roundToInt()).apply {
-                    topMargin = (10 * d).roundToInt()
-                    bottomMargin = (6 * d).roundToInt()
+                layoutParams = LinearLayout.LayoutParams((124 * d).roundToInt(), (124 * d).roundToInt()).apply {
+                    bottomMargin = (18 * d).roundToInt()
                 }
             }
             centerCol.addView(radar)
+
+            val mainTitle = TextView(context).apply {
+                text = "긴급 오더 감지"
+                typeface = Typeface.DEFAULT_BOLD
+                setHudSp(22f)
+                letterSpacing = 0.12f
+                setTextColor(Color.WHITE)
+                setShadowLayer(18f, 0f, 0f, COLOR_RED_ALERT)
+                gravity = Gravity.CENTER
+                maxLines = 1
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            }
+            centerCol.addView(mainTitle)
+
+            val subAlpha = TextView(context).apply {
+                text = "PRIORITY ALPHA · 긴급 퀵 오더 수신"
+                typeface = Typeface.DEFAULT_BOLD
+                setHudSp(10.5f)
+                letterSpacing = 0.10f
+                setTextColor(BannerKind.URGENT.subColor)
+                gravity = Gravity.CENTER
+                maxLines = 1
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    topMargin = (6 * d).roundToInt()
+                }
+            }
+            centerCol.addView(subAlpha)
+
+            if (priceWon != null && priceWon > 0) {
+                val priceLabel = TextView(context).apply {
+                    text = "${String.format("%,d", priceWon)}원"
+                    typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+                    setHudSp(30f)
+                    setTextColor(Color.WHITE)
+                    setShadowLayer(16f, 0f, 0f, COLOR_RED_ALERT)
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        topMargin = (10 * d).roundToInt()
+                    }
+                }
+                centerCol.addView(priceLabel)
+            }
+
             val rAnim = ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = 900L
                 repeatCount = ValueAnimator.INFINITE
@@ -1717,6 +1882,60 @@ object BannerSpecRenderer {
             rAnim.start()
             animators.add(rAnim)
         } else {
+            val subTop = TextView(context).apply {
+                text = "적색 경보"
+                typeface = Typeface.DEFAULT_BOLD
+                setHudSp(13.5f)
+                letterSpacing = 0.16f
+                setTextColor(BannerKind.URGENT.subColor)
+                gravity = Gravity.CENTER
+                maxLines = 1
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            }
+            centerCol.addView(subTop)
+
+            val bigTitle = TextView(context).apply {
+                text = "긴급"
+                typeface = Typeface.DEFAULT_BOLD
+                setHudSp(52f)
+                setTextColor(COLOR_RED_ALERT)
+                setShadowLayer(24f, 0f, 0f, COLOR_RED_ALERT)
+                gravity = Gravity.CENTER
+                maxLines = 1
+                includeFontPadding = false
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    topMargin = (8 * d).roundToInt()
+                    bottomMargin = (8 * d).roundToInt()
+                }
+            }
+            centerCol.addView(bigTitle)
+
+            val subBot = TextView(context).apply {
+                text = if (priceWon != null && priceWon > 0) {
+                    "${String.format("%,d", priceWon)}원 · 고단가 오더 포착"
+                } else {
+                    "고단가 오더 포착"
+                }
+                typeface = Typeface.DEFAULT_BOLD
+                setHudSp(14f)
+                letterSpacing = 0.08f
+                setTextColor(Color.WHITE)
+                setShadowLayer(12f, 0f, 0f, COLOR_RED_ALERT)
+                gravity = Gravity.CENTER
+                maxLines = 1
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            }
+            centerCol.addView(subBot)
+
             val tAnim = ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = 900L
                 repeatCount = ValueAnimator.INFINITE
@@ -1731,37 +1950,14 @@ object BannerSpecRenderer {
             animators.add(tAnim)
         }
 
-        val bigTitle = TextView(context).apply {
-            text = "긴급"
-            typeface = Typeface.DEFAULT_BOLD
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (style == UrgentAlertStyle.RED_ALERT_CARD) 72f else 56f)
-            setTextColor(if (style == UrgentAlertStyle.RED_ALERT_CARD) COLOR_RED_ALERT else Color.WHITE)
-            setShadowLayer(26f, 0f, 0f, COLOR_RED_ALERT)
-            gravity = Gravity.CENTER
-        }
-        centerCol.addView(bigTitle)
-
-        val priceLabel = TextView(context).apply {
-            text = if (priceWon != null && priceWon > 0) {
-                "${String.format("%,d", priceWon)}원"
-            } else {
-                "고단가 오더 포착"
-            }
-            typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (priceWon != null && priceWon > 0) 40f else 18f)
-            setTextColor(Color.WHITE)
-            setShadowLayer(16f, 0f, 0f, COLOR_RED_ALERT)
-            gravity = Gravity.CENTER
-        }
-        centerCol.addView(priceLabel)
         root.addView(centerCol)
 
         root.alpha = 0f
-        root.scaleY = 0.25f
+        root.scaleY = 0.3f
         root.animate()
             .alpha(1f)
             .scaleY(1f)
-            .setDuration(220L)
+            .setDuration(210L)
             .start()
 
         return root to {
@@ -1855,16 +2051,18 @@ object BannerSpecRenderer {
             val pctTv = TextView(context).apply {
                 text = "${score.coerceIn(0, 100)}%"
                 typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, metrics.scoreSp)
+                setHudSp(metrics.scoreSp)
                 setTextColor(COLOR_TEXT_WHITE)
                 maxLines = 1
+                includeFontPadding = false
             }
             val gradeTv = TextView(context).apply {
                 text = " $gradeLabel"
                 typeface = Typeface.DEFAULT_BOLD
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, metrics.gradeSp)
+                setHudSp(metrics.gradeSp)
                 setTextColor(subColor)
                 maxLines = 1
+                includeFontPadding = false
             }
             pgRow.addView(pctTv)
             pgRow.addView(gradeTv)
@@ -2230,7 +2428,8 @@ object BannerSpecRenderer {
      */
     private class RedAlertOctagonDrawable(
         private val density: Float,
-        private val calm: Boolean
+        private val calm: Boolean,
+        private val chamferDp: Float = 20f
     ) : Drawable() {
         private var phase = 0f
         private var settled = calm
@@ -2253,12 +2452,8 @@ object BannerSpecRenderer {
             invalidateSelf()
         }
 
-        override fun draw(canvas: Canvas) {
-            val w = bounds.width().toFloat()
-            val h = bounds.height().toFloat()
-            if (w <= 0f || h <= 0f) return
-            val c = (20f * density).coerceAtMost(min(w, h) * 0.25f)
-
+        private fun rebuildPath(w: Float, h: Float) {
+            val c = (chamferDp * density).coerceAtMost(min(w, h) * 0.25f)
             path.reset()
             path.moveTo(c, 0f)
             path.lineTo(w - c, 0f)
@@ -2269,14 +2464,37 @@ object BannerSpecRenderer {
             path.lineTo(0f, h - c)
             path.lineTo(0f, c)
             path.close()
+        }
 
+        fun drawBackground(canvas: Canvas) {
+            val w = bounds.width().toFloat()
+            val h = bounds.height().toFloat()
+            if (w <= 0f || h <= 0f) return
+            rebuildPath(w, h)
             bgPaint.shader = LinearGradient(
                 0f, 0f, w * 0.4f, h,
                 0xFF2B0611.toInt(), 0xFF070A14.toInt(),
                 Shader.TileMode.CLAMP
             )
             canvas.drawPath(path, bgPaint)
+        }
 
+        fun drawBorder(canvas: Canvas) {
+            val w = bounds.width().toFloat()
+            val h = bounds.height().toFloat()
+            if (w <= 0f || h <= 0f) return
+            val inset = borderPaint.strokeWidth / 2f
+            val c = (chamferDp * density).coerceAtMost(min(w, h) * 0.25f)
+            path.reset()
+            path.moveTo(c + inset * 0.4f, inset)
+            path.lineTo(w - c - inset * 0.4f, inset)
+            path.lineTo(w - inset, c + inset * 0.4f)
+            path.lineTo(w - inset, h - c - inset * 0.4f)
+            path.lineTo(w - c - inset * 0.4f, h - inset)
+            path.lineTo(c + inset * 0.4f, h - inset)
+            path.lineTo(inset, h - c - inset * 0.4f)
+            path.lineTo(inset, c + inset * 0.4f)
+            path.close()
             val sweep = SweepGradient(
                 w / 2f, h / 2f,
                 intArrayOf(
@@ -2293,10 +2511,63 @@ object BannerSpecRenderer {
             canvas.drawPath(path, borderPaint)
         }
 
+        override fun draw(canvas: Canvas) {
+            drawBackground(canvas)
+            drawBorder(canvas)
+        }
+
         override fun setAlpha(alpha: Int) { bgPaint.alpha = alpha }
         override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {}
         @Deprecated("Deprecated in Java")
         override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+    }
+
+    /**
+     * 적색경보 속보 카드 내부 자식 뷰(상단 해저드 띠·흰 속보 바·닫기 버튼)를 8각 챔퍼 경계 안으로 정확히 클리핑하는 컨테이너
+     */
+    private class OctagonClipFrameLayout(
+        context: Context,
+        private val chamferDp: Float,
+        private val borderDrawable: RedAlertOctagonDrawable
+    ) : FrameLayout(context) {
+        private val clipPath = Path()
+
+        init {
+            setWillNotDraw(false)
+        }
+
+        private fun rebuildClipPath(w: Float, h: Float) {
+            val d = resources.displayMetrics.density
+            val c = (chamferDp * d).coerceAtMost(min(w, h) * 0.25f)
+            clipPath.reset()
+            clipPath.moveTo(c, 0f)
+            clipPath.lineTo(w - c, 0f)
+            clipPath.lineTo(w, c)
+            clipPath.lineTo(w, h - c)
+            clipPath.lineTo(w - c, h)
+            clipPath.lineTo(c, h)
+            clipPath.lineTo(0f, h - c)
+            clipPath.lineTo(0f, c)
+            clipPath.close()
+        }
+
+        override fun dispatchDraw(canvas: Canvas) {
+            val w = width.toFloat()
+            val h = height.toFloat()
+            if (w > 0f && h > 0f) {
+                rebuildClipPath(w, h)
+                borderDrawable.setBounds(0, 0, width, height)
+                val save = canvas.save()
+                canvas.clipPath(clipPath)
+                borderDrawable.drawBackground(canvas)
+                super.dispatchDraw(canvas)
+                canvas.restoreToCount(save)
+                // 배경이 아닌 회전 코닉 테두리 선만 자식 뷰(속보 바/닫기 버튼) 위로 깔끔하게 감싸도록 렌더링
+                borderDrawable.drawBorder(canvas)
+            } else {
+                super.dispatchDraw(canvas)
+            }
+        }
     }
 
     /**

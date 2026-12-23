@@ -2055,6 +2055,7 @@ export const UrgentOptionsAndLearningPanel: React.FC<{
   onManualCaptureCurrentOrder: () => void;
   onFeedbackSample: (sampleId: string, isTruePositive: boolean) => void;
   onResetDl: () => void;
+  sectionMode?: 'both' | 'alert_center' | 'deep_learning';
 }> = ({
   options,
   onChangeOptions,
@@ -2073,9 +2074,13 @@ export const UrgentOptionsAndLearningPanel: React.FC<{
   onManualCaptureCurrentOrder,
   onFeedbackSample,
   onResetDl,
+  sectionMode = 'both',
 }) => {
   const [soundTarget, setSoundTarget] = useState<'urgent' | 'confirm'>('urgent');
   const [selectedModTarget, setSelectedModTarget] = useState<'all' | number>('all');
+  const [alertTab, setAlertTab] = useState<'banner' | 'led' | 'lens' | 'sound'>('banner');
+  const showAlertCenter = sectionMode === 'both' || sectionMode === 'alert_center';
+  const showDeepLearning = sectionMode === 'both' || sectionMode === 'deep_learning';
   const activeSoundIndex = soundTarget === 'urgent' ? options.soundIndex : options.confirmSoundIndex;
   const activeRepeat = soundTarget === 'urgent' ? options.soundRepeat : options.confirmSoundRepeat;
   const activeFlash = ALERT_FLASH_LEVELS.find((f) => f.id === options.flashLevel) ?? ALERT_FLASH_LEVELS[1];
@@ -2110,6 +2115,7 @@ export const UrgentOptionsAndLearningPanel: React.FC<{
   return (
     <div className="space-y-3">
       {/* A. 퀵콜 긴급 경보 센터 v2 설정 & 제어 카드 */}
+      {showAlertCenter && (
       <div className="rounded-xl border border-[#1d3345] bg-[#02030a] text-[#f1f6ff] p-3.5 space-y-3">
         <div className="flex items-start justify-between gap-2">
           <div>
@@ -2124,7 +2130,42 @@ export const UrgentOptionsAndLearningPanel: React.FC<{
           </div>
         </div>
 
-        {/* 배너 디자인 스타일 전환 */}
+        {/* 배너·광학바·알림음 서브 페이지 탭 */}
+        <div
+          className="grid grid-cols-4 gap-1 rounded-lg bg-[#080e16] border border-[#1d3345] p-1"
+          role="tablist"
+          aria-label="경보 배너 제어 페이지"
+        >
+          {(
+            [
+              { id: 'banner', label: '배너·제어' },
+              { id: 'led', label: 'LED·프레임' },
+              { id: 'lens', label: '렌즈·광원' },
+              { id: 'sound', label: '알림음40' },
+            ] as const
+          ).map((tab) => {
+            const active = alertTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setAlertTab(tab.id)}
+                className={`min-h-[34px] px-1 rounded text-[11px] font-bold transition-colors whitespace-nowrap ${
+                  active
+                    ? 'bg-[#ff2a3d]/20 text-[#ffb3bc] border border-[#ff2a3d]'
+                    : 'bg-transparent text-[#9fb0c4] border border-transparent hover:text-white'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* 배너 디자인 스타일 전환 (배너·제어 탭) */}
+        <div className={alertTab === 'banner' ? 'space-y-3' : 'hidden'}>
         <div className="grid grid-cols-2 gap-1.5">
           <button
             type="button"
@@ -2194,9 +2235,10 @@ export const UrgentOptionsAndLearningPanel: React.FC<{
             })}
           </div>
         </div>
+        </div>
 
-        {/* 경광 LED 설정 · 전문가용 8모듈 탐조등 광학 바 제어 콘솔 */}
-        <div className="space-y-2.5 pt-2 border-t border-[#1d3345]" role="group" aria-label="8모듈 광학 바 설정">
+        {/* 경광 LED 설정 · 전문가용 8모듈 탐조등 광학 바 제어 콘솔 (LED·프레임 / 렌즈·광원 탭) */}
+        <div className={alertTab === 'led' || alertTab === 'lens' ? 'space-y-2.5 pt-2 border-t border-[#1d3345]' : 'hidden'} role="group" aria-label="8모듈 광학 바 설정">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-bold text-[#ffb3bc]">8모듈 광학 바 전문가 제어 (통합 광원·경찰 경광)</span>
             <span className="font-hud-num text-[10px] text-[#5ce1ff]">
@@ -2242,6 +2284,8 @@ export const UrgentOptionsAndLearningPanel: React.FC<{
             />
           </div>
 
+          {/* LED·프레임 전용 제어 구역 */}
+          <div className={alertTab === 'led' ? 'space-y-2.5' : 'hidden'}>
           {/* 전문가 원클릭 프리셋 (6종 · 모듈 내 혼색 방지 + 이전 버전처럼 렌즈 없이 깔끔하게 자동 패턴 작동) */}
           <div className="grid grid-cols-3 gap-1">
             <button
@@ -2993,7 +3037,10 @@ export const UrgentOptionsAndLearningPanel: React.FC<{
               />
             </div>
           </div>
+          </div>
 
+          {/* 렌즈·광원 전용 제어 구역 */}
+          <div className={alertTab === 'lens' ? 'space-y-2.5' : 'hidden'}>
           {/* 모듈 렌즈 표시 ON/OFF + 전문 동적 광학 모듈 렌즈 형태 (16종) */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
@@ -3436,10 +3483,11 @@ export const UrgentOptionsAndLearningPanel: React.FC<{
               />
             </label>
           </div>
+          </div>
         </div>
 
-        {/* 경보음 40종 선택 (긴급 / 확인 분리) */}
-        <div className="space-y-2 pt-2 border-t border-[#1d3345]">
+        {/* 경보음 40종 선택 (알림음 탭 전용) */}
+        <div className={alertTab === 'sound' ? 'space-y-2 pt-2 border-t border-[#1d3345]' : 'hidden'}>
           <div className="flex items-center gap-1.5">
             <button
               type="button"
@@ -3508,8 +3556,8 @@ export const UrgentOptionsAndLearningPanel: React.FC<{
           </div>
         </div>
 
-        {/* 주요 제어 버튼 그리드 (첨부파일 동일 구성) */}
-        <div className="grid grid-cols-2 gap-1.5 pt-2 border-t border-[#1d3345]">
+        {/* 주요 제어 버튼 그리드 (배너·제어 및 알림음 탭) */}
+        <div className={alertTab === 'banner' || alertTab === 'sound' ? 'grid grid-cols-2 gap-1.5 pt-2 border-t border-[#1d3345]' : 'hidden'}>
           <button
             type="button"
             onClick={onRefireUrgent}
@@ -3613,7 +3661,8 @@ export const UrgentOptionsAndLearningPanel: React.FC<{
           </button>
         </div>
 
-        {/* 가장자리 밝기 슬라이더 */}
+        {/* 가장자리 밝기 슬라이더 및 설계서 다운로드 (배너·제어 탭) */}
+        <div className={alertTab === 'banner' ? 'space-y-3' : 'hidden'}>
         <label className="grid gap-1 text-[11px] text-[#9fb0c4]">
           <span>
             가장자리 밝기 <b className="font-hud-num text-white">{Math.round(options.bandGlow * 100)}%</b>
@@ -3677,9 +3726,12 @@ export const UrgentOptionsAndLearningPanel: React.FC<{
             ZIP 저장
           </span>
         </a>
+        </div>
       </div>
+      )}
 
       {/* B. 긴급 오더 1장 자동 캡처 · 온디바이스 딥러닝(MLP) 학습 대시보드 (기존 기능 유지) */}
+      {showDeepLearning && (
       <div className="rounded-xl border border-cyan-900/60 bg-[#060C16] text-slate-100 p-3.5 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div>
@@ -3742,7 +3794,7 @@ export const UrgentOptionsAndLearningPanel: React.FC<{
             type="button"
             onClick={onResetDl}
             disabled={dlSnapshot.capturedCount === 0}
-            className="px-2.5 py-1.5 text-[11px] font-semibold border border-slate-700 text-slate-400 hover:text-white disabled:opacity-40 flex items-center gap-1"
+            className="px-2.5 py-1.5 text-[11px] font-semibold border border-slate-700 text-slate-400 hover:text-white disabled:opacity-40 flex items-center gap-1 whitespace-nowrap shrink-0"
           >
             <RotateCcw className="w-3 h-3" />
             초기화
@@ -3754,64 +3806,66 @@ export const UrgentOptionsAndLearningPanel: React.FC<{
             긴급 오더가 감지되면 화면 1장이 자동 캡처되어 이곳에 누적되고, 퀵이 올 때마다 신경망 가중치가 강화됩니다.
           </div>
         ) : (
-          <div className="space-y-2 max-h-60 overflow-y-auto pr-0.5">
+          <div className="space-y-2 max-h-80 overflow-y-auto pr-0.5">
             {dlSnapshot.samples.slice(0, 6).map((sample) => (
               <div
                 key={sample.id}
-                className="flex items-center gap-2.5 bg-slate-900/80 border border-slate-800 p-2"
+                className="flex flex-col sm:flex-row sm:items-center gap-2.5 bg-slate-900/80 border border-slate-800 p-2.5 rounded-lg"
               >
-                <img
-                  src={sample.imageDataUrl}
-                  alt={`${sample.quickTypeLabel} 캡처`}
-                  className="w-24 h-14 object-cover border border-slate-700 shrink-0 bg-slate-950"
-                />
-                <div className="min-w-0 flex-1 space-y-0.5">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-[11px] font-bold text-white truncate">
-                      {sample.quickTypeLabel} {sample.cargoLabel} ·{' '}
-                      {sample.priceWon ? `${sample.priceWon.toLocaleString('ko-KR')}원` : '단가확인'}
-                    </span>
-                    <span
-                      className={`font-hud-mono text-[10px] px-1.5 py-0.5 shrink-0 ${
-                        sample.label >= 0.5
-                          ? 'bg-emerald-950 text-emerald-300 border border-emerald-700/60'
-                          : 'bg-rose-950 text-rose-300 border border-rose-700/60'
-                      }`}
-                    >
-                      {sample.label >= 0.5 ? '정확함' : '오탐보정'}
-                    </span>
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  <img
+                    src={sample.imageDataUrl}
+                    alt={`${sample.quickTypeLabel} 캡처`}
+                    className="w-20 h-12 sm:w-24 sm:h-14 object-cover border border-slate-700 shrink-0 bg-slate-950 rounded"
+                  />
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="text-[11px] font-bold text-white truncate">
+                        {sample.quickTypeLabel} {sample.cargoLabel} ·{' '}
+                        {sample.priceWon ? `${sample.priceWon.toLocaleString('ko-KR')}원` : '단가확인'}
+                      </span>
+                      <span
+                        className={`font-hud-mono text-[10px] px-1.5 py-0.5 shrink-0 whitespace-nowrap ${
+                          sample.label >= 0.5
+                            ? 'bg-emerald-950 text-emerald-300 border border-emerald-700/60'
+                            : 'bg-rose-950 text-rose-300 border border-rose-700/60'
+                        }`}
+                      >
+                        {sample.label >= 0.5 ? '정확함' : '오탐보정'}
+                      </span>
+                    </div>
+                    <div className="font-hud-mono text-[10px] text-slate-400">
+                      {sample.timestamp} · 확률 {Math.round(sample.predictedProb * 100)}% · 청록버튼{' '}
+                      {Math.round(sample.visualTealRatio * 100)}% · 보정{' '}
+                      {sample.boostPoints >= 0 ? `+${sample.boostPoints}p` : `${sample.boostPoints}p`}
+                    </div>
                   </div>
-                  <div className="font-hud-mono text-[10px] text-slate-400 truncate">
-                    {sample.timestamp} · 확률 {Math.round(sample.predictedProb * 100)}% · 청록버튼{' '}
-                    {Math.round(sample.visualTealRatio * 100)}% · 보정{' '}
-                    {sample.boostPoints >= 0 ? `+${sample.boostPoints}p` : `${sample.boostPoints}p`}
-                  </div>
-                  <div className="flex items-center gap-1 pt-0.5">
-                    <button
-                      type="button"
-                      onClick={() => onFeedbackSample(sample.id, true)}
-                      className="px-1.5 py-0.5 text-[10px] font-semibold bg-emerald-950/70 hover:bg-emerald-900/70 border border-emerald-700/60 text-emerald-200 flex items-center gap-0.5"
-                    >
-                      <ThumbsUp className="w-2.5 h-2.5" />
-                      정확함(+학습)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onFeedbackSample(sample.id, false)}
-                      className="px-1.5 py-0.5 text-[10px] font-semibold bg-rose-950/70 hover:bg-rose-900/70 border border-rose-700/60 text-rose-200 flex items-center gap-0.5"
-                    >
-                      <ThumbsDown className="w-2.5 h-2.5" />
-                      오탐(보정)
-                    </button>
-                    <a
-                      href={sample.imageDataUrl}
-                      download={`quickcall_urgent_${sample.id}.png`}
-                      className="ml-auto px-1.5 py-0.5 text-[10px] font-semibold border border-slate-700 text-slate-300 hover:text-white flex items-center gap-0.5"
-                    >
-                      <Download className="w-2.5 h-2.5" />
-                      PNG
-                    </a>
-                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-800/80 sm:border-t-0 sm:pt-0 sm:justify-end shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onFeedbackSample(sample.id, true)}
+                    className="px-2 py-1 text-[10.5px] font-semibold bg-emerald-950/70 hover:bg-emerald-900/70 border border-emerald-700/60 text-emerald-200 flex items-center gap-1 whitespace-nowrap"
+                  >
+                    <ThumbsUp className="w-2.5 h-2.5 shrink-0" />
+                    정확함(+학습)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onFeedbackSample(sample.id, false)}
+                    className="px-2 py-1 text-[10.5px] font-semibold bg-rose-950/70 hover:bg-rose-900/70 border border-rose-700/60 text-rose-200 flex items-center gap-1 whitespace-nowrap"
+                  >
+                    <ThumbsDown className="w-2.5 h-2.5 shrink-0" />
+                    오탐(보정)
+                  </button>
+                  <a
+                    href={sample.imageDataUrl}
+                    download={`quickcall_urgent_${sample.id}.png`}
+                    className="ml-auto sm:ml-0 px-2 py-1 text-[10.5px] font-semibold border border-slate-700 text-slate-300 hover:text-white flex items-center gap-1 whitespace-nowrap"
+                  >
+                    <Download className="w-2.5 h-2.5 shrink-0" />
+                    PNG
+                  </a>
                 </div>
               </div>
             ))}
@@ -3823,6 +3877,7 @@ export const UrgentOptionsAndLearningPanel: React.FC<{
           <span>외부 서버 전송 0% · Android 앱에서도 `QuickCallUrgentCaptures/` 폴더와 내부 가중치 JSON으로 자동 저장·학습됩니다.</span>
         </div>
       </div>
+      )}
     </div>
   );
 };

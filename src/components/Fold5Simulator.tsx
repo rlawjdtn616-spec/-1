@@ -155,6 +155,8 @@ export function Fold5Simulator() {
   const [scenarioId, setScenarioId] = useState<string>(SIMULATOR_SCENARIOS[0].id);
 
   const [runState, setRunState] = useState<OcrRunState>('running');
+  const [controllerPage, setControllerPage] = useState<'filter' | 'alarms' | 'banner' | 'dl' | 'logs'>('filter');
+  const [alarmCardFilter, setAlarmCardFilter] = useState<'all' | 'urgent' | 'check' | 'small'>('all');
   const [alarmEnabled, setAlarmEnabled] = useState<boolean>(true);
   const [ocrAlarmEnabled, setOcrAlarmEnabled] = useState<boolean>(true);
 
@@ -2438,35 +2440,72 @@ export function Fold5Simulator() {
             </div>
           </div>
 
-          {/* 1. OCR 제어 */}
+          {/* 컨트롤러 페이지 전환 바 (한 화면 스크롤 대신 페이지·배너별 전환) */}
+          <div
+            className="grid grid-cols-3 sm:grid-cols-5 gap-1.5 rounded-xl bg-slate-100 border border-slate-200 p-1.5"
+            role="tablist"
+            aria-label="컨트롤러 페이지 전환"
+          >
+            {(
+              [
+                { id: 'filter', label: '감지·필터' },
+                { id: 'alarms', label: '알람·터치' },
+                { id: 'banner', label: '배너·광학바' },
+                { id: 'dl', label: '딥러닝·검증' },
+                { id: 'logs', label: `로그 (${logs.length})` },
+              ] as const
+            ).map((tab) => {
+              const active = controllerPage === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setControllerPage(tab.id)}
+                  className={`min-h-[38px] px-2 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${
+                    active
+                      ? 'bg-slate-900 text-white shadow-sm'
+                      : 'bg-white/70 text-slate-600 hover:bg-white hover:text-slate-900 border border-transparent hover:border-slate-200'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* 페이지 1: 감지·필터 (OCR 제어, 퀵 유형/크기, 단가 기준, 기피 단어, 인식 상태) */}
+          <div className={controllerPage === 'filter' ? 'space-y-5' : 'hidden'}>
+          {/* 1. OCR 제어 (좁은 모바일 화면에서도 글자 잘림 없는 1 + 2 / 데스크톱 3열) */}
           <div className="space-y-2">
             <span className="text-xs font-semibold text-slate-700">화면 공유 OCR 제어 (선택 · 끄고도 자동 터치 작동)</span>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               <button
                 type="button"
                 onClick={handleStartOcr}
                 disabled={runState === 'running'}
-                className="flex items-center justify-center gap-1.5 h-12 rounded-lg text-sm font-semibold bg-blue-700 text-white hover:bg-blue-800 disabled:bg-slate-200 disabled:text-slate-500 transition-colors whitespace-nowrap"
+                className="col-span-2 sm:col-span-1 flex items-center justify-center gap-1.5 min-h-[46px] px-3 rounded-lg text-sm font-semibold bg-blue-700 text-white hover:bg-blue-800 disabled:bg-slate-200 disabled:text-slate-500 transition-colors whitespace-nowrap"
               >
-                <Play className="w-4 h-4" />
+                <Play className="w-4 h-4 shrink-0" />
                 {runState === 'paused' ? '재개' : '화면공유 OCR'}
               </button>
               <button
                 type="button"
                 onClick={handlePauseOcr}
                 disabled={runState !== 'running'}
-                className="flex items-center justify-center gap-1.5 h-12 rounded-lg text-sm font-semibold border border-slate-300 text-slate-800 hover:bg-slate-50 disabled:opacity-40 transition-colors whitespace-nowrap"
+                className="flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-lg text-sm font-semibold border border-slate-300 text-slate-800 hover:bg-slate-50 disabled:opacity-40 transition-colors whitespace-nowrap"
               >
-                <Pause className="w-4 h-4" />
+                <Pause className="w-4 h-4 shrink-0" />
                 일시정지
               </button>
               <button
                 type="button"
                 onClick={handleStopOcr}
                 disabled={runState === 'idle'}
-                className="flex items-center justify-center gap-1.5 h-12 rounded-lg text-sm font-semibold border border-slate-300 text-slate-800 hover:bg-slate-50 disabled:opacity-40 transition-colors whitespace-nowrap"
+                className="flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-lg text-sm font-semibold border border-slate-300 text-slate-800 hover:bg-slate-50 disabled:opacity-40 transition-colors whitespace-nowrap"
               >
-                <Square className="w-4 h-4" />
+                <Square className="w-4 h-4 shrink-0" />
                 OCR 정지
               </button>
             </div>
@@ -2796,7 +2835,10 @@ export function Fold5Simulator() {
               </button>
             </div>
           </div>
+          </div>
 
+          {/* 페이지 2: 알람·자동터치 (알람 1·2·3 배너별 전환 + 자동 수락 터치) */}
+          <div className={controllerPage === 'alarms' ? 'space-y-4' : 'hidden'}>
           {/* 4-1. 감지 방식 및 알람별 독립 제어 (긴급알람 · 확인알람 · 소액 퀵 알람 완전 분리) */}
           <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 space-y-3">
             <div className="grid grid-cols-2 gap-2">
@@ -2834,8 +2876,44 @@ export function Fold5Simulator() {
               </button>
             </div>
 
+            {/* 배너별 알람 카드 전환 탭 */}
+            <div className="grid grid-cols-4 gap-1 rounded-lg bg-white border border-slate-200 p-1" role="tablist" aria-label="알람 배너별 설정">
+              {(
+                [
+                  { id: 'all', label: '전체' },
+                  { id: 'urgent', label: '1.긴급' },
+                  { id: 'check', label: '2.확인' },
+                  { id: 'small', label: '3.소액' },
+                ] as const
+              ).map((tab) => {
+                const active = alarmCardFilter === tab.id;
+                const activeStyle =
+                  tab.id === 'urgent'
+                    ? 'bg-red-600 text-white'
+                    : tab.id === 'check'
+                      ? 'bg-blue-700 text-white'
+                      : tab.id === 'small'
+                        ? 'bg-teal-700 text-white'
+                        : 'bg-slate-900 text-white';
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setAlarmCardFilter(tab.id)}
+                    className={`min-h-[34px] px-1.5 rounded text-xs font-bold transition-colors whitespace-nowrap ${
+                      active ? activeStyle : 'text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
             {/* 1. 긴급알람 (독립 스위치 · 알림음 · 적용 앱) */}
-            <div className="rounded-lg border border-red-200 bg-red-50/70 p-2.5 space-y-2">
+            <div className={alarmCardFilter === 'all' || alarmCardFilter === 'urgent' ? 'rounded-lg border border-red-200 bg-red-50/70 p-2.5 space-y-2' : 'hidden'}>
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <div className="text-xs font-bold text-red-900">1. 긴급알람 (6,000원+ 무조건 · 3조건+)</div>
@@ -2922,7 +3000,7 @@ export function Fold5Simulator() {
             </div>
 
             {/* 2. 확인알람 (독립 스위치 · 알림음 · 적용 앱) */}
-            <div className="rounded-lg border border-blue-200 bg-blue-50/70 p-2.5 space-y-2">
+            <div className={alarmCardFilter === 'all' || alarmCardFilter === 'check' ? 'rounded-lg border border-blue-200 bg-blue-50/70 p-2.5 space-y-2' : 'hidden'}>
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <div className="text-xs font-bold text-blue-900">2. 확인알람 (검색어 · 수락하기 기준)</div>
@@ -3009,7 +3087,7 @@ export function Fold5Simulator() {
             </div>
 
             {/* 3. 소액 퀵 수락 알람 (독립 스위치 · 알림음 · 적용 앱) */}
-            <div className="rounded-lg border border-teal-200 bg-teal-50/70 p-2.5 space-y-2">
+            <div className={alarmCardFilter === 'all' || alarmCardFilter === 'small' ? 'rounded-lg border border-teal-200 bg-teal-50/70 p-2.5 space-y-2' : 'hidden'}>
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <div className="text-xs font-bold text-teal-900">3. 소액 퀵 알람 (6,000원 미만 전체)</div>
@@ -3366,9 +3444,13 @@ export function Fold5Simulator() {
             </button>
             <p className="text-xs text-slate-600 leading-relaxed">{clickStatusMessage}</p>
           </div>
+          </div>
 
+          {/* 페이지 3(배너·광학바) & 페이지 4(딥러닝·검증) */}
+          <div className={controllerPage === 'banner' || controllerPage === 'dl' ? 'block' : 'hidden'}>
           {/* 6-0. 퀵콜 긴급 경보 센터 v2 디자인 옵션 + 1장 자동 캡처 온디바이스 딥러닝 패널 */}
           <UrgentOptionsAndLearningPanel
+            sectionMode={controllerPage === 'dl' ? 'deep_learning' : 'alert_center'}
             options={{
               ...urgentOptions,
               calmMode: reducedMotionSim || urgentOptions.calmMode,
@@ -3663,11 +3745,12 @@ export function Fold5Simulator() {
               appendLog('🧠 온디바이스 딥러닝 학습 가중치 및 캡처 기록이 초기화되었습니다.', 'info');
             }}
           />
+          </div>
 
-          {/* 6-1. 알림 필터 게이트 v1.0 · 사이버펑크 HUD & 온디바이스 표본 로그 검증 */}
-          <div className="rounded-lg border border-slate-800 bg-[#05080D] text-slate-100 p-3 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div>
+          {/* 페이지 4 하단: 알림 필터 게이트 v1.0 · 사이버펑크 HUD & 온디바이스 표본 로그 검증 */}
+          <div className={controllerPage === 'dl' ? 'rounded-lg border border-slate-800 bg-[#05080D] text-slate-100 p-3 space-y-2.5' : 'hidden'}>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0 flex-1">
                 <div className="font-hud-mono text-[11px] font-bold tracking-wider text-[#22D3EE]">
                   FILTER GATE v1.0 // HUD &amp; SAMPLE LOGGER
                 </div>
@@ -3678,7 +3761,7 @@ export function Fold5Simulator() {
               <button
                 type="button"
                 onClick={() => setReducedMotionSim((v) => !v)}
-                className={`px-2 py-1 text-[10.5px] font-hud-mono border ${
+                className={`px-2.5 py-1 text-[10.5px] font-hud-mono border whitespace-nowrap shrink-0 ${
                   reducedMotionSim
                     ? 'border-amber-400 text-amber-300 bg-amber-400/10'
                     : 'border-slate-700 text-slate-300 bg-slate-900'
@@ -3724,11 +3807,11 @@ export function Fold5Simulator() {
               </button>
             </div>
 
-            <div className="pt-2 border-t border-slate-800 flex items-center justify-between gap-2 text-[11px]">
+            <div className="pt-2 border-t border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-[11px]">
               <span className="font-hud-mono text-slate-300">
                 표본 로그 {sampleRecords.length}/50건 ({sampleRecords.length >= 50 ? '임계치 제안 가능 · 자동 적용 안 함' : '30일 온디바이스 보존'})
               </span>
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => {
@@ -3741,7 +3824,7 @@ export function Fold5Simulator() {
                     URL.revokeObjectURL(url);
                   }}
                   disabled={sampleRecords.length === 0}
-                  className="px-2 py-0.5 border border-cyan-500/60 text-cyan-300 disabled:opacity-40 text-[10.5px] font-hud-mono"
+                  className="px-2.5 py-1 border border-cyan-500/60 text-cyan-300 disabled:opacity-40 text-[10.5px] font-hud-mono whitespace-nowrap"
                 >
                   JSON 내보내기
                 </button>
@@ -3749,7 +3832,7 @@ export function Fold5Simulator() {
                   type="button"
                   onClick={() => setSampleRecords([])}
                   disabled={sampleRecords.length === 0}
-                  className="px-2 py-0.5 border border-slate-700 text-slate-400 disabled:opacity-40 text-[10.5px] font-hud-mono"
+                  className="px-2.5 py-1 border border-slate-700 text-slate-400 disabled:opacity-40 text-[10.5px] font-hud-mono whitespace-nowrap"
                 >
                   초기화
                 </button>
@@ -3757,20 +3840,20 @@ export function Fold5Simulator() {
             </div>
           </div>
 
-          {/* 7. 감지 기록 및 오류 로그 */}
-          <div className="space-y-2 pt-3 border-t border-slate-100">
+          {/* 페이지 5: 감지 기록 및 오류 로그 */}
+          <div className={controllerPage === 'logs' ? 'space-y-2' : 'hidden'}>
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-slate-700">감지 기록 및 오류 로그</span>
               <button
                 type="button"
                 onClick={() => setLogs([])}
-                className="flex items-center gap-1 text-xs text-slate-500 hover:text-slate-800"
+                className="flex items-center gap-1 text-xs text-slate-500 hover:text-slate-800 whitespace-nowrap"
               >
                 <Trash2 className="w-3 h-3" />
                 비우기
               </button>
             </div>
-            <div className="max-h-44 overflow-y-auto bg-slate-50 border border-slate-200 rounded-lg p-2.5 space-y-1.5 font-mono text-[11px] tabular-nums">
+            <div className="max-h-[420px] min-h-[200px] overflow-y-auto bg-slate-50 border border-slate-200 rounded-lg p-2.5 space-y-1.5 font-mono text-[11px] tabular-nums">
               {logs.length === 0 ? (
                 <div className="text-slate-400">감지 기록이 없습니다.</div>
               ) : (

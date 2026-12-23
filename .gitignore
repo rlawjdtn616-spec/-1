@@ -9,3 +9,4 @@ coverage/
 local.properties
 android-project/local.properties
 android-project/.gradle/
+public/assets/aistudio/*.mp4

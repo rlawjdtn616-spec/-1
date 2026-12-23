@@ -472,7 +472,7 @@ object ApkUpdater {
                 readTimeout = READ_TIMEOUT_MS
                 requestMethod = "GET"
                 setRequestProperty("Accept", accept)
-                setRequestProperty("User-Agent", "QuickCallManager-Android-Updater/1.8.3")
+                setRequestProperty("User-Agent", "QuickCallManager-Android-Updater/1.8.5")
             }
             val code = conn.responseCode
             if (code in listOf(301, 302, 303, 307, 308)) {

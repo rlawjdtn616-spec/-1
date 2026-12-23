@@ -9,6 +9,9 @@ import accessibilityConfig from '../../android-project/app/src/main/res/xml/acce
 import stringsXml from '../../android-project/app/src/main/res/values/strings.xml?raw';
 import colorsXml from '../../android-project/app/src/main/res/values/colors.xml?raw';
 import themesXml from '../../android-project/app/src/main/res/values/themes.xml?raw';
+import bgInputBoxXml from '../../android-project/app/src/main/res/drawable/bg_input_box.xml?raw';
+import bgVersionBadgeXml from '../../android-project/app/src/main/res/drawable/bg_version_badge.xml?raw';
+import bgInfoBoxXml from '../../android-project/app/src/main/res/drawable/bg_info_box.xml?raw';
 import activityMainXml from '../../android-project/app/src/main/res/layout/activity_main.xml?raw';
 import overlayBannerXml from '../../android-project/app/src/main/res/layout/overlay_confirm_banner.xml?raw';
 import mainActivityKt from '../../android-project/app/src/main/java/com/quickcall/manager/MainActivity.kt?raw';
@@ -211,7 +214,28 @@ export const ANDROID_PROJECT_FILES: AndroidProjectFile[] = [
     category: 'XML 리소스',
     language: 'xml',
     content: themesXml,
-    summary: 'Material 3 앱 테마',
+    summary: 'Material 3 앱 테마 및 Fold5 버튼/카드 공통 스타일',
+  },
+  {
+    path: 'app/src/main/res/drawable/bg_input_box.xml',
+    category: 'XML 리소스',
+    language: 'xml',
+    content: bgInputBoxXml,
+    summary: '둥근 모서리 입력창 배경 드로어블',
+  },
+  {
+    path: 'app/src/main/res/drawable/bg_version_badge.xml',
+    category: 'XML 리소스',
+    language: 'xml',
+    content: bgVersionBadgeXml,
+    summary: '다크 헤더 버전 배지 배경 드로어블',
+  },
+  {
+    path: 'app/src/main/res/drawable/bg_info_box.xml',
+    category: 'XML 리소스',
+    language: 'xml',
+    content: bgInfoBoxXml,
+    summary: '안내 콜아웃·설정 그룹 박스 배경 드로어블',
   },
   {
     path: 'app/build.gradle.kts',
