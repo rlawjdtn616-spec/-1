@@ -126,24 +126,43 @@ data class QuickCallUiState(
     val checkSoundTitle: String = "시스템 알림 설정 따름",
     val smallPriceSoundUri: String? = null,
     val smallPriceSoundTitle: String = "시스템 알림 설정 따름",
+    val urgentSoundIndex: Int = 0,
+    val urgentSoundRepeat: Int = 1,
+    val confirmSoundIndex: Int = 21,
+    val confirmSoundRepeat: Int = 1,
+    val smallSoundIndex: Int = 20,
+    val smallSoundRepeat: Int = 1,
     val urgentAlertStyle: UrgentAlertStyle = UrgentAlertStyle.PREMIUM_HUD,
     val urgentIntroEnabled: Boolean = true,
     val urgentScreenBandEnabled: Boolean = true,
     val urgentBandGlow: Float = 1.0f,
     val urgentDisplaySeconds: Int = 60,
+    val urgentCooldownSeconds: Int = 180,
     val urgentCalmMode: Boolean = false,
     val urgentAutoCaptureLearningEnabled: Boolean = true,
     val opticalBarEnabled: Boolean = true,
     val opticalPreset: String = "police_rb",
+    val opticalPattern: String = "police_rb",
+    val opticalFrameMode: String = "frame_plus",
+    val opticalFrameColor: String = "red",
+    val opticalLensEnabled: Boolean = true,
     val opticalLensStyle: String = "triangle",
+    val opticalLensStrobe: String = "sync",
+    val opticalLensColor: String = "auto",
+    val opticalCellFillMode: String = "pattern",
+    val opticalDotMatrix: String = "full",
+    val opticalStrobeSpeed: String = "urgent",
     val opticalHazardStripe: Boolean = false,
     val opticalBrightnessPct: Int = 130,
+    val opticalGlowPct: Int = 140,
+    val opticalSaturationPct: Int = 150,
     val opticalModuleMask: Int = 0b11111111,
     val dlCapturedCount: Int = 0,
     val dlTrainedSteps: Int = 0,
     val dlAccuracyPct: Int = 82,
     val dlLastBoostPoints: Int = 0,
     val dlLastCapturePath: String? = null,
+    val confidenceTestMode: String = "auto",
     val logs: List<DetectionLogEntry> = emptyList()
 )
 
@@ -180,10 +199,10 @@ enum class AlarmCategory {
 }
 
 object QuickCallStateRepository {
-    const val APP_VERSION = "1.8.5"
-    const val APP_VERSION_CODE = 14
+    const val APP_VERSION = "1.9.0"
+    const val APP_VERSION_CODE = 15
     const val VERSION_CHANGELOG_INLINE =
-        "페이지·배너별 컨트롤러 탭 전면 분리(OCR·필터/알람1·2·3/배너·LED/자동터치/권한·로그) · Fold5 스크롤 피로 제거"
+        "전문 알림음 40종 내장(반복재생) · 8모듈 LED 18패턴/프레임/16렌즈/실시간 미리보기 · 신뢰도·폭주 검증 패널 전면 이식"
 
     private val _uiState = MutableStateFlow(QuickCallUiState())
     val uiState: StateFlow<QuickCallUiState> = _uiState.asStateFlow()
@@ -565,23 +584,121 @@ object QuickCallStateRepository {
         }
     }
 
-    fun setOpticalPreset(preset: String) {
+    fun setCategorySoundIndex(category: AlarmCategory, soundIndex: Int, repeatCount: Int? = null) {
         _uiState.update { current ->
-            val next = current.copy(opticalPreset = preset)
-            val label = when (preset) {
-                "localizer" -> "로컬라이저"
-                "searchlight" -> "단색 탐조등"
-                "four_hazard" -> "4색 빗금"
-                else -> "경찰 적·청"
+            val name = com.quickcall.manager.sound.AlertSoundCatalog.displayName(soundIndex)
+            val next = when (category) {
+                AlarmCategory.URGENT -> current.copy(
+                    urgentSoundIndex = soundIndex,
+                    urgentSoundRepeat = repeatCount ?: current.urgentSoundRepeat,
+                    urgentSoundTitle = name
+                )
+                AlarmCategory.CHECK -> current.copy(
+                    confirmSoundIndex = soundIndex,
+                    confirmSoundRepeat = repeatCount ?: current.confirmSoundRepeat,
+                    checkSoundTitle = name
+                )
+                AlarmCategory.SMALL_PRICE -> current.copy(
+                    smallSoundIndex = soundIndex,
+                    smallSoundRepeat = repeatCount ?: current.smallSoundRepeat,
+                    smallPriceSoundTitle = name
+                )
             }
-            appendLogInternal(next, "8모듈 광학 바 패턴 변경: $label", isError = false)
+            val catLabel = when (category) {
+                AlarmCategory.URGENT -> "긴급알람"
+                AlarmCategory.CHECK -> "확인알람"
+                AlarmCategory.SMALL_PRICE -> "소액 퀵"
+            }
+            appendLogInternal(next, "$catLabel 전문 알림음 선택: $name", isError = false)
         }
     }
 
-    fun setOpticalLensStyle(style: String) {
+    fun setCategorySoundRepeat(category: AlarmCategory, repeatCount: Int) {
         _uiState.update { current ->
-            current.copy(opticalLensStyle = style)
+            when (category) {
+                AlarmCategory.URGENT -> current.copy(urgentSoundRepeat = repeatCount)
+                AlarmCategory.CHECK -> current.copy(confirmSoundRepeat = repeatCount)
+                AlarmCategory.SMALL_PRICE -> current.copy(smallSoundRepeat = repeatCount)
+            }
         }
+    }
+
+    fun setUrgentCooldownSeconds(seconds: Int) {
+        val clamped = seconds.coerceIn(10, 600)
+        _uiState.update { current -> current.copy(urgentCooldownSeconds = clamped) }
+    }
+
+    fun setConfidenceTestMode(mode: String) {
+        _uiState.update { current -> current.copy(confidenceTestMode = mode) }
+    }
+
+    fun setOpticalPreset(preset: String) {
+        _uiState.update { current ->
+            val nextPattern = when (preset) {
+                "steady_all" -> "steady_all"
+                "localizer" -> "localizer"
+                "searchlight" -> "solid_hold"
+                "four_hazard" -> "alt_4color"
+                "laser_scan" -> "laser_scan"
+                else -> "police_rb"
+            }
+            val nextHazard = preset == "four_hazard" || current.opticalHazardStripe
+            val next = current.copy(
+                opticalPreset = preset,
+                opticalPattern = nextPattern,
+                opticalHazardStripe = nextHazard,
+                opticalModuleMask = 0b11111111
+            )
+            val label = when (preset) {
+                "steady_all" -> "전체 8모듈 상시"
+                "localizer" -> "로컬라이저"
+                "searchlight" -> "단색 탐조등"
+                "four_hazard" -> "4색 빗금"
+                "laser_scan" -> "레이저 스캔"
+                else -> "경찰 적·청"
+            }
+            appendLogInternal(next, "8모듈 광학 바 프리셋 변경: $label", isError = false)
+        }
+    }
+
+    fun setOpticalPattern(pattern: String) {
+        _uiState.update { current -> current.copy(opticalPattern = pattern) }
+    }
+
+    fun setOpticalFrameMode(mode: String) {
+        _uiState.update { current -> current.copy(opticalFrameMode = mode) }
+    }
+
+    fun setOpticalFrameColor(color: String) {
+        _uiState.update { current -> current.copy(opticalFrameColor = color) }
+    }
+
+    fun setOpticalLensEnabled(enabled: Boolean) {
+        _uiState.update { current -> current.copy(opticalLensEnabled = enabled) }
+    }
+
+    fun setOpticalLensStyle(style: String) {
+        _uiState.update { current -> current.copy(opticalLensStyle = style, opticalLensEnabled = true) }
+    }
+
+    fun setOpticalLensStrobe(strobe: String) {
+        _uiState.update { current -> current.copy(opticalLensStrobe = strobe) }
+    }
+
+    fun setOpticalLensColor(color: String) {
+        _uiState.update { current -> current.copy(opticalLensColor = color) }
+    }
+
+    fun setOpticalCellFillMode(mode: String) {
+        _uiState.update { current -> current.copy(opticalCellFillMode = mode) }
+    }
+
+    fun setOpticalDotMatrix(mode: String) {
+        _uiState.update { current -> current.copy(opticalDotMatrix = mode) }
+    }
+
+    fun setOpticalStrobeSpeed(speed: String) {
+        _uiState.update { current -> current.copy(opticalStrobeSpeed = speed) }
     }
 
     fun setOpticalHazardStripe(enabled: Boolean) {
@@ -593,8 +710,28 @@ object QuickCallStateRepository {
 
     fun setOpticalBrightnessPct(pct: Int) {
         val clamped = pct.coerceIn(80, 200)
+        _uiState.update { current -> current.copy(opticalBrightnessPct = clamped) }
+    }
+
+    fun setOpticalGlowPct(pct: Int) {
+        val clamped = pct.coerceIn(60, 220)
+        _uiState.update { current -> current.copy(opticalGlowPct = clamped) }
+    }
+
+    fun setOpticalSaturationPct(pct: Int) {
+        val clamped = pct.coerceIn(100, 200)
+        _uiState.update { current -> current.copy(opticalSaturationPct = clamped) }
+    }
+
+    fun setOpticalModuleMask(mask: Int) {
+        _uiState.update { current -> current.copy(opticalModuleMask = mask and 0b11111111) }
+    }
+
+    fun toggleOpticalModuleBit(index: Int) {
+        if (index !in 0..7) return
         _uiState.update { current ->
-            current.copy(opticalBrightnessPct = clamped)
+            val bit = 1 shl index
+            current.copy(opticalModuleMask = current.opticalModuleMask xor bit)
         }
     }
 
@@ -668,9 +805,28 @@ object QuickCallStateRepository {
         urgentFloodMaxInWindow: Int = 2,
         opticalBarEnabled: Boolean = true,
         opticalPreset: String = "police_rb",
+        opticalPattern: String = "police_rb",
+        opticalFrameMode: String = "frame_plus",
+        opticalFrameColor: String = "red",
+        opticalLensEnabled: Boolean = true,
         opticalLensStyle: String = "triangle",
+        opticalLensStrobe: String = "sync",
+        opticalLensColor: String = "auto",
+        opticalCellFillMode: String = "pattern",
+        opticalDotMatrix: String = "full",
+        opticalStrobeSpeed: String = "urgent",
         opticalHazardStripe: Boolean = false,
-        opticalBrightnessPct: Int = 130
+        opticalBrightnessPct: Int = 130,
+        opticalGlowPct: Int = 140,
+        opticalSaturationPct: Int = 150,
+        opticalModuleMask: Int = 0b11111111,
+        urgentSoundIndex: Int = 0,
+        urgentSoundRepeat: Int = 1,
+        confirmSoundIndex: Int = 21,
+        confirmSoundRepeat: Int = 1,
+        smallSoundIndex: Int = 20,
+        smallSoundRepeat: Int = 1,
+        urgentCooldownSeconds: Int = 180
     ) {
         val safeCooldown = urgentFloodCooldownMs.coerceIn(500L, 15_000L)
         val safeMax = urgentFloodMaxInWindow.coerceIn(1, 10)
@@ -725,18 +881,37 @@ object QuickCallStateRepository {
                 checkSoundTitle = checkSoundTitle.ifBlank { "시스템 알림 설정 따름" },
                 smallPriceSoundUri = smallPriceSoundUri,
                 smallPriceSoundTitle = smallPriceSoundTitle.ifBlank { "시스템 알림 설정 따름" },
+                urgentSoundIndex = urgentSoundIndex,
+                urgentSoundRepeat = urgentSoundRepeat,
+                confirmSoundIndex = confirmSoundIndex,
+                confirmSoundRepeat = confirmSoundRepeat,
+                smallSoundIndex = smallSoundIndex,
+                smallSoundRepeat = smallSoundRepeat,
                 urgentAlertStyle = urgentAlertStyle,
                 urgentIntroEnabled = urgentIntroEnabled,
                 urgentScreenBandEnabled = urgentScreenBandEnabled,
                 urgentBandGlow = urgentBandGlow.coerceIn(0.2f, 1.0f),
                 urgentDisplaySeconds = urgentDisplaySeconds.coerceIn(5, 180),
+                urgentCooldownSeconds = urgentCooldownSeconds.coerceIn(10, 600),
                 urgentCalmMode = urgentCalmMode,
                 urgentAutoCaptureLearningEnabled = urgentAutoCaptureLearningEnabled,
                 opticalBarEnabled = opticalBarEnabled,
                 opticalPreset = opticalPreset.ifBlank { "police_rb" },
+                opticalPattern = opticalPattern.ifBlank { "police_rb" },
+                opticalFrameMode = opticalFrameMode.ifBlank { "frame_plus" },
+                opticalFrameColor = opticalFrameColor.ifBlank { "red" },
+                opticalLensEnabled = opticalLensEnabled,
                 opticalLensStyle = opticalLensStyle.ifBlank { "triangle" },
+                opticalLensStrobe = opticalLensStrobe.ifBlank { "sync" },
+                opticalLensColor = opticalLensColor.ifBlank { "auto" },
+                opticalCellFillMode = opticalCellFillMode.ifBlank { "pattern" },
+                opticalDotMatrix = opticalDotMatrix.ifBlank { "full" },
+                opticalStrobeSpeed = opticalStrobeSpeed.ifBlank { "urgent" },
                 opticalHazardStripe = opticalHazardStripe,
                 opticalBrightnessPct = opticalBrightnessPct.coerceIn(80, 200),
+                opticalGlowPct = opticalGlowPct.coerceIn(60, 220),
+                opticalSaturationPct = opticalSaturationPct.coerceIn(100, 200),
+                opticalModuleMask = opticalModuleMask and 0b11111111,
                 autoTouchStatusMessage = if (autoTouchEnabled) {
                     AUTO_TOUCH_WAITING_MSG
                 } else {

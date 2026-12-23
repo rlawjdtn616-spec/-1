@@ -23,9 +23,11 @@ import buttonDetectorKt from '../../android-project/app/src/main/java/com/quickc
 import foldDisplayMonitorKt from '../../android-project/app/src/main/java/com/quickcall/manager/ocr/FoldDisplayMonitor.kt?raw';
 import screenCaptureServiceKt from '../../android-project/app/src/main/java/com/quickcall/manager/ocr/ScreenCaptureOcrService.kt?raw';
 import soundPlayerKt from '../../android-project/app/src/main/java/com/quickcall/manager/sound/SoundPlayer.kt?raw';
+import alertSoundCatalogKt from '../../android-project/app/src/main/java/com/quickcall/manager/sound/AlertSoundCatalog.kt?raw';
 import autoAcceptEvaluatorKt from '../../android-project/app/src/main/java/com/quickcall/manager/ocr/AutoAcceptEvaluator.kt?raw';
 import accessibilityServiceKt from '../../android-project/app/src/main/java/com/quickcall/manager/accessibility/QuickCallAccessibilityService.kt?raw';
 import bannerSpecRendererKt from '../../android-project/app/src/main/java/com/quickcall/manager/accessibility/BannerSpecRenderer.kt?raw';
+import liveOpticalPreviewViewKt from '../../android-project/app/src/main/java/com/quickcall/manager/accessibility/LiveOpticalPreviewView.kt?raw';
 import alertFilterGateKt from '../../android-project/app/src/main/java/com/quickcall/manager/alert/AlertFilterGate.kt?raw';
 import alertSampleLoggerKt from '../../android-project/app/src/main/java/com/quickcall/manager/alert/AlertSampleLogger.kt?raw';
 import orderDeepLearningEngineKt from '../../android-project/app/src/main/java/com/quickcall/manager/alert/OrderDeepLearningEngine.kt?raw';
@@ -116,14 +118,28 @@ export const ANDROID_PROJECT_FILES: AndroidProjectFile[] = [
     category: 'Kotlin 소스',
     language: 'kotlin',
     content: soundPlayerKt,
-    summary: '오디오 덕킹(내비/음악 볼륨 자동 축소), 긴급/확인 우선순위 큐, 한국어 TTS 음성 안내',
+    summary: '오디오 덕킹, 긴급/확인 우선순위 큐, 오프라인 40종 WAV 반복 재생, 미리듣기/정지, 한국어 TTS',
+  },
+  {
+    path: 'app/src/main/java/com/quickcall/manager/sound/AlertSoundCatalog.kt',
+    category: 'Kotlin 소스',
+    language: 'kotlin',
+    content: alertSoundCatalogKt,
+    summary: '전문화 알림음 40종 오프라인 WAV 카탈로그 (전자경보·더블비프·단타·프리미엄 4×10종)',
   },
   {
     path: 'app/src/main/java/com/quickcall/manager/accessibility/BannerSpecRenderer.kt',
     category: 'Kotlin 소스',
     language: 'kotlin',
     content: bannerSpecRendererKt,
-    summary: '사이버펑크 디스토피아 밀리터리 HUD 배너 렌더러 (14dp 챔퍼·격자·스캔라인·5-bar 신뢰도 미터)',
+    summary: '긴급/적색경보/확인/소액/불확실 배너 + 8모듈 광학 LED 바(18패턴·16렌즈·프레임·채움·도트) 렌더러',
+  },
+  {
+    path: 'app/src/main/java/com/quickcall/manager/accessibility/LiveOpticalPreviewView.kt',
+    category: 'Kotlin 소스',
+    language: 'kotlin',
+    content: liveOpticalPreviewViewKt,
+    summary: '설정 화면 배너·LED 탭 내부 임베디드 실시간 8모듈 광학 LED 프리뷰 뷰',
   },
   {
     path: 'app/src/main/java/com/quickcall/manager/alert/AlertFilterGate.kt',

@@ -6,15 +6,27 @@ export interface VersionHistoryEntry {
   summaryInline: string;
 }
 
-export const APP_VERSION = '1.8.5';
-export const APP_VERSION_CODE = 14;
+export const APP_VERSION = '1.9.0';
+export const APP_VERSION_CODE = 15;
 export const APK_LATEST_FILENAME = `QuickCallManager-v${APP_VERSION}-debug.apk`;
 export const ZIP_LATEST_FILENAME = `QuickCallManager_v${APP_VERSION}_GalaxyZFold5.zip`;
 
 export const VERSION_CHANGELOG_INLINE =
-  '컨트롤러 페이지·배너별 탭 전면 분리(스크롤 피로 제거) · 알람1·2·3/광학바/렌즈/알림음/딥러닝 개별 페이지 · 모바일 버튼 잘림 보정';
+  '전문화 알림음 40종 오프라인 내장 · 실시간 8모듈 광학 LED 프리뷰(18패턴·16렌즈·프레임·채움·도트·M1~M8) · 배너별 테스트 발령 · 표본 로거 내보내기';
 
 export const VERSION_HISTORY: VersionHistoryEntry[] = [
+  {
+    version: '1.9.0',
+    versionCode: 15,
+    date: '2026-12-23',
+    summaryInline: VERSION_CHANGELOG_INLINE,
+    changes: [
+      '웹 시뮬레이터의 전문화 WAV 알림음 40종(5.43MB) 전체를 Android 앱 assets/alert_sounds/에 오프라인 내장 및 AlertSoundCatalog.kt·SoundPlayer.kt 반복 재생(1·2·3·5·10·연속)·미리듣기/정지 엔진 연동',
+      'BannerSpecRenderer 광학 라이트바 엔진 전면 업그레이드: 18종 발광 패턴, 4종 프레임 모드, 9종 프레임 색상, 16종 Canvas 경고 렌즈 기호, 5종 렌즈 점멸, 8종 렌즈 색상, 5종 셀 채움, 6종 도트 매트릭스, 4종 점멸 속도, 휘도·빛번짐·채도 보정, M1~M8 개별 모듈 마스크 적용',
+      '설정 화면(배너·LED 탭) 내부에 LiveOpticalPreviewView 실시간 애니메이션 프리뷰 임베드 및 모든 세부 옵션·슬라이더·40종 알림음 선택 다이얼로그 연결',
+      '배너별 개별 테스트 발령(프리미엄 HUD / 적색경보 카드 / 확인 배너 / 소액 배너 / 불확실 무음 배너), 쿨다운 주기 설정, AlertSampleLogger 온디바이스 표본 JSON 내보내기 및 초기화 기능 추가',
+    ],
+  },
   {
     version: '1.8.5',
     versionCode: 14,

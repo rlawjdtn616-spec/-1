@@ -57,7 +57,7 @@
                         android:background="@drawable/bg_version_badge"
                         android:paddingHorizontal="10dp"
                         android:paddingVertical="4dp"
-                        android:text="v1.8.5"
+                        android:text="v1.9.0"
                         android:textColor="@color/qc_header_accent"
                         android:textSize="12sp"
                         android:textStyle="bold" />
@@ -69,7 +69,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:lineSpacingExtra="2dp"
-                    android:text="v1.8.5 기록: 페이지·배너별 컨트롤러 탭 분리(OCR·필터/알람1·2·3/배너·LED/자동터치/권한·로그) · Fold5 스크롤 피로 제거"
+                    android:text="v1.9.0 기록: 전문화 알림음 40종 오프라인 내장 · 실시간 8모듈 광학 LED 프리뷰(18패턴·16렌즈·M1~M8) · 배너별 개별 테스트 · 표본 로거 내보내기"
                     android:textColor="#BAE6FD"
                     android:textSize="12sp" />
 
@@ -1741,6 +1741,382 @@
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnOptSteadyAll"
+                            style="@style/Widget.QuickCall.Button.Outlined"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="전체 상시"
+                            android:textSize="12.5sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnOptLaserScan"
+                            style="@style/Widget.QuickCall.Button.Outlined"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:text="레이저 스캔"
+                            android:textSize="12.5sp" />
+                    </LinearLayout>
+
+                    <!-- 실시간 임베디드 8모듈 광학 LED 프리뷰 -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:background="#04060C"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="8dp"
+                        android:paddingVertical="8dp">
+
+                        <TextView
+                            android:id="@+id/tvOpticalPreviewCaption"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="4dp"
+                            android:text="LIVE OPTICAL LED · M1~M8 실시간 출력"
+                            android:textColor="#94A3B8"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold" />
+
+                        <com.quickcall.manager.accessibility.LiveOpticalPreviewView
+                            android:id="@+id/liveOpticalPreview"
+                            android:layout_width="match_parent"
+                            android:layout_height="68dp" />
+                    </LinearLayout>
+
+                    <!-- M1~M8 개별 모듈 ON/OFF 토글 (4x2 안전 그리드) -->
+                    <TextView
+                        android:id="@+id/tvOpticalMaskLabel"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="개별 모듈 토글 (M1~M8 모두 활성)"
+                        android:textColor="@color/qc_text_secondary"
+                        android:textSize="11.5sp"
+                        android:textStyle="bold" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnOptMod1"
+                            style="@style/Widget.QuickCall.Button.Outlined"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:minHeight="38dp"
+                            android:paddingHorizontal="2dp"
+                            android:text="M1"
+                            android:textSize="11.5sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnOptMod2"
+                            style="@style/Widget.QuickCall.Button.Outlined"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="4dp"
+                            android:layout_weight="1"
+                            android:minHeight="38dp"
+                            android:paddingHorizontal="2dp"
+                            android:text="M2"
+                            android:textSize="11.5sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnOptMod3"
+                            style="@style/Widget.QuickCall.Button.Outlined"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="4dp"
+                            android:layout_weight="1"
+                            android:minHeight="38dp"
+                            android:paddingHorizontal="2dp"
+                            android:text="M3"
+                            android:textSize="11.5sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnOptMod4"
+                            style="@style/Widget.QuickCall.Button.Outlined"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="4dp"
+                            android:layout_weight="1"
+                            android:minHeight="38dp"
+                            android:paddingHorizontal="2dp"
+                            android:text="M4"
+                            android:textSize="11.5sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnOptMod5"
+                            style="@style/Widget.QuickCall.Button.Outlined"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:minHeight="38dp"
+                            android:paddingHorizontal="2dp"
+                            android:text="M5"
+                            android:textSize="11.5sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnOptMod6"
+                            style="@style/Widget.QuickCall.Button.Outlined"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="4dp"
+                            android:layout_weight="1"
+                            android:minHeight="38dp"
+                            android:paddingHorizontal="2dp"
+                            android:text="M6"
+                            android:textSize="11.5sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnOptMod7"
+                            style="@style/Widget.QuickCall.Button.Outlined"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="4dp"
+                            android:layout_weight="1"
+                            android:minHeight="38dp"
+                            android:paddingHorizontal="2dp"
+                            android:text="M7"
+                            android:textSize="11.5sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnOptMod8"
+                            style="@style/Widget.QuickCall.Button.Outlined"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="4dp"
+                            android:layout_weight="1"
+                            android:minHeight="38dp"
+                            android:paddingHorizontal="2dp"
+                            android:text="M8"
+                            android:textSize="11.5sp" />
+                    </LinearLayout>
+
+                    <!-- 세부 광학 설정 (패턴 18종 · 프레임 4종 · 색상 9종 · 렌즈 16종 · 점멸 · 채움 · 도트 · 속도) -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnOptPatternPicker"
+                            style="@style/Widget.QuickCall.Button.Outlined"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="패턴(18): 경찰"
+                            android:textSize="11.5sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnOptSpeedPicker"
+                            style="@style/Widget.QuickCall.Button.Outlined"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:layout_weight="1"
+                            android:text="속도: 긴급"
+                            android:textSize="11.5sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnOptFrameModePicker"
+                            style="@style/Widget.QuickCall.Button.Outlined"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="프레임: 동시"
+                            android:textSize="11.5sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnOptFrameColorPicker"
+                            style="@style/Widget.QuickCall.Button.Outlined"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:layout_weight="1"
+                            android:text="프레임색: 레드"
+                            android:textSize="11.5sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="8dp"
+                            android:layout_weight="1"
+                            android:text="중앙 경고 렌즈 기호 표시 (16종)"
+                            android:textColor="@color/qc_text_secondary"
+                            android:textSize="12sp" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchOpticalLensEnabled"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:checked="true" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnOptLensStylePicker"
+                            style="@style/Widget.QuickCall.Button.Outlined"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="기호(16): 삼각"
+                            android:textSize="11.5sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnOptLensStrobePicker"
+                            style="@style/Widget.QuickCall.Button.Outlined"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:layout_weight="1"
+                            android:text="점멸: 연동"
+                            android:textSize="11.5sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnOptLensColorPicker"
+                            style="@style/Widget.QuickCall.Button.Outlined"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="기호색: 자동"
+                            android:textSize="11.5sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnOptCellFillPicker"
+                            style="@style/Widget.QuickCall.Button.Outlined"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:layout_weight="1"
+                            android:text="채움: 패턴"
+                            android:textSize="11.5sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnOptDotMatrixPicker"
+                            style="@style/Widget.QuickCall.Button.Outlined"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="도트: 최대상시"
+                            android:textSize="11.5sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnUrgentCooldownCycle"
+                            style="@style/Widget.QuickCall.Button.Outlined"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:layout_weight="1"
+                            android:text="쿨다운: 180초"
+                            android:textSize="11.5sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvOptBrightLabel"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="광학 바 휘도(밝기): 130%"
+                        android:textColor="@color/qc_text_secondary"
+                        android:textSize="11.5sp"
+                        android:textStyle="bold" />
+
+                    <SeekBar
+                        android:id="@+id/seekOptBrightness"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:max="120"
+                        android:progress="50" />
+
+                    <TextView
+                        android:id="@+id/tvOptGlowLabel"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="빛 번짐(발산 강도): 140%"
+                        android:textColor="@color/qc_text_secondary"
+                        android:textSize="11.5sp"
+                        android:textStyle="bold" />
+
+                    <SeekBar
+                        android:id="@+id/seekOptGlow"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:max="160"
+                        android:progress="80" />
+
+                    <TextView
+                        android:id="@+id/tvOptSatLabel"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="색 채도 보정: 150%"
+                        android:textColor="@color/qc_text_secondary"
+                        android:textSize="11.5sp"
+                        android:textStyle="bold" />
+
+                    <SeekBar
+                        android:id="@+id/seekOptSaturation"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:max="100"
+                        android:progress="50" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
@@ -1762,6 +2138,137 @@
                     </LinearLayout>
                 </LinearLayout>
 
+                <!-- 1-B3. 전문화 오프라인 알림음 40종 센터 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_info_box"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="전문화 알림음 40종 (오프라인 내장)"
+                        android:textColor="@color/qc_primary"
+                        android:textSize="13.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="네트워크 없이 즉시 재생되는 고출력 WAV 40종을 카테고리·반복횟수별로 지정합니다."
+                        android:textColor="@color/qc_text_secondary"
+                        android:textSize="11.5sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnPickUrgentSound40"
+                            style="@style/Widget.QuickCall.Button.Outlined"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1.5"
+                            android:text="긴급음: 선택"
+                            android:textSize="11.5sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnUrgentSoundRepeat"
+                            style="@style/Widget.QuickCall.Button.Outlined"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:layout_weight="0.8"
+                            android:text="1회"
+                            android:textSize="11.5sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnPickConfirmSound40"
+                            style="@style/Widget.QuickCall.Button.Outlined"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1.5"
+                            android:text="확인음: 선택"
+                            android:textSize="11.5sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnConfirmSoundRepeat"
+                            style="@style/Widget.QuickCall.Button.Outlined"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:layout_weight="0.8"
+                            android:text="1회"
+                            android:textSize="11.5sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnPickSmallSound40"
+                            style="@style/Widget.QuickCall.Button.Outlined"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1.5"
+                            android:text="소액음: 선택"
+                            android:textSize="11.5sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnSmallSoundRepeat"
+                            style="@style/Widget.QuickCall.Button.Outlined"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:layout_weight="0.8"
+                            android:text="1회"
+                            android:textSize="11.5sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnTestAlertSound"
+                            style="@style/Widget.QuickCall.Button.Outlined"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="긴급음 미리듣기"
+                            android:textSize="12sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnStopAlertSound"
+                            style="@style/Widget.QuickCall.Button.Outlined"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:text="소리 정지"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- 배너별 개별 테스트 발령 -->
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnTestUrgentAlert"
                     style="@style/Widget.QuickCall.Button.DangerFilled"
@@ -1772,6 +2279,60 @@
                     android:text="긴급 경보 테스트 발령"
                     android:textSize="14sp"
                     android:textStyle="bold" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnTestRedAlertCard"
+                        style="@style/Widget.QuickCall.Button.Outlined"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="적색경보 카드"
+                        android:textColor="@color/qc_danger"
+                        android:textSize="12sp"
+                        app:strokeColor="@color/qc_danger" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnTestConfirmBanner"
+                        style="@style/Widget.QuickCall.Button.Outlined"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:text="확인 배너"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnTestMicroBanner"
+                        style="@style/Widget.QuickCall.Button.Outlined"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="소액 배너"
+                        android:textSize="12sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnTestLowConfidence"
+                        style="@style/Widget.QuickCall.Button.Outlined"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:text="불확실(무음)"
+                        android:textSize="12sp" />
+                </LinearLayout>
 
                 <!-- 1-C. 온디바이스 딥러닝 -->
                 <View
@@ -1821,6 +2382,48 @@
                     android:layout_marginTop="8dp"
                     android:text="딥러닝 학습·캡처 초기화"
                     android:textSize="12sp" />
+
+                <!-- 1-D. 필터 게이트 & 온디바이스 표본 로거 -->
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginVertical="12dp"
+                    android:background="@color/qc_border_subtle" />
+
+                <TextView
+                    android:id="@+id/tvFilterGateSummary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:lineSpacingExtra="2dp"
+                    android:text="필터 게이트 표본: 0건 · 50건 누적 시 임계치 조정 제안 (자동 적용 안 함)"
+                    android:textColor="@color/qc_text_secondary"
+                    android:textSize="11.5sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnExportSampleLog"
+                        style="@style/Widget.QuickCall.Button.Outlined"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="표본 JSON 내보내기"
+                        android:textSize="11.5sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnResetSampleLog"
+                        style="@style/Widget.QuickCall.Button.Outlined"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:text="표본 초기화"
+                        android:textSize="11.5sp" />
+                </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 

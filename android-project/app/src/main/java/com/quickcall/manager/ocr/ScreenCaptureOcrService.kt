@@ -836,7 +836,9 @@ class ScreenCaptureOcrService : Service() {
             ttsEnabled = uiState.ttsEnabled,
             soundEnabled = uiState.urgentSoundEnabled,
             customSoundUri = uiState.urgentSoundUri,
-            channelId = CHANNEL_ID_ALERT_V2
+            channelId = CHANNEL_ID_ALERT_V2,
+            soundIndex = uiState.urgentSoundIndex,
+            repeatCount = uiState.urgentSoundRepeat
         )
 
         val priceLabel = primaryPriceWon?.let { PriceParser.formatWon(it) } ?: "단가 미인식"
@@ -901,7 +903,9 @@ class ScreenCaptureOcrService : Service() {
                 customSoundUri = uiState.checkSoundUri,
                 channelId = CHANNEL_ID_CHECK_ALERT_V2,
                 vibrateOnly = vibrateOnly,
-                silentBannerOnly = false
+                silentBannerOnly = false,
+                soundIndex = uiState.confirmSoundIndex,
+                repeatCount = uiState.confirmSoundRepeat
             )
         }
 
@@ -953,7 +957,9 @@ class ScreenCaptureOcrService : Service() {
                 customSoundUri = uiState.smallPriceSoundUri,
                 channelId = CHANNEL_ID_SMALL_PRICE_ALERT_V2,
                 vibrateOnly = vibrateOnly,
-                silentBannerOnly = false
+                silentBannerOnly = false,
+                soundIndex = uiState.smallSoundIndex,
+                repeatCount = uiState.smallSoundRepeat
             )
         }
 

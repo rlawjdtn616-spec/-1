@@ -532,9 +532,28 @@ class QuickCallAccessibilityService : AccessibilityService() {
             val savedFloodMax = prefs.getInt("urgent_flood_max_in_window", 2)
             val savedOptEnabled = prefs.getBoolean("optical_bar_enabled", true)
             val savedOptPreset = prefs.getString("optical_preset", "police_rb") ?: "police_rb"
+            val savedOptPattern = prefs.getString("optical_pattern", "police_rb") ?: "police_rb"
+            val savedOptFrameMode = prefs.getString("optical_frame_mode", "frame_plus") ?: "frame_plus"
+            val savedOptFrameColor = prefs.getString("optical_frame_color", "red") ?: "red"
+            val savedOptLensEnabled = prefs.getBoolean("optical_lens_enabled", true)
             val savedOptLens = prefs.getString("optical_lens_style", "triangle") ?: "triangle"
+            val savedOptLensStrobe = prefs.getString("optical_lens_strobe", "sync") ?: "sync"
+            val savedOptLensColor = prefs.getString("optical_lens_color", "auto") ?: "auto"
+            val savedOptCellFill = prefs.getString("optical_cell_fill_mode", "pattern") ?: "pattern"
+            val savedOptDotMatrix = prefs.getString("optical_dot_matrix", "full") ?: "full"
+            val savedOptStrobeSpeed = prefs.getString("optical_strobe_speed", "urgent") ?: "urgent"
             val savedOptHazard = prefs.getBoolean("optical_hazard_stripe", false)
             val savedOptBright = prefs.getInt("optical_brightness_pct", 130).coerceIn(80, 200)
+            val savedOptGlow = prefs.getInt("optical_glow_pct", 140).coerceIn(60, 220)
+            val savedOptSat = prefs.getInt("optical_saturation_pct", 150).coerceIn(100, 200)
+            val savedOptMask = prefs.getInt("optical_module_mask", 0b11111111) and 0b11111111
+            val savedUrgentSoundIdx = prefs.getInt("urgent_sound_index", 0)
+            val savedUrgentSoundRep = prefs.getInt("urgent_sound_repeat", 1)
+            val savedConfirmSoundIdx = prefs.getInt("confirm_sound_index", 21)
+            val savedConfirmSoundRep = prefs.getInt("confirm_sound_repeat", 1)
+            val savedSmallSoundIdx = prefs.getInt("small_sound_index", 20)
+            val savedSmallSoundRep = prefs.getInt("small_sound_repeat", 1)
+            val savedUrgentCooldownSec = prefs.getInt("urgent_cooldown_seconds", 180).coerceIn(10, 600)
 
             QuickCallStateRepository.restoreFilterSelection(
                 quickTypes = savedTypes,
@@ -586,9 +605,28 @@ class QuickCallAccessibilityService : AccessibilityService() {
                 urgentFloodMaxInWindow = savedFloodMax,
                 opticalBarEnabled = savedOptEnabled,
                 opticalPreset = savedOptPreset,
+                opticalPattern = savedOptPattern,
+                opticalFrameMode = savedOptFrameMode,
+                opticalFrameColor = savedOptFrameColor,
+                opticalLensEnabled = savedOptLensEnabled,
                 opticalLensStyle = savedOptLens,
+                opticalLensStrobe = savedOptLensStrobe,
+                opticalLensColor = savedOptLensColor,
+                opticalCellFillMode = savedOptCellFill,
+                opticalDotMatrix = savedOptDotMatrix,
+                opticalStrobeSpeed = savedOptStrobeSpeed,
                 opticalHazardStripe = savedOptHazard,
-                opticalBrightnessPct = savedOptBright
+                opticalBrightnessPct = savedOptBright,
+                opticalGlowPct = savedOptGlow,
+                opticalSaturationPct = savedOptSat,
+                opticalModuleMask = savedOptMask,
+                urgentSoundIndex = savedUrgentSoundIdx,
+                urgentSoundRepeat = savedUrgentSoundRep,
+                confirmSoundIndex = savedConfirmSoundIdx,
+                confirmSoundRepeat = savedConfirmSoundRep,
+                smallSoundIndex = savedSmallSoundIdx,
+                smallSoundRepeat = savedSmallSoundRep,
+                urgentCooldownSeconds = savedUrgentCooldownSec
             )
         }
     }
@@ -2559,7 +2597,8 @@ class QuickCallAccessibilityService : AccessibilityService() {
 
     fun showSpecBanner(
         data: BannerSpecRenderer.SpecBannerData,
-        durationMs: Long = 60_000L
+        durationMs: Long = 60_000L,
+        styleOverride: UrgentAlertStyle? = null
     ) {
         mainHandler.post {
             if (!ensureTopHudAndAlertContainer()) return@post
@@ -2576,7 +2615,7 @@ class QuickCallAccessibilityService : AccessibilityService() {
                 else -> durationMs.coerceAtLeast(15_000L)
             }
             val urgentCfg = BannerSpecRenderer.UrgentVisualConfig(
-                style = uiState.urgentAlertStyle,
+                style = styleOverride ?: uiState.urgentAlertStyle,
                 introEnabled = uiState.urgentIntroEnabled,
                 screenBandEnabled = uiState.urgentScreenBandEnabled,
                 bandGlow = uiState.urgentBandGlow,
@@ -2584,12 +2623,23 @@ class QuickCallAccessibilityService : AccessibilityService() {
                 calmMode = uiState.urgentCalmMode,
                 opticalBarEnabled = uiState.opticalBarEnabled,
                 opticalPreset = uiState.opticalPreset,
+                opticalPattern = uiState.opticalPattern,
+                opticalFrameMode = uiState.opticalFrameMode,
+                opticalFrameColor = uiState.opticalFrameColor,
+                opticalLensEnabled = uiState.opticalLensEnabled,
                 opticalLensStyle = uiState.opticalLensStyle,
+                opticalLensStrobe = uiState.opticalLensStrobe,
+                opticalLensColor = uiState.opticalLensColor,
+                opticalCellFillMode = uiState.opticalCellFillMode,
+                opticalDotMatrix = uiState.opticalDotMatrix,
+                opticalStrobeSpeed = uiState.opticalStrobeSpeed,
                 opticalHazardStripe = uiState.opticalHazardStripe,
                 opticalBrightnessPct = uiState.opticalBrightnessPct,
+                opticalGlowPct = uiState.opticalGlowPct,
+                opticalSaturationPct = uiState.opticalSaturationPct,
                 opticalModuleMask = uiState.opticalModuleMask,
                 soundTitle = uiState.urgentSoundTitle.ifBlank { "시스템 알림 설정 따름" },
-                cooldownSeconds = 180
+                cooldownSeconds = uiState.urgentCooldownSeconds.coerceIn(10, 600)
             )
 
             // 동일 오더+동일 배너 종류는 갱신, 서로 다른 오더는 캐러셀 페이지로 누적 관리
@@ -2798,6 +2848,109 @@ class QuickCallAccessibilityService : AccessibilityService() {
             isOcrSource = false,
             emitOverlayBanner = false
         )
+    }
+
+    /**
+     * 설정 화면에서 각 배너 디자인(적색경보 카드/확인/소액/신뢰도 낮음)을 개별 시험 발령한다.
+     */
+    fun triggerTestBanner(kind: BannerSpecRenderer.BannerKind, styleOverride: UrgentAlertStyle? = null) {
+        val now = System.currentTimeMillis()
+        val uiState = QuickCallStateRepository.uiState.value
+        val stats = OrderDeepLearningEngine.getStats()
+        when (kind) {
+            BannerSpecRenderer.BannerKind.URGENT -> {
+                val testPrice = 36_800
+                showSpecBanner(
+                    BannerSpecRenderer.SpecBannerData(
+                        id = "test_urgent_$now",
+                        orderId = "test_urgent_$now",
+                        kind = BannerSpecRenderer.BannerKind.URGENT,
+                        priceWon = testPrice,
+                        typeCargoLine = "급송 · 소형",
+                        metaPrefix = "SRC",
+                        metaText = if (styleOverride == UrgentAlertStyle.RED_ALERT_CARD) "적색경보 카드 · 테스트 발령" else "수락버튼 단가 · 테스트 발령",
+                        confidenceScore = (92 + stats.lastBoostPoints).coerceIn(85, 99),
+                        confidenceGrade = AlertFilterGate.ConfidenceGrade.HIGH,
+                        dlBoostPoints = stats.lastBoostPoints
+                    ),
+                    styleOverride = styleOverride
+                )
+                triggerStandaloneAlert(
+                    summaryLabel = "급송 · 소형 (테스트)",
+                    primaryPriceWon = testPrice,
+                    isOcrSource = false,
+                    emitOverlayBanner = false
+                )
+            }
+            BannerSpecRenderer.BannerKind.CONFIRM -> {
+                showSpecBanner(
+                    BannerSpecRenderer.SpecBannerData(
+                        id = "test_confirm_$now",
+                        orderId = "test_confirm_$now",
+                        kind = BannerSpecRenderer.BannerKind.CONFIRM,
+                        priceWon = 18_500,
+                        typeCargoLine = "일반 · 소형 (테스트)",
+                        metaPrefix = "MATCH",
+                        metaText = "검색어 조건 일치 · 확인 알림 테스트",
+                        confidenceScore = 88,
+                        confidenceGrade = AlertFilterGate.ConfidenceGrade.HIGH
+                    )
+                )
+                SoundPlayer.enqueueCheckAlert(
+                    context = applicationContext,
+                    reasonText = "확인 알림 테스트",
+                    ttsEnabled = uiState.ttsEnabled,
+                    soundEnabled = uiState.checkSoundEnabled,
+                    customSoundUri = uiState.checkSoundUri,
+                    channelId = CHANNEL_ID_CHECK_ALERT_V2,
+                    soundIndex = uiState.confirmSoundIndex,
+                    repeatCount = uiState.confirmSoundRepeat
+                )
+            }
+            BannerSpecRenderer.BannerKind.MICRO -> {
+                showSpecBanner(
+                    BannerSpecRenderer.SpecBannerData(
+                        id = "test_micro_$now",
+                        orderId = "test_micro_$now",
+                        kind = BannerSpecRenderer.BannerKind.MICRO,
+                        priceWon = 4_800,
+                        typeCargoLine = "초소형 · 소액 퀵 (테스트)",
+                        metaPrefix = "SRC",
+                        metaText = "직접 확인 수락 권장 · 테스트",
+                        confidenceScore = 86,
+                        confidenceGrade = AlertFilterGate.ConfidenceGrade.HIGH
+                    )
+                )
+                SoundPlayer.enqueueSmallPriceAlert(
+                    context = applicationContext,
+                    summaryLabel = "초소형 소액 퀵",
+                    priceWon = 4_800,
+                    ttsEnabled = uiState.ttsEnabled,
+                    soundEnabled = uiState.smallPriceSoundEnabled,
+                    customSoundUri = uiState.smallPriceSoundUri,
+                    channelId = CHANNEL_ID_SMALL_PRICE_ALERT_V2,
+                    soundIndex = uiState.smallSoundIndex,
+                    repeatCount = uiState.smallSoundRepeat
+                )
+            }
+            BannerSpecRenderer.BannerKind.UNVERIFIED -> {
+                showSpecBanner(
+                    BannerSpecRenderer.SpecBannerData(
+                        id = "test_low_$now",
+                        orderId = "test_low_$now",
+                        kind = BannerSpecRenderer.BannerKind.UNVERIFIED,
+                        priceWon = 14_000,
+                        typeCargoLine = "미확정 · 행 혼입 의심 (테스트)",
+                        metaPrefix = "F1",
+                        metaText = "신뢰도 낮음(52점) · 무음 배너만 표시",
+                        confidenceScore = 52,
+                        confidenceGrade = AlertFilterGate.ConfidenceGrade.LOW,
+                        silentOnly = true,
+                        dlBoostPoints = stats.lastBoostPoints
+                    )
+                )
+            }
+        }
     }
 
     /**
@@ -3433,7 +3586,9 @@ class QuickCallAccessibilityService : AccessibilityService() {
             ttsEnabled = uiState.ttsEnabled,
             soundEnabled = uiState.urgentSoundEnabled,
             customSoundUri = uiState.urgentSoundUri,
-            channelId = CHANNEL_ID_ALERT_V2
+            channelId = CHANNEL_ID_ALERT_V2,
+            soundIndex = uiState.urgentSoundIndex,
+            repeatCount = uiState.urgentSoundRepeat
         )
         if (emitOverlayBanner) {
             showUrgentAlertOverlayBanner(summaryLabel, primaryPriceWon, forOcr = isOcrSource)
@@ -3489,7 +3644,9 @@ class QuickCallAccessibilityService : AccessibilityService() {
                 customSoundUri = uiState.checkSoundUri,
                 channelId = CHANNEL_ID_CHECK_ALERT_V2,
                 vibrateOnly = vibrateOnly,
-                silentBannerOnly = false
+                silentBannerOnly = false,
+                soundIndex = uiState.confirmSoundIndex,
+                repeatCount = uiState.confirmSoundRepeat
             )
         }
 
@@ -3544,7 +3701,9 @@ class QuickCallAccessibilityService : AccessibilityService() {
                 customSoundUri = uiState.smallPriceSoundUri,
                 channelId = CHANNEL_ID_SMALL_PRICE_ALERT_V2,
                 vibrateOnly = vibrateOnly,
-                silentBannerOnly = false
+                silentBannerOnly = false,
+                soundIndex = uiState.smallSoundIndex,
+                repeatCount = uiState.smallSoundRepeat
             )
         }
         if (emitOverlayBanner) {

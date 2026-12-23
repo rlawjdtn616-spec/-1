@@ -5,6 +5,7 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.MediaPlayer
 import android.media.Ringtone
 import android.media.RingtoneManager
 import android.net.Uri
@@ -47,13 +48,21 @@ object SoundPlayer {
         val spokenText: String?,
         val durationMs: Long,
         val vibrateOnly: Boolean = false,
-        val silentBannerOnly: Boolean = false
+        val silentBannerOnly: Boolean = false,
+        val soundIndex: Int = AlertSoundCatalog.SYSTEM_DEFAULT_ID,
+        val repeatCount: Int = 1
     )
 
     private val queueLock = Any()
     private val taskQueue = ArrayDeque<SoundTask>()
     private var isQueueRunning: Boolean = false
     private val activeRingtones = EnumMap<AlarmCategory, Ringtone>(AlarmCategory::class.java)
+    private val activeMediaPlayers = EnumMap<AlarmCategory, MediaPlayer>(AlarmCategory::class.java)
+    private var activePreviewPlayer: MediaPlayer? = null
+    private var previewRemainingRepeats: Int = 0
+    private var activeUrgentRemainingRepeats: Int = 0
+    @Volatile
+    private var lastUrgentRepeatEndMs: Long = 0L
 
     @Volatile
     private var urgentAudioActiveUntilMs: Long = 0L
@@ -114,7 +123,9 @@ object SoundPlayer {
         ttsEnabled: Boolean = false,
         soundEnabled: Boolean = true,
         customSoundUri: String? = null,
-        channelId: String = "quickcall_urgent_alert_v2"
+        channelId: String = "quickcall_urgent_alert_v2",
+        soundIndex: Int = 0,
+        repeatCount: Int = 1
     ) {
         val now = System.currentTimeMillis()
         if ((soundEnabled || ttsEnabled) &&
@@ -132,7 +143,13 @@ object SoundPlayer {
         } else {
             null
         }
-        val duration = if (spoken != null) 1450L else 1050L
+        val spec = if (soundIndex >= 0) AlertSoundCatalog.findById(soundIndex) else null
+        val duration = when {
+            spec != null && repeatCount == -1 -> maxOf(spec.durationMs.toLong(), 1500L)
+            spec != null -> (spec.durationMs.toLong() * repeatCount.coerceIn(1, 3)).coerceIn(900L, 4500L)
+            spoken != null -> 1450L
+            else -> 1050L
+        }
         if (soundEnabled || spoken != null) {
             urgentAudioActiveUntilMs = maxOf(urgentAudioActiveUntilMs, now + duration)
         }
@@ -146,7 +163,9 @@ object SoundPlayer {
                 spokenText = spoken,
                 durationMs = duration,
                 vibrateOnly = false,
-                silentBannerOnly = false
+                silentBannerOnly = false,
+                soundIndex = soundIndex,
+                repeatCount = repeatCount
             )
         )
     }
@@ -160,7 +179,9 @@ object SoundPlayer {
         customSoundUri: String? = null,
         channelId: String = "quickcall_small_price_alert_v2",
         vibrateOnly: Boolean = false,
-        silentBannerOnly: Boolean = false
+        silentBannerOnly: Boolean = false,
+        soundIndex: Int = 20,
+        repeatCount: Int = 1
     ) {
         if (silentBannerOnly) return
         val effectiveVibrateOnly = vibrateOnly || isUrgentAudioPlaying()
@@ -179,9 +200,11 @@ object SoundPlayer {
                 soundUriString = customSoundUri,
                 channelId = channelId,
                 spokenText = spoken,
-                durationMs = if (effectiveVibrateOnly) 220L else if (spoken != null) 1400L else 900L,
+                durationMs = if (effectiveVibrateOnly) 220L else if (spoken != null) 1400L else 950L,
                 vibrateOnly = effectiveVibrateOnly,
-                silentBannerOnly = false
+                silentBannerOnly = false,
+                soundIndex = soundIndex,
+                repeatCount = repeatCount
             )
         )
     }
@@ -194,7 +217,9 @@ object SoundPlayer {
         customSoundUri: String? = null,
         channelId: String = "quickcall_check_alert_v2",
         vibrateOnly: Boolean = false,
-        silentBannerOnly: Boolean = false
+        silentBannerOnly: Boolean = false,
+        soundIndex: Int = 21,
+        repeatCount: Int = 1
     ) {
         if (silentBannerOnly) return
         val effectiveVibrateOnly = vibrateOnly || isUrgentAudioPlaying()
@@ -212,11 +237,75 @@ object SoundPlayer {
                 soundUriString = customSoundUri,
                 channelId = channelId,
                 spokenText = spoken,
-                durationMs = if (effectiveVibrateOnly) 180L else if (spoken != null) 1250L else 800L,
+                durationMs = if (effectiveVibrateOnly) 180L else if (spoken != null) 1250L else 900L,
                 vibrateOnly = effectiveVibrateOnly,
-                silentBannerOnly = false
+                silentBannerOnly = false,
+                soundIndex = soundIndex,
+                repeatCount = repeatCount
             )
         )
+    }
+
+    /**
+     * 알림음 40종 설정 화면에서 즉시 미리듣기(반복 횟수 반영).
+     */
+    fun previewAlertSound(context: Context, soundIndex: Int, repeatCount: Int = 1) {
+        val appCtx = context.applicationContext
+        val spec = AlertSoundCatalog.findById(soundIndex) ?: return
+        stopPreviewSound()
+        mainHandler.post {
+            try {
+                acquireAudioFocus(appCtx)
+                val afd = appCtx.assets.openFd(spec.assetPath)
+                val player = MediaPlayer()
+                player.setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+                player.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                afd.close()
+                previewRemainingRepeats = if (repeatCount == -1) 999 else (repeatCount.coerceIn(1, 10) - 1)
+                player.setOnCompletionListener { mp ->
+                    if (activePreviewPlayer === mp && previewRemainingRepeats > 0) {
+                        previewRemainingRepeats -= 1
+                        try {
+                            mp.seekTo(0)
+                            mp.start()
+                        } catch (_: Exception) {
+                            stopPreviewSound()
+                        }
+                    } else {
+                        stopPreviewSound()
+                    }
+                }
+                player.setOnErrorListener { _, _, _ ->
+                    stopPreviewSound()
+                    true
+                }
+                player.prepare()
+                player.start()
+                activePreviewPlayer = player
+            } catch (_: Exception) {
+                stopPreviewSound()
+            }
+        }
+    }
+
+    fun stopPreviewSound() {
+        previewRemainingRepeats = 0
+        mainHandler.post {
+            try {
+                activePreviewPlayer?.stop()
+            } catch (_: Exception) {
+            }
+            try {
+                activePreviewPlayer?.release()
+            } catch (_: Exception) {
+            }
+            activePreviewPlayer = null
+        }
     }
 
     // 기존 호출부 호환용 래퍼
@@ -256,14 +345,25 @@ object SoundPlayer {
         }
         urgentAudioActiveUntilMs = 0L
         lastUrgentSoundEnqueuedMs = 0L
+        activeUrgentRemainingRepeats = 0
+        stopPreviewSound()
         mainHandler.post {
             for (cat in AlarmCategory.values()) {
                 try {
                     activeRingtones[cat]?.stop()
                 } catch (_: Exception) {
                 }
+                try {
+                    activeMediaPlayers[cat]?.stop()
+                } catch (_: Exception) {
+                }
+                try {
+                    activeMediaPlayers[cat]?.release()
+                } catch (_: Exception) {
+                }
             }
             activeRingtones.clear()
+            activeMediaPlayers.clear()
         }
     }
 
@@ -338,13 +438,21 @@ object SoundPlayer {
             return
         }
 
-        val resolvedUri = resolveConfiguredToneUri(ctx, task.soundEnabled, task.soundUriString, task.channelId)
-        val shouldPlayTone = !task.vibrateOnly && resolvedUri != null && ringerMode == AudioManager.RINGER_MODE_NORMAL
+        val assetSpec = if (!task.vibrateOnly && task.soundEnabled && task.soundIndex >= 0 && task.soundUriString != SILENT_URI_SENTINEL) {
+            AlertSoundCatalog.findById(task.soundIndex)
+        } else {
+            null
+        }
+        val shouldPlayAsset = assetSpec != null && ringerMode != AudioManager.RINGER_MODE_SILENT
+        val resolvedUri = if (!shouldPlayAsset) {
+            resolveConfiguredToneUri(ctx, task.soundEnabled, task.soundUriString, task.channelId)
+        } else null
+        val shouldPlayTone = !task.vibrateOnly && !shouldPlayAsset && resolvedUri != null && ringerMode == AudioManager.RINGER_MODE_NORMAL
         val shouldVibrate = (task.soundEnabled || task.vibrateOnly) &&
             ringerMode != AudioManager.RINGER_MODE_SILENT &&
             isChannelVibrationAllowed(ctx, task.channelId)
 
-        if (shouldPlayTone || !task.spokenText.isNullOrBlank()) {
+        if (shouldPlayAsset || shouldPlayTone || !task.spokenText.isNullOrBlank()) {
             acquireAudioFocus(ctx)
         }
 
@@ -352,7 +460,9 @@ object SoundPlayer {
             vibratePattern(ctx, task.category)
         }
 
-        if (shouldPlayTone && resolvedUri != null) {
+        if (shouldPlayAsset && assetSpec != null) {
+            playAssetWavForCategory(ctx, task.category, assetSpec, task.repeatCount)
+        } else if (shouldPlayTone && resolvedUri != null) {
             try {
                 activeRingtones[task.category]?.stop()
             } catch (_: Exception) {
@@ -397,9 +507,88 @@ object SoundPlayer {
         }
 
         mainHandler.postDelayed({
-            releaseAudioFocus(ctx)
+            if (activeMediaPlayers[task.category] == null) {
+                releaseAudioFocus(ctx)
+            }
             onFinished()
         }, task.durationMs)
+    }
+
+    private fun playAssetWavForCategory(
+        context: Context,
+        category: AlarmCategory,
+        spec: AlertSoundSpec,
+        repeatCount: Int
+    ) {
+        try {
+            activeMediaPlayers[category]?.let { old ->
+                try { old.stop() } catch (_: Exception) {}
+                try { old.release() } catch (_: Exception) {}
+            }
+            activeMediaPlayers.remove(category)
+
+            val afd = context.assets.openFd(spec.assetPath)
+            val player = MediaPlayer()
+            val usage = if (category == AlarmCategory.URGENT) {
+                AudioAttributes.USAGE_ALARM
+            } else {
+                AudioAttributes.USAGE_NOTIFICATION
+            }
+            player.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(usage)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+            )
+            player.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+            afd.close()
+
+            var remaining = if (repeatCount == -1) 30 else (repeatCount.coerceIn(1, 10) - 1)
+            if (category == AlarmCategory.URGENT) {
+                activeUrgentRemainingRepeats = remaining
+                lastUrgentRepeatEndMs = System.currentTimeMillis() + spec.durationMs.toLong()
+                urgentAudioActiveUntilMs = maxOf(
+                    urgentAudioActiveUntilMs,
+                    System.currentTimeMillis() + spec.durationMs.toLong()
+                )
+            }
+            player.setOnCompletionListener { mp ->
+                if (activeMediaPlayers[category] === mp && remaining > 0) {
+                    remaining -= 1
+                    if (category == AlarmCategory.URGENT) {
+                        activeUrgentRemainingRepeats = remaining
+                        urgentAudioActiveUntilMs = maxOf(
+                            urgentAudioActiveUntilMs,
+                            System.currentTimeMillis() + spec.durationMs.toLong()
+                        )
+                    }
+                    try {
+                        mp.seekTo(0)
+                        mp.start()
+                    } catch (_: Exception) {
+                        releaseCategoryPlayer(category, mp)
+                    }
+                } else {
+                    releaseCategoryPlayer(category, mp)
+                }
+            }
+            player.setOnErrorListener { mp, _, _ ->
+                releaseCategoryPlayer(category, mp)
+                true
+            }
+            player.prepare()
+            player.start()
+            activeMediaPlayers[category] = player
+        } catch (_: Exception) {
+            activeMediaPlayers.remove(category)
+        }
+    }
+
+    private fun releaseCategoryPlayer(category: AlarmCategory, mp: MediaPlayer) {
+        try { mp.release() } catch (_: Exception) {}
+        if (activeMediaPlayers[category] === mp) {
+            activeMediaPlayers.remove(category)
+        }
     }
 
     private fun resolveConfiguredToneUri(

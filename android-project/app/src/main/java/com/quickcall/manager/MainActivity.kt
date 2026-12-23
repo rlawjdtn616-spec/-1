@@ -27,7 +27,9 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
+import com.quickcall.manager.accessibility.BannerSpecRenderer
 import com.quickcall.manager.accessibility.QuickCallAccessibilityService
+import com.quickcall.manager.alert.AlertSampleLogger
 import com.quickcall.manager.alert.OrderDeepLearningEngine
 import com.quickcall.manager.databinding.ActivityMainBinding
 import com.quickcall.manager.model.AlarmCategory
@@ -41,6 +43,7 @@ import com.quickcall.manager.ocr.KeywordMatcher
 import com.quickcall.manager.ocr.PriceParser
 import com.quickcall.manager.ocr.QuickType
 import com.quickcall.manager.ocr.ScreenCaptureOcrService
+import com.quickcall.manager.sound.AlertSoundCatalog
 import com.quickcall.manager.sound.SoundPlayer
 import com.quickcall.manager.updater.ApkUpdater
 import com.quickcall.manager.updater.RemoteApkInfo
@@ -255,6 +258,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        SoundPlayer.stopPreviewSound()
         foldDisplayMonitor.stop()
         super.onDestroy()
     }
@@ -329,7 +333,28 @@ class MainActivity : AppCompatActivity() {
         val savedFloodMaxInWin = prefs.getInt("urgent_flood_max_in_window", 2).coerceIn(1, 10)
         val savedOptEnabled = prefs.getBoolean("optical_bar_enabled", true)
         val savedOptPreset = prefs.getString("optical_preset", "police_rb") ?: "police_rb"
+        val savedOptPattern = prefs.getString("optical_pattern", "police_rb") ?: "police_rb"
+        val savedOptFrameMode = prefs.getString("optical_frame_mode", "frame_plus") ?: "frame_plus"
+        val savedOptFrameColor = prefs.getString("optical_frame_color", "red") ?: "red"
+        val savedOptLensEnabled = prefs.getBoolean("optical_lens_enabled", true)
+        val savedOptLensStyle = prefs.getString("optical_lens_style", "triangle") ?: "triangle"
+        val savedOptLensStrobe = prefs.getString("optical_lens_strobe", "sync") ?: "sync"
+        val savedOptLensColor = prefs.getString("optical_lens_color", "auto") ?: "auto"
+        val savedOptCellFill = prefs.getString("optical_cell_fill_mode", "pattern") ?: "pattern"
+        val savedOptDotMatrix = prefs.getString("optical_dot_matrix", "full") ?: "full"
+        val savedOptStrobeSpeed = prefs.getString("optical_strobe_speed", "urgent") ?: "urgent"
         val savedOptHazard = prefs.getBoolean("optical_hazard_stripe", false)
+        val savedOptBright = prefs.getInt("optical_brightness_pct", 130).coerceIn(80, 200)
+        val savedOptGlow = prefs.getInt("optical_glow_pct", 140).coerceIn(60, 220)
+        val savedOptSat = prefs.getInt("optical_saturation_pct", 150).coerceIn(100, 200)
+        val savedOptMask = prefs.getInt("optical_module_mask", 0b11111111) and 0b11111111
+        val savedUrgentSoundIdx = prefs.getInt("urgent_sound_index", 0)
+        val savedUrgentSoundRep = prefs.getInt("urgent_sound_repeat", 1)
+        val savedConfirmSoundIdx = prefs.getInt("confirm_sound_index", 21)
+        val savedConfirmSoundRep = prefs.getInt("confirm_sound_repeat", 1)
+        val savedSmallSoundIdx = prefs.getInt("small_sound_index", 20)
+        val savedSmallSoundRep = prefs.getInt("small_sound_repeat", 1)
+        val savedUrgentCooldownSec = prefs.getInt("urgent_cooldown_seconds", 180).coerceIn(10, 600)
 
         QuickCallStateRepository.restoreFilterSelection(
             quickTypes = restoredQuickTypes,
@@ -381,7 +406,28 @@ class MainActivity : AppCompatActivity() {
             urgentFloodMaxInWindow = savedFloodMaxInWin,
             opticalBarEnabled = savedOptEnabled,
             opticalPreset = savedOptPreset,
-            opticalHazardStripe = savedOptHazard
+            opticalPattern = savedOptPattern,
+            opticalFrameMode = savedOptFrameMode,
+            opticalFrameColor = savedOptFrameColor,
+            opticalLensEnabled = savedOptLensEnabled,
+            opticalLensStyle = savedOptLensStyle,
+            opticalLensStrobe = savedOptLensStrobe,
+            opticalLensColor = savedOptLensColor,
+            opticalCellFillMode = savedOptCellFill,
+            opticalDotMatrix = savedOptDotMatrix,
+            opticalStrobeSpeed = savedOptStrobeSpeed,
+            opticalHazardStripe = savedOptHazard,
+            opticalBrightnessPct = savedOptBright,
+            opticalGlowPct = savedOptGlow,
+            opticalSaturationPct = savedOptSat,
+            opticalModuleMask = savedOptMask,
+            urgentSoundIndex = savedUrgentSoundIdx,
+            urgentSoundRepeat = savedUrgentSoundRep,
+            confirmSoundIndex = savedConfirmSoundIdx,
+            confirmSoundRepeat = savedConfirmSoundRep,
+            smallSoundIndex = savedSmallSoundIdx,
+            smallSoundRepeat = savedSmallSoundRep,
+            urgentCooldownSeconds = savedUrgentCooldownSec
         )
 
         binding.chipTypeGeneral.isChecked = restoredQuickTypes.contains(QuickType.GENERAL)
@@ -409,7 +455,11 @@ class MainActivity : AppCompatActivity() {
         binding.switchUrgentCalmMode.isChecked = savedUrgentCalm
         binding.switchUrgentFloodGuard.isChecked = savedFloodEnabled
         binding.switchOpticalBarEnabled.isChecked = savedOptEnabled
+        binding.switchOpticalLensEnabled.isChecked = savedOptLensEnabled
         binding.switchOpticalHazardStripe.isChecked = savedOptHazard
+        binding.seekOptBrightness.progress = (savedOptBright - 80).coerceIn(0, 120)
+        binding.seekOptGlow.progress = (savedOptGlow - 60).coerceIn(0, 160)
+        binding.seekOptSaturation.progress = (savedOptSat - 100).coerceIn(0, 100)
         binding.switchUrgentAutoCaptureDl.isChecked = savedUrgentAutoCapDl
         binding.switchCheckAlarmEnabled.isChecked = savedCheckAlarm
         binding.switchCheckSoundEnabled.isChecked = savedCheckSoundEnabled
@@ -473,7 +523,28 @@ class MainActivity : AppCompatActivity() {
             .putInt("urgent_flood_max_in_window", state.urgentFloodMaxInWindow)
             .putBoolean("optical_bar_enabled", state.opticalBarEnabled)
             .putString("optical_preset", state.opticalPreset)
+            .putString("optical_pattern", state.opticalPattern)
+            .putString("optical_frame_mode", state.opticalFrameMode)
+            .putString("optical_frame_color", state.opticalFrameColor)
+            .putBoolean("optical_lens_enabled", state.opticalLensEnabled)
+            .putString("optical_lens_style", state.opticalLensStyle)
+            .putString("optical_lens_strobe", state.opticalLensStrobe)
+            .putString("optical_lens_color", state.opticalLensColor)
+            .putString("optical_cell_fill_mode", state.opticalCellFillMode)
+            .putString("optical_dot_matrix", state.opticalDotMatrix)
+            .putString("optical_strobe_speed", state.opticalStrobeSpeed)
             .putBoolean("optical_hazard_stripe", state.opticalHazardStripe)
+            .putInt("optical_brightness_pct", state.opticalBrightnessPct)
+            .putInt("optical_glow_pct", state.opticalGlowPct)
+            .putInt("optical_saturation_pct", state.opticalSaturationPct)
+            .putInt("optical_module_mask", state.opticalModuleMask)
+            .putInt("urgent_sound_index", state.urgentSoundIndex)
+            .putInt("urgent_sound_repeat", state.urgentSoundRepeat)
+            .putInt("confirm_sound_index", state.confirmSoundIndex)
+            .putInt("confirm_sound_repeat", state.confirmSoundRepeat)
+            .putInt("small_sound_index", state.smallSoundIndex)
+            .putInt("small_sound_repeat", state.smallSoundRepeat)
+            .putInt("urgent_cooldown_seconds", state.urgentCooldownSeconds)
             .apply()
     }
 
@@ -618,10 +689,174 @@ class MainActivity : AppCompatActivity() {
             QuickCallStateRepository.setOpticalPreset("four_hazard")
             saveFilterPreferences()
         }
+        binding.btnOptSteadyAll.setOnClickListener {
+            QuickCallStateRepository.setOpticalPreset("steady_all")
+            saveFilterPreferences()
+        }
+        binding.btnOptLaserScan.setOnClickListener {
+            QuickCallStateRepository.setOpticalPreset("laser_scan")
+            saveFilterPreferences()
+        }
+        val moduleButtons = listOf(
+            binding.btnOptMod1, binding.btnOptMod2, binding.btnOptMod3, binding.btnOptMod4,
+            binding.btnOptMod5, binding.btnOptMod6, binding.btnOptMod7, binding.btnOptMod8
+        )
+        moduleButtons.forEachIndexed { idx, btn ->
+            btn.setOnClickListener {
+                QuickCallStateRepository.toggleOpticalModuleBit(idx)
+                saveFilterPreferences()
+            }
+        }
+        binding.btnOptPatternPicker.setOnClickListener {
+            showOptionPickerDialog(
+                "발광 패턴 선택 (18종)",
+                BannerSpecRenderer.OpticalCatalog.PATTERNS,
+                QuickCallStateRepository.uiState.value.opticalPattern
+            ) {
+                QuickCallStateRepository.setOpticalPattern(it)
+                saveFilterPreferences()
+            }
+        }
+        binding.btnOptSpeedPicker.setOnClickListener {
+            showOptionPickerDialog(
+                "점멸 속도 선택 (4종)",
+                BannerSpecRenderer.OpticalCatalog.SPEEDS,
+                QuickCallStateRepository.uiState.value.opticalStrobeSpeed
+            ) {
+                QuickCallStateRepository.setOpticalStrobeSpeed(it)
+                saveFilterPreferences()
+            }
+        }
+        binding.btnOptFrameModePicker.setOnClickListener {
+            showOptionPickerDialog(
+                "프레임 모드 선택 (4종)",
+                BannerSpecRenderer.OpticalCatalog.FRAME_MODES,
+                QuickCallStateRepository.uiState.value.opticalFrameMode
+            ) {
+                QuickCallStateRepository.setOpticalFrameMode(it)
+                saveFilterPreferences()
+            }
+        }
+        binding.btnOptFrameColorPicker.setOnClickListener {
+            showOptionPickerDialog(
+                "프레임 색상 선택 (9종)",
+                BannerSpecRenderer.OpticalCatalog.FRAME_COLORS,
+                QuickCallStateRepository.uiState.value.opticalFrameColor
+            ) {
+                QuickCallStateRepository.setOpticalFrameColor(it)
+                saveFilterPreferences()
+            }
+        }
+        binding.switchOpticalLensEnabled.setOnCheckedChangeListener { _, isChecked ->
+            if (restoringPrefs) return@setOnCheckedChangeListener
+            QuickCallStateRepository.setOpticalLensEnabled(isChecked)
+            saveFilterPreferences()
+        }
+        binding.btnOptLensStylePicker.setOnClickListener {
+            showOptionPickerDialog(
+                "중앙 경고 렌즈 기호 (16종)",
+                BannerSpecRenderer.OpticalCatalog.LENS_STYLES,
+                QuickCallStateRepository.uiState.value.opticalLensStyle
+            ) {
+                QuickCallStateRepository.setOpticalLensStyle(it)
+                saveFilterPreferences()
+            }
+        }
+        binding.btnOptLensStrobePicker.setOnClickListener {
+            showOptionPickerDialog(
+                "렌즈 점멸 방식 (5종)",
+                BannerSpecRenderer.OpticalCatalog.LENS_STROBES,
+                QuickCallStateRepository.uiState.value.opticalLensStrobe
+            ) {
+                QuickCallStateRepository.setOpticalLensStrobe(it)
+                saveFilterPreferences()
+            }
+        }
+        binding.btnOptLensColorPicker.setOnClickListener {
+            showOptionPickerDialog(
+                "렌즈 기호 색상 (8종)",
+                BannerSpecRenderer.OpticalCatalog.LENS_COLORS,
+                QuickCallStateRepository.uiState.value.opticalLensColor
+            ) {
+                QuickCallStateRepository.setOpticalLensColor(it)
+                saveFilterPreferences()
+            }
+        }
+        binding.btnOptCellFillPicker.setOnClickListener {
+            showOptionPickerDialog(
+                "셀 채움 방식 (5종)",
+                BannerSpecRenderer.OpticalCatalog.CELL_FILLS,
+                QuickCallStateRepository.uiState.value.opticalCellFillMode
+            ) {
+                QuickCallStateRepository.setOpticalCellFillMode(it)
+                saveFilterPreferences()
+            }
+        }
+        binding.btnOptDotMatrixPicker.setOnClickListener {
+            showOptionPickerDialog(
+                "도트 매트릭스 모드 (6종)",
+                BannerSpecRenderer.OpticalCatalog.DOT_MODES,
+                QuickCallStateRepository.uiState.value.opticalDotMatrix
+            ) {
+                QuickCallStateRepository.setOpticalDotMatrix(it)
+                saveFilterPreferences()
+            }
+        }
+        binding.btnUrgentCooldownCycle.setOnClickListener {
+            val steps = listOf(30, 60, 120, 180, 300)
+            val cur = QuickCallStateRepository.uiState.value.urgentCooldownSeconds
+            val idx = steps.indexOf(cur)
+            val next = steps[(idx + 1) % steps.size]
+            QuickCallStateRepository.setUrgentCooldownSeconds(next)
+            saveFilterPreferences()
+        }
+        binding.seekOptBrightness.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (!fromUser || restoringPrefs) return
+                QuickCallStateRepository.setOpticalBrightnessPct((80 + progress).coerceIn(80, 200))
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                saveFilterPreferences()
+            }
+        })
+        binding.seekOptGlow.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (!fromUser || restoringPrefs) return
+                QuickCallStateRepository.setOpticalGlowPct((60 + progress).coerceIn(60, 220))
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                saveFilterPreferences()
+            }
+        })
+        binding.seekOptSaturation.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (!fromUser || restoringPrefs) return
+                QuickCallStateRepository.setOpticalSaturationPct((100 + progress).coerceIn(100, 200))
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                saveFilterPreferences()
+            }
+        })
         binding.switchOpticalHazardStripe.setOnCheckedChangeListener { _, isChecked ->
             if (restoringPrefs) return@setOnCheckedChangeListener
             QuickCallStateRepository.setOpticalHazardStripe(isChecked)
             saveFilterPreferences()
+        }
+        binding.btnPickUrgentSound40.setOnClickListener { showAlertSound40PickerDialog(AlarmCategory.URGENT) }
+        binding.btnPickConfirmSound40.setOnClickListener { showAlertSound40PickerDialog(AlarmCategory.CHECK) }
+        binding.btnPickSmallSound40.setOnClickListener { showAlertSound40PickerDialog(AlarmCategory.SMALL_PRICE) }
+        binding.btnUrgentSoundRepeat.setOnClickListener { cycleSoundRepeat(AlarmCategory.URGENT) }
+        binding.btnConfirmSoundRepeat.setOnClickListener { cycleSoundRepeat(AlarmCategory.CHECK) }
+        binding.btnSmallSoundRepeat.setOnClickListener { cycleSoundRepeat(AlarmCategory.SMALL_PRICE) }
+        binding.btnTestAlertSound.setOnClickListener {
+            val st = QuickCallStateRepository.uiState.value
+            SoundPlayer.previewAlertSound(applicationContext, st.urgentSoundIndex, st.urgentSoundRepeat)
+        }
+        binding.btnStopAlertSound.setOnClickListener {
+            SoundPlayer.stopPreviewSound()
         }
         binding.btnTestUrgentAlert.setOnClickListener {
             val svc = QuickCallAccessibilityService.getInstance()
@@ -629,7 +864,43 @@ class MainActivity : AppCompatActivity() {
                 QuickCallStateRepository.addLog("테스트 경보를 띄우려면 접근성 서비스에서 '퀵콜 매니저'를 켜주세요.", isError = true)
                 startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             } else {
-                svc.triggerTestUrgentAlert()
+                svc.triggerTestBanner(BannerSpecRenderer.BannerKind.URGENT, UrgentAlertStyle.PREMIUM_HUD)
+            }
+        }
+        binding.btnTestRedAlertCard.setOnClickListener {
+            val svc = QuickCallAccessibilityService.getInstance()
+            if (svc == null) {
+                QuickCallStateRepository.addLog("적색경보 카드를 띄우려면 접근성 서비스에서 '퀵콜 매니저'를 켜주세요.", isError = true)
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            } else {
+                svc.triggerTestBanner(BannerSpecRenderer.BannerKind.URGENT, UrgentAlertStyle.RED_ALERT_CARD)
+            }
+        }
+        binding.btnTestConfirmBanner.setOnClickListener {
+            val svc = QuickCallAccessibilityService.getInstance()
+            if (svc == null) {
+                QuickCallStateRepository.addLog("확인 배너를 띄우려면 접근성 서비스에서 '퀵콜 매니저'를 켜주세요.", isError = true)
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            } else {
+                svc.triggerTestBanner(BannerSpecRenderer.BannerKind.CONFIRM)
+            }
+        }
+        binding.btnTestMicroBanner.setOnClickListener {
+            val svc = QuickCallAccessibilityService.getInstance()
+            if (svc == null) {
+                QuickCallStateRepository.addLog("소액 배너를 띄우려면 접근성 서비스에서 '퀵콜 매니저'를 켜주세요.", isError = true)
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            } else {
+                svc.triggerTestBanner(BannerSpecRenderer.BannerKind.MICRO)
+            }
+        }
+        binding.btnTestLowConfidence.setOnClickListener {
+            val svc = QuickCallAccessibilityService.getInstance()
+            if (svc == null) {
+                QuickCallStateRepository.addLog("불확실 배너를 띄우려면 접근성 서비스에서 '퀵콜 매니저'를 켜주세요.", isError = true)
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            } else {
+                svc.triggerTestBanner(BannerSpecRenderer.BannerKind.UNVERIFIED)
             }
         }
         binding.switchUrgentAutoCaptureDl.setOnCheckedChangeListener { _, isChecked ->
@@ -652,6 +923,29 @@ class MainActivity : AppCompatActivity() {
                         lastCapturePath = s.lastCapturePath,
                         logMessage = "온디바이스 딥러닝 가중치 및 캡처 데이터셋 초기화 완료"
                     )
+                }
+                .setNegativeButton("취소", null)
+                .show()
+        }
+        binding.btnExportSampleLog.setOnClickListener {
+            val json = AlertSampleLogger.exportJson(applicationContext)
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "application/json"
+                putExtra(Intent.EXTRA_SUBJECT, "quickcall_alert_samples_v1.json")
+                putExtra(Intent.EXTRA_TEXT, json)
+            }
+            startActivity(Intent.createChooser(shareIntent, "필터 게이트 표본 JSON 내보내기"))
+            QuickCallStateRepository.addLog("필터 게이트 표본 JSON 내보내기 실행", isError = false)
+        }
+        binding.btnResetSampleLog.setOnClickListener {
+            AlertDialog.Builder(this)
+                .setTitle("표본 로그 초기화")
+                .setMessage("기기에 저장된 온디바이스 필터 게이트 표본 로그를 모두 삭제할까요?")
+                .setPositiveButton("초기화") { _, _ ->
+                    AlertSampleLogger.clearAll(applicationContext)
+                    val prop = AlertSampleLogger.computeThresholdProposal(applicationContext)
+                    binding.tvFilterGateSummary.text = prop.summaryKo
+                    QuickCallStateRepository.addLog("온디바이스 표본 로그 초기화 완료", isError = false)
                 }
                 .setNegativeButton("취소", null)
                 .show()
@@ -1202,6 +1496,89 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun showOptionPickerDialog(
+        title: String,
+        options: List<Pair<String, String>>,
+        currentKey: String,
+        onSelected: (String) -> Unit
+    ) {
+        val labels = options.map { it.second }.toTypedArray()
+        val checkedIdx = options.indexOfFirst { it.first == currentKey }.coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setSingleChoiceItems(labels, checkedIdx) { dialog, which ->
+                onSelected(options[which].first)
+                dialog.dismiss()
+            }
+            .setNegativeButton("취소", null)
+            .show()
+    }
+
+    private fun cycleSoundRepeat(category: AlarmCategory) {
+        val state = QuickCallStateRepository.uiState.value
+        val cur = when (category) {
+            AlarmCategory.URGENT -> state.urgentSoundRepeat
+            AlarmCategory.CHECK -> state.confirmSoundRepeat
+            AlarmCategory.SMALL_PRICE -> state.smallSoundRepeat
+        }
+        val opts = AlertSoundCatalog.REPEAT_OPTIONS.map { it.first }
+        val next = opts[(opts.indexOf(cur) + 1) % opts.size]
+        QuickCallStateRepository.setCategorySoundRepeat(category, next)
+        saveFilterPreferences()
+    }
+
+    private fun showAlertSound40PickerDialog(category: AlarmCategory) {
+        val catName = when (category) {
+            AlarmCategory.URGENT -> "긴급알람"
+            AlarmCategory.CHECK -> "확인알람"
+            AlarmCategory.SMALL_PRICE -> "소액 퀵"
+        }
+        val state = QuickCallStateRepository.uiState.value
+        val currentId = when (category) {
+            AlarmCategory.URGENT -> state.urgentSoundIndex
+            AlarmCategory.CHECK -> state.confirmSoundIndex
+            AlarmCategory.SMALL_PRICE -> state.smallSoundIndex
+        }
+        val currentRepeat = when (category) {
+            AlarmCategory.URGENT -> state.urgentSoundRepeat
+            AlarmCategory.CHECK -> state.confirmSoundRepeat
+            AlarmCategory.SMALL_PRICE -> state.smallSoundRepeat
+        }
+        val items = mutableListOf<Pair<Int, String>>()
+        items.add(AlertSoundCatalog.SYSTEM_DEFAULT_ID to "시스템 기본 알림음")
+        AlertSoundCatalog.SOUNDS.forEach { spec ->
+            val shortCat = when (spec.categoryIndex) {
+                0 -> "전자경보"
+                1 -> "더블비프"
+                2 -> "단타"
+                else -> "프리미엄"
+            }
+            items.add(spec.id to "${spec.number}. ${spec.name} [$shortCat]")
+        }
+        val labels = items.map { it.second }.toTypedArray()
+        val checkedIdx = items.indexOfFirst { it.first == currentId }.coerceAtLeast(0)
+        var pickedId = currentId
+        AlertDialog.Builder(this)
+            .setTitle("$catName 전문 알림음 40종 선택")
+            .setSingleChoiceItems(labels, checkedIdx) { _, which ->
+                pickedId = items[which].first
+                if (pickedId >= 0) {
+                    SoundPlayer.previewAlertSound(applicationContext, pickedId, 1)
+                } else {
+                    SoundPlayer.stopPreviewSound()
+                }
+            }
+            .setPositiveButton("적용") { _, _ ->
+                SoundPlayer.stopPreviewSound()
+                QuickCallStateRepository.setCategorySoundIndex(category, pickedId, currentRepeat)
+                saveFilterPreferences()
+            }
+            .setNegativeButton("취소") { _, _ ->
+                SoundPlayer.stopPreviewSound()
+            }
+            .show()
+    }
+
     private fun openNotificationChannelSettings(channelId: String) {
         ensureNotificationChannelsRegistered()
         try {
@@ -1427,6 +1804,111 @@ class MainActivity : AppCompatActivity() {
         binding.btnOptLocalizer.alpha = if (state.opticalPreset == "localizer") 1.0f else 0.52f
         binding.btnOptSearchlight.alpha = if (state.opticalPreset == "searchlight") 1.0f else 0.52f
         binding.btnOptFourHazard.alpha = if (state.opticalPreset == "four_hazard") 1.0f else 0.52f
+        binding.btnOptSteadyAll.alpha = if (state.opticalPreset == "steady_all") 1.0f else 0.52f
+        binding.btnOptLaserScan.alpha = if (state.opticalPreset == "laser_scan") 1.0f else 0.52f
+
+        val modBtns = listOf(
+            binding.btnOptMod1, binding.btnOptMod2, binding.btnOptMod3, binding.btnOptMod4,
+            binding.btnOptMod5, binding.btnOptMod6, binding.btnOptMod7, binding.btnOptMod8
+        )
+        var activeModCount = 0
+        modBtns.forEachIndexed { idx, btn ->
+            val on = ((state.opticalModuleMask shr idx) and 1) == 1
+            if (on) activeModCount++
+            btn.alpha = if (on) 1.0f else 0.35f
+            btn.strokeColor = ColorStateList.valueOf(
+                ContextCompat.getColor(this, if (on) R.color.qc_primary else R.color.qc_border_subtle)
+            )
+        }
+        binding.tvOpticalMaskLabel.text = "개별 모듈 토글 (${activeModCount}/8 활성)"
+
+        val patternLabel = BannerSpecRenderer.OpticalCatalog.labelOf(BannerSpecRenderer.OpticalCatalog.PATTERNS, state.opticalPattern)
+        val speedLabel = BannerSpecRenderer.OpticalCatalog.labelOf(BannerSpecRenderer.OpticalCatalog.SPEEDS, state.opticalStrobeSpeed)
+        val frameModeLabel = BannerSpecRenderer.OpticalCatalog.labelOf(BannerSpecRenderer.OpticalCatalog.FRAME_MODES, state.opticalFrameMode)
+        val frameColorLabel = BannerSpecRenderer.OpticalCatalog.labelOf(BannerSpecRenderer.OpticalCatalog.FRAME_COLORS, state.opticalFrameColor)
+        val lensStyleLabel = BannerSpecRenderer.OpticalCatalog.labelOf(BannerSpecRenderer.OpticalCatalog.LENS_STYLES, state.opticalLensStyle)
+        val lensStrobeLabel = BannerSpecRenderer.OpticalCatalog.labelOf(BannerSpecRenderer.OpticalCatalog.LENS_STROBES, state.opticalLensStrobe)
+        val lensColorLabel = BannerSpecRenderer.OpticalCatalog.labelOf(BannerSpecRenderer.OpticalCatalog.LENS_COLORS, state.opticalLensColor)
+        val cellFillLabel = BannerSpecRenderer.OpticalCatalog.labelOf(BannerSpecRenderer.OpticalCatalog.CELL_FILLS, state.opticalCellFillMode)
+        val dotLabel = BannerSpecRenderer.OpticalCatalog.labelOf(BannerSpecRenderer.OpticalCatalog.DOT_MODES, state.opticalDotMatrix)
+
+        binding.btnOptPatternPicker.text = "패턴(18): $patternLabel"
+        binding.btnOptSpeedPicker.text = "속도: $speedLabel"
+        binding.btnOptFrameModePicker.text = "프레임: $frameModeLabel"
+        binding.btnOptFrameColorPicker.text = "프레임색: $frameColorLabel"
+        if (binding.switchOpticalLensEnabled.isChecked != state.opticalLensEnabled) {
+            restoringPrefs = true
+            binding.switchOpticalLensEnabled.isChecked = state.opticalLensEnabled
+            restoringPrefs = false
+        }
+        binding.btnOptLensStylePicker.text = "기호(16): $lensStyleLabel"
+        binding.btnOptLensStrobePicker.text = "점멸: $lensStrobeLabel"
+        binding.btnOptLensColorPicker.text = "기호색: $lensColorLabel"
+        binding.btnOptCellFillPicker.text = "채움: $cellFillLabel"
+        binding.btnOptDotMatrixPicker.text = "도트: $dotLabel"
+        binding.btnUrgentCooldownCycle.text = "쿨다운: ${state.urgentCooldownSeconds}초"
+
+        binding.tvOptBrightLabel.text = "광학 바 휘도(밝기): ${state.opticalBrightnessPct}%"
+        val brightProg = (state.opticalBrightnessPct - 80).coerceIn(0, 120)
+        if (binding.seekOptBrightness.progress != brightProg) {
+            restoringPrefs = true
+            binding.seekOptBrightness.progress = brightProg
+            restoringPrefs = false
+        }
+        binding.tvOptGlowLabel.text = "빛 번짐(발산 강도): ${state.opticalGlowPct}%"
+        val optGlowProg = (state.opticalGlowPct - 60).coerceIn(0, 160)
+        if (binding.seekOptGlow.progress != optGlowProg) {
+            restoringPrefs = true
+            binding.seekOptGlow.progress = optGlowProg
+            restoringPrefs = false
+        }
+        binding.tvOptSatLabel.text = "색 채도 보정: ${state.opticalSaturationPct}%"
+        val satProg = (state.opticalSaturationPct - 100).coerceIn(0, 100)
+        if (binding.seekOptSaturation.progress != satProg) {
+            restoringPrefs = true
+            binding.seekOptSaturation.progress = satProg
+            restoringPrefs = false
+        }
+
+        binding.tvOpticalPreviewCaption.text = "LIVE LED · $patternLabel · $lensStyleLabel · ${activeModCount}/8"
+        binding.liveOpticalPreview.updateConfig(
+            BannerSpecRenderer.UrgentVisualConfig(
+                style = state.urgentAlertStyle,
+                introEnabled = state.urgentIntroEnabled,
+                screenBandEnabled = state.urgentScreenBandEnabled,
+                bandGlow = state.urgentBandGlow,
+                displaySeconds = state.urgentDisplaySeconds,
+                calmMode = state.urgentCalmMode,
+                opticalBarEnabled = state.opticalBarEnabled,
+                opticalPreset = state.opticalPreset,
+                opticalPattern = state.opticalPattern,
+                opticalFrameMode = state.opticalFrameMode,
+                opticalFrameColor = state.opticalFrameColor,
+                opticalLensEnabled = state.opticalLensEnabled,
+                opticalLensStyle = state.opticalLensStyle,
+                opticalLensStrobe = state.opticalLensStrobe,
+                opticalLensColor = state.opticalLensColor,
+                opticalCellFillMode = state.opticalCellFillMode,
+                opticalDotMatrix = state.opticalDotMatrix,
+                opticalStrobeSpeed = state.opticalStrobeSpeed,
+                opticalHazardStripe = state.opticalHazardStripe,
+                opticalBrightnessPct = state.opticalBrightnessPct,
+                opticalGlowPct = state.opticalGlowPct,
+                opticalSaturationPct = state.opticalSaturationPct,
+                opticalModuleMask = state.opticalModuleMask,
+                soundTitle = state.urgentSoundTitle,
+                cooldownSeconds = state.urgentCooldownSeconds
+            ),
+            calm = state.urgentCalmMode
+        )
+
+        binding.btnPickUrgentSound40.text = "긴급음: ${AlertSoundCatalog.displayName(state.urgentSoundIndex)}"
+        binding.btnUrgentSoundRepeat.text = AlertSoundCatalog.repeatLabel(state.urgentSoundRepeat)
+        binding.btnPickConfirmSound40.text = "확인음: ${AlertSoundCatalog.displayName(state.confirmSoundIndex)}"
+        binding.btnConfirmSoundRepeat.text = AlertSoundCatalog.repeatLabel(state.confirmSoundRepeat)
+        binding.btnPickSmallSound40.text = "소액음: ${AlertSoundCatalog.displayName(state.smallSoundIndex)}"
+        binding.btnSmallSoundRepeat.text = AlertSoundCatalog.repeatLabel(state.smallSoundRepeat)
+
         if (binding.switchUrgentAutoCaptureDl.isChecked != state.urgentAutoCaptureLearningEnabled) {
             restoringPrefs = true
             binding.switchUrgentAutoCaptureDl.isChecked = state.urgentAutoCaptureLearningEnabled
@@ -1435,6 +1917,8 @@ class MainActivity : AppCompatActivity() {
         val boostSign = if (state.dlLastBoostPoints >= 0) "+" else ""
         binding.tvDlStatsSummary.text =
             "온디바이스 신경망(16→12→8→1): 저장 캡처 ${state.dlCapturedCount}장 · 학습 ${state.dlTrainedSteps}회 · 신뢰 정확도 ${state.dlAccuracyPct}% · 보정 ${boostSign}${state.dlLastBoostPoints}p"
+        val sampleProposal = AlertSampleLogger.computeThresholdProposal(applicationContext)
+        binding.tvFilterGateSummary.text = sampleProposal.summaryKo
 
         // 2. 확인알람
         if (binding.switchCheckAlarmEnabled.isChecked != state.checkAlarmEnabled) {
