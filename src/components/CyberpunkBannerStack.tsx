@@ -25,6 +25,8 @@ export interface CyberSpecBanner {
   prioritySoundSkipped?: boolean;
   dlBoostPoints?: number;
   isReAlert?: boolean;
+  startedAtMs?: number;
+  expiresAtMs?: number;
 }
 
 export type AutoTouchHudMode = 'statusbar' | 'notification' | 'micro' | 'expanded';
@@ -172,15 +174,19 @@ export const CyberpunkBannerStack: React.FC<CyberpunkBannerStackProps> = ({
   }, [banners]);
 
   const isMultiOrder = orderGroups.length >= 2;
-  const orderSignature = orderGroups.map((g) => g.orderId).join('|');
+  const firstOrderId = orderGroups[0]?.orderId ?? '';
   const [pageIndex, setPageIndex] = useState(0);
   const [pageStartedAtMs, setPageStartedAtMs] = useState(() => Date.now());
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
-    setPageIndex(0);
+    setPageIndex((prev) => {
+      if (orderGroups.length === 0) return 0;
+      if (prev >= orderGroups.length) return 0;
+      return prev;
+    });
     setPageStartedAtMs(Date.now());
-  }, [orderSignature]);
+  }, [firstOrderId, orderGroups.length]);
 
   useEffect(() => {
     if (!isMultiOrder) return;
@@ -222,8 +228,15 @@ export const CyberpunkBannerStack: React.FC<CyberpunkBannerStackProps> = ({
   const calmEffective = reducedMotion || !!urgentOptions?.calmMode;
   const pageElapsedMs = Math.max(0, nowMs - pageStartedAtMs);
   const pageProgress = Math.max(0, Math.min(1, pageElapsedMs / CAROUSEL_INTERVAL_MS));
-  const totalElapsedSec = Math.floor(Math.max(0, nowMs - urgentStartedAtMs) / 1000);
-  const carouselRemainSec = Math.max(0, carouselDurationSec - totalElapsedSec);
+  const fallbackDurSec = urgentOptions?.displaySeconds ?? carouselDurationSec;
+  const maxExpiresAtMs = banners.reduce<number>(
+    (acc, b) => (b.expiresAtMs && b.expiresAtMs > acc ? b.expiresAtMs : acc),
+    0
+  );
+  const carouselRemainSec =
+    maxExpiresAtMs > 0
+      ? Math.max(0, Math.ceil((maxExpiresAtMs - nowMs) / 1000))
+      : Math.max(0, fallbackDurSec - Math.floor(Math.max(0, nowMs - urgentStartedAtMs) / 1000));
 
   const jumpPage = (nextIdx: number) => {
     if (orderGroups.length === 0) return;
@@ -437,7 +450,15 @@ export const CyberpunkBannerStack: React.FC<CyberpunkBannerStackProps> = ({
 
           if (banner.kind === 'URGENT') {
             const styleId = urgentOptions?.style ?? 'PREMIUM_HUD';
-            const displaySeconds = isMultiOrder ? carouselDurationSec : (urgentOptions?.displaySeconds ?? 60);
+            const itemStartedAt = banner.startedAtMs ?? urgentStartedAtMs;
+            const displaySeconds =
+              banner.expiresAtMs && itemStartedAt
+                ? Math.max(1, Math.round((banner.expiresAtMs - itemStartedAt) / 1000))
+                : (urgentOptions?.displaySeconds ?? 60);
+            const handleSingleUrgentDismiss = () => {
+              if (onDismissBanner) onDismissBanner(banner.id);
+              else onDismissAll?.();
+            };
             return (
               <div key={banner.id} className={marginTopClass}>
                 {styleId === 'RED_ALERT_CARD' ? (
@@ -455,9 +476,9 @@ export const CyberpunkBannerStack: React.FC<CyberpunkBannerStackProps> = ({
                     leaving={urgentLeaving}
                     calm={calmEffective}
                     displaySeconds={displaySeconds}
-                    startedAtMs={urgentStartedAtMs}
+                    startedAtMs={itemStartedAt}
                     triggerKey={urgentTriggerKey}
-                    onDismiss={() => (onDismissAll ? onDismissAll() : onDismissBanner?.(banner.id))}
+                    onDismiss={handleSingleUrgentDismiss}
                   />
                 ) : (
                   <PremiumUrgentBannerCard
@@ -475,11 +496,11 @@ export const CyberpunkBannerStack: React.FC<CyberpunkBannerStackProps> = ({
                     leaving={urgentLeaving}
                     calm={calmEffective}
                     displaySeconds={displaySeconds}
-                    startedAtMs={urgentStartedAtMs}
+                    startedAtMs={itemStartedAt}
                     triggerKey={urgentTriggerKey}
                     urgentOptions={urgentOptions}
                     audioCycleStartPerfMs={audioCycleStartPerfMs}
-                    onDismiss={() => (onDismissAll ? onDismissAll() : onDismissBanner?.(banner.id))}
+                    onDismiss={handleSingleUrgentDismiss}
                   />
                 )}
               </div>

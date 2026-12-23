@@ -6,20 +6,33 @@ export interface VersionHistoryEntry {
   summaryInline: string;
 }
 
-export const APP_VERSION = '1.9.1';
-export const APP_VERSION_CODE = 16;
+export const APP_VERSION = '2.0.0';
+export const APP_VERSION_CODE = 17;
 export const APK_LATEST_FILENAME = `QuickCallManager-v${APP_VERSION}-debug.apk`;
 export const ZIP_LATEST_FILENAME = `QuickCallManager_v${APP_VERSION}_GalaxyZFold5.zip`;
 
 export const VERSION_CHANGELOG_INLINE =
-  '실기기 다크 전술 HUD 1:1 전면 개편 · 배너·LED 4개 서브탭 & 인라인 타일(18패턴·16렌즈·M1~M8·알림음40) · 방사형 네온 블룸 & 4-KPI 딥러닝 대시보드';
+  '시뮬레이터↔실기기 1:1 비주얼 통일 · 원형 4×3 LED 반사컵 소켓/고채도 알갱이 복구(하우징 프레임 발광 유지) · 확인알람 폭주방지 · 긴급/확인/소액 개별 쿨타임(0~5분) · 다중배너 7초 전환 및 설정시간 준수 순차 종료';
 
 export const VERSION_HISTORY: VersionHistoryEntry[] = [
+  {
+    version: '2.0.0',
+    versionCode: 17,
+    date: '2026-12-23',
+    summaryInline: VERSION_CHANGELOG_INLINE,
+    changes: [
+      '시뮬레이터↔실기기 1:1 비주얼 정밀 통일: 안드로이드 실기기 코너 섬광 돌출(+) 라인을 챔퍼 L브래킷 광택으로 교체, 확인 배너(CONFIRM) 좌측 시안 글로우 바 및 5단 신뢰도 게이지 추가, 배지·파형 스트립 불투명도 보강',
+      '이전 버전 원형 LED 알갱이 선명광 복구(하우징 프레임 발광 유지): 백색 물빠짐 보간 제거, #04070C 반사컵 소켓·순수 포화 원색 돔·30% 핀포인트 필라멘트 코어 복원, 알갱이 레이저 광도 50%~200% 지원',
+      '확인알람 폭주 방지 신설(ON/OFF·엄격/표준/여유 프리셋·차단 카운트) 및 긴급/확인/소액 3종 개별 쿨타임(0초 끔 ~ 5분 13옵션) 독립 적용',
+      '다중 긴급 배너 규칙 고도화: 고액 단가순 정렬·1건당 7초 캐러셀 전환·사용자 설정 표출 시간(5초~5분 12옵션) 엄격 준수 및 만료 건부터 순차 종료',
+    ],
+  },
   {
     version: '1.9.1',
     versionCode: 16,
     date: '2026-12-23',
-    summaryInline: VERSION_CHANGELOG_INLINE,
+    summaryInline:
+      '실기기 다크 전술 HUD 1:1 전면 개편 · 배너·LED 4개 서브탭 & 인라인 타일(18패턴·16렌즈·M1~M8·알림음40) · 방사형 네온 블룸 & 4-KPI 딥러닝 대시보드',
     changes: [
       '실기기 Android UI 전면 1:1 고도화: 밝은 배경·하얀 탭·단순 라디오 다이얼로그를 제거하고 웹 시뮬레이터와 동일한 다크 전술 HUD(#050811/#0A101E/#0E1629) 테마로 전면 재구성',
       '배너·LED 센터 4개 서브탭(배너·제어 / LED·프레임 / 렌즈·광원 / 알림음40) 및 상시 LIVE 8모듈 광학 쇼케이스와 방사형 네온 블룸(clipChildren=false) 적용',

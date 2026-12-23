@@ -97,6 +97,10 @@ class MainActivity : AppCompatActivity() {
     private var lastCellFillGridSig: String? = null
     private var lastDotMatrixGridSig: String? = null
     private var lastSoundGridSig: String? = null
+    private var lastUrgentDurationGridSig: String? = null
+
+    private val urgentDurationOptions = listOf(5, 8, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300)
+    private val categoryCooldownOptions = listOf(0, 5, 8, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300)
 
     private val prefs by lazy {
         getSharedPreferences("quickcall_prefs", Context.MODE_PRIVATE)
@@ -398,7 +402,7 @@ class MainActivity : AppCompatActivity() {
         val savedUrgentBand = prefs.getBoolean("urgent_screen_band_enabled", true)
         val savedUrgentGlow = prefs.getFloat("urgent_band_glow", 1.0f).coerceIn(0.2f, 1.0f)
         val savedUrgentDurRaw = prefs.getInt("urgent_display_seconds", 60)
-        val savedUrgentDur = if (savedUrgentDurRaw in setOf(5, 8, 12)) 60 else savedUrgentDurRaw.coerceIn(10, 180)
+        val savedUrgentDur = savedUrgentDurRaw.coerceIn(5, 300)
         val savedUrgentCalm = prefs.getBoolean("urgent_calm_mode", false)
         val savedUrgentAutoCapDl = prefs.getBoolean("urgent_auto_capture_dl_enabled", true)
         val savedHudMinimized = prefs.getBoolean("auto_touch_banner_minimized", true)
@@ -409,6 +413,9 @@ class MainActivity : AppCompatActivity() {
         val savedFloodEnabled = prefs.getBoolean("urgent_flood_guard_enabled", true)
         val savedFloodCooldownMs = prefs.getLong("urgent_flood_cooldown_ms", 2_500L).coerceIn(500L, 15_000L)
         val savedFloodMaxInWin = prefs.getInt("urgent_flood_max_in_window", 2).coerceIn(1, 10)
+        val savedCheckFloodEnabled = prefs.getBoolean("check_flood_guard_enabled", true)
+        val savedCheckFloodCooldownMs = prefs.getLong("check_flood_cooldown_ms", 2_500L).coerceIn(500L, 15_000L)
+        val savedCheckFloodMaxInWin = prefs.getInt("check_flood_max_in_window", 2).coerceIn(1, 10)
         val savedOptEnabled = prefs.getBoolean("optical_bar_enabled", true)
         val savedOptPreset = prefs.getString("optical_preset", "police_rb") ?: "police_rb"
         val savedOptPattern = prefs.getString("optical_pattern", "police_rb") ?: "police_rb"
@@ -422,7 +429,7 @@ class MainActivity : AppCompatActivity() {
         val savedOptDotMatrix = prefs.getString("optical_dot_matrix", "full") ?: "full"
         val savedOptStrobeSpeed = prefs.getString("optical_strobe_speed", "urgent") ?: "urgent"
         val savedOptHazard = prefs.getBoolean("optical_hazard_stripe", false)
-        val savedOptBright = prefs.getInt("optical_brightness_pct", 130).coerceIn(80, 200)
+        val savedOptBright = prefs.getInt("optical_brightness_pct", 130).coerceIn(50, 200)
         val savedOptGlow = prefs.getInt("optical_glow_pct", 140).coerceIn(60, 220)
         val savedOptSat = prefs.getInt("optical_saturation_pct", 150).coerceIn(100, 200)
         val savedOptMask = prefs.getInt("optical_module_mask", 0b11111111) and 0b11111111
@@ -432,7 +439,9 @@ class MainActivity : AppCompatActivity() {
         val savedConfirmSoundRep = prefs.getInt("confirm_sound_repeat", 1)
         val savedSmallSoundIdx = prefs.getInt("small_sound_index", 20)
         val savedSmallSoundRep = prefs.getInt("small_sound_repeat", 1)
-        val savedUrgentCooldownSec = prefs.getInt("urgent_cooldown_seconds", 180).coerceIn(10, 600)
+        val savedUrgentCooldownSec = prefs.getInt("urgent_cooldown_seconds", 30).coerceIn(0, 300)
+        val savedCheckCooldownSec = prefs.getInt("check_cooldown_seconds", 30).coerceIn(0, 300)
+        val savedSmallCooldownSec = prefs.getInt("small_price_cooldown_seconds", 30).coerceIn(0, 300)
 
         QuickCallStateRepository.restoreFilterSelection(
             quickTypes = restoredQuickTypes,
@@ -505,7 +514,12 @@ class MainActivity : AppCompatActivity() {
             confirmSoundRepeat = savedConfirmSoundRep,
             smallSoundIndex = savedSmallSoundIdx,
             smallSoundRepeat = savedSmallSoundRep,
-            urgentCooldownSeconds = savedUrgentCooldownSec
+            urgentCooldownSeconds = savedUrgentCooldownSec,
+            checkCooldownSeconds = savedCheckCooldownSec,
+            smallPriceCooldownSeconds = savedSmallCooldownSec,
+            checkFloodGuardEnabled = savedCheckFloodEnabled,
+            checkFloodCooldownMs = savedCheckFloodCooldownMs,
+            checkFloodMaxInWindow = savedCheckFloodMaxInWin
         )
 
         binding.chipTypeGeneral.isChecked = restoredQuickTypes.contains(QuickType.GENERAL)
@@ -532,10 +546,11 @@ class MainActivity : AppCompatActivity() {
         binding.seekUrgentBandGlow.progress = ((savedUrgentGlow - 0.2f) * 100f).toInt().coerceIn(0, 80)
         binding.switchUrgentCalmMode.isChecked = savedUrgentCalm
         binding.switchUrgentFloodGuard.isChecked = savedFloodEnabled
+        binding.switchCheckFloodGuard.isChecked = savedCheckFloodEnabled
         binding.switchOpticalBarEnabled.isChecked = savedOptEnabled
         binding.switchOpticalLensEnabled.isChecked = savedOptLensEnabled
         binding.switchOpticalHazardStripe.isChecked = savedOptHazard
-        binding.seekOptBrightness.progress = (savedOptBright - 80).coerceIn(0, 120)
+        binding.seekOptBrightness.progress = (savedOptBright - 50).coerceIn(0, 150)
         binding.seekOptGlow.progress = (savedOptGlow - 60).coerceIn(0, 160)
         binding.seekOptSaturation.progress = (savedOptSat - 100).coerceIn(0, 100)
         binding.switchUrgentAutoCaptureDl.isChecked = savedUrgentAutoCapDl
@@ -623,6 +638,11 @@ class MainActivity : AppCompatActivity() {
             .putInt("small_sound_index", state.smallSoundIndex)
             .putInt("small_sound_repeat", state.smallSoundRepeat)
             .putInt("urgent_cooldown_seconds", state.urgentCooldownSeconds)
+            .putInt("check_cooldown_seconds", state.checkCooldownSeconds)
+            .putInt("small_price_cooldown_seconds", state.smallPriceCooldownSeconds)
+            .putBoolean("check_flood_guard_enabled", state.checkFloodGuardEnabled)
+            .putLong("check_flood_cooldown_ms", state.checkFloodCooldownMs)
+            .putInt("check_flood_max_in_window", state.checkFloodMaxInWindow)
             .apply()
     }
 
@@ -698,6 +718,9 @@ class MainActivity : AppCompatActivity() {
             saveFilterPreferences()
             QuickCallAccessibilityService.getInstance()?.onTargetAppsChanged()
         }
+        binding.btnUrgentCooldownSelect.setOnClickListener {
+            showCooldownPickerDialog(AlarmCategory.URGENT)
+        }
 
         // 1-B. 긴급 경보 디자인·연출·표시 시간·딥러닝 캡처 옵션
         binding.btnUrgentStylePremium.setOnClickListener {
@@ -729,18 +752,6 @@ class MainActivity : AppCompatActivity() {
                 saveFilterPreferences()
             }
         })
-        binding.btnUrgentDur5.setOnClickListener {
-            QuickCallStateRepository.setUrgentDisplaySeconds(30)
-            saveFilterPreferences()
-        }
-        binding.btnUrgentDur8.setOnClickListener {
-            QuickCallStateRepository.setUrgentDisplaySeconds(60)
-            saveFilterPreferences()
-        }
-        binding.btnUrgentDur12.setOnClickListener {
-            QuickCallStateRepository.setUrgentDisplaySeconds(180)
-            saveFilterPreferences()
-        }
         binding.switchUrgentCalmMode.setOnCheckedChangeListener { _, isChecked ->
             if (restoringPrefs) return@setOnCheckedChangeListener
             QuickCallStateRepository.setUrgentCalmMode(isChecked)
@@ -781,17 +792,12 @@ class MainActivity : AppCompatActivity() {
             saveFilterPreferences()
         }
         binding.btnUrgentCooldownCycle.setOnClickListener {
-            val steps = listOf(30, 60, 120, 180, 300)
-            val cur = QuickCallStateRepository.uiState.value.urgentCooldownSeconds
-            val idx = steps.indexOf(cur)
-            val next = steps[(idx + 1) % steps.size]
-            QuickCallStateRepository.setUrgentCooldownSeconds(next)
-            saveFilterPreferences()
+            showCooldownPickerDialog(AlarmCategory.URGENT)
         }
         binding.seekOptBrightness.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                 if (!fromUser || restoringPrefs) return
-                QuickCallStateRepository.setOpticalBrightnessPct((80 + progress).coerceIn(80, 200))
+                QuickCallStateRepository.setOpticalBrightnessPct((50 + progress).coerceIn(50, 200))
             }
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
             override fun onStopTrackingTouch(seekBar: SeekBar?) {
@@ -857,6 +863,15 @@ class MainActivity : AppCompatActivity() {
                 startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             } else {
                 svc.triggerTestBanner(BannerSpecRenderer.BannerKind.URGENT, UrgentAlertStyle.PREMIUM_HUD)
+            }
+        }
+        binding.btnTestMultiUrgent.setOnClickListener {
+            val svc = QuickCallAccessibilityService.getInstance()
+            if (svc == null) {
+                QuickCallStateRepository.addLog("다중 긴급 3건 테스트를 띄우려면 접근성 서비스에서 '퀵콜 매니저'를 켜주세요.", isError = true)
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            } else {
+                svc.triggerMultiUrgentTestSequence()
             }
         }
         binding.btnTestRedAlertCard.setOnClickListener {
@@ -973,6 +988,33 @@ class MainActivity : AppCompatActivity() {
             saveFilterPreferences()
             QuickCallAccessibilityService.getInstance()?.onTargetAppsChanged()
         }
+        binding.switchCheckFloodGuard.setOnCheckedChangeListener { _, isChecked ->
+            if (restoringPrefs) return@setOnCheckedChangeListener
+            val cur = QuickCallStateRepository.uiState.value
+            QuickCallStateRepository.setCheckFloodLimit(
+                enabled = isChecked,
+                cooldownMs = cur.checkFloodCooldownMs,
+                maxInWindow = cur.checkFloodMaxInWindow
+            )
+            saveFilterPreferences()
+        }
+        fun applyCheckFloodPreset(cooldownMs: Long, maxInWin: Int) {
+            QuickCallStateRepository.setCheckFloodLimit(
+                enabled = true,
+                cooldownMs = cooldownMs,
+                maxInWindow = maxInWin
+            )
+            saveFilterPreferences()
+        }
+        binding.btnCheckFloodStrict.setOnClickListener { applyCheckFloodPreset(4_000L, 1) }
+        binding.btnCheckFloodStandard.setOnClickListener { applyCheckFloodPreset(2_500L, 2) }
+        binding.btnCheckFloodRelaxed.setOnClickListener { applyCheckFloodPreset(1_200L, 4) }
+        binding.btnCheckFloodResetCount.setOnClickListener {
+            QuickCallStateRepository.resetCheckFloodBlockedCount()
+        }
+        binding.btnCheckCooldownSelect.setOnClickListener {
+            showCooldownPickerDialog(AlarmCategory.CHECK)
+        }
 
         // 3. 소액 퀵 수락 알람 독립 설정
         binding.switchSmallPriceAlarm.setOnCheckedChangeListener { _, isChecked ->
@@ -1003,6 +1045,9 @@ class MainActivity : AppCompatActivity() {
             )
             saveFilterPreferences()
             QuickCallAccessibilityService.getInstance()?.onTargetAppsChanged()
+        }
+        binding.btnSmallCooldownSelect.setOnClickListener {
+            showCooldownPickerDialog(AlarmCategory.SMALL_PRICE)
         }
 
         binding.switchBlacklistEnabled.setOnCheckedChangeListener { _, isChecked ->
@@ -1673,6 +1718,66 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun formatDurationLabelKo(sec: Int): String = when {
+        sec <= 0 -> "0초(끔)"
+        sec >= 60 && sec % 60 == 0 -> "${sec / 60}분"
+        else -> "${sec}초"
+    }
+
+    private fun showCooldownPickerDialog(category: AlarmCategory) {
+        val catLabel = when (category) {
+            AlarmCategory.URGENT -> "긴급알람"
+            AlarmCategory.CHECK -> "확인알람"
+            AlarmCategory.SMALL_PRICE -> "소액 퀵 알람"
+        }
+        val state = QuickCallStateRepository.uiState.value
+        val curSec = when (category) {
+            AlarmCategory.URGENT -> state.urgentCooldownSeconds
+            AlarmCategory.CHECK -> state.checkCooldownSeconds
+            AlarmCategory.SMALL_PRICE -> state.smallPriceCooldownSeconds
+        }
+        val labels = categoryCooldownOptions.map { sec ->
+            if (sec == 0) "쿨타임 끔 (0초 · 울림 후 대기 없음)"
+            else "${formatDurationLabelKo(sec)} (${sec}초 동안 재알림 억제)"
+        }.toTypedArray()
+        val checkedIndex = categoryCooldownOptions.indexOf(curSec).coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle("$catLabel 쿨타임 설정")
+            .setSingleChoiceItems(labels, checkedIndex) { dialog, which ->
+                val chosenSec = categoryCooldownOptions[which]
+                QuickCallStateRepository.setCategoryCooldownSeconds(category, chosenSec)
+                saveFilterPreferences()
+                dialog.dismiss()
+            }
+            .setNegativeButton("취소", null)
+            .show()
+    }
+
+    private fun renderUrgentDurationGrid(state: QuickCallUiState) {
+        val sig = "${state.urgentDisplaySeconds}"
+        if (lastUrgentDurationGridSig == sig) return
+        lastUrgentDurationGridSig = sig
+
+        val redSoft = ContextCompat.getColor(this, R.color.qc_danger_soft)
+        val redStroke = ContextCompat.getColor(this, R.color.qc_urgent_red)
+        val options = urgentDurationOptions.map { sec ->
+            sec.toString() to formatDurationLabelKo(sec)
+        }
+        renderOptionGrid(
+            container = binding.layoutUrgentDurationGrid,
+            cols = 4,
+            options = options,
+            selectedKey = state.urgentDisplaySeconds.toString(),
+            activeFillColor = redSoft,
+            activeStrokeColor = redStroke,
+            activeTextColor = Color.WHITE
+        ) { pickedKey ->
+            val pickedSec = pickedKey.toIntOrNull() ?: return@renderOptionGrid
+            QuickCallStateRepository.setUrgentDisplaySeconds(pickedSec)
+            saveFilterPreferences()
+        }
+    }
+
     private fun renderModuleQuickAndTiles(state: QuickCallUiState) {
         val sig = "${state.opticalModuleMask}|${state.opticalPattern}"
         if (lastModuleGridSig == sig) return
@@ -2254,6 +2359,14 @@ class MainActivity : AppCompatActivity() {
         binding.tvUrgentTargetApps.text = "긴급알람 적용 앱: ${state.urgentTargetAppSummary}"
         binding.btnUrgentResetApps.isEnabled = !state.urgentTargetAllApps
 
+        val urgentCdShort = if (state.urgentCooldownSeconds <= 0) "끔" else formatDurationLabelKo(state.urgentCooldownSeconds)
+        binding.tvUrgentCooldownValue.text = if (state.urgentCooldownSeconds <= 0) {
+            "현재: 쿨타임 끔 (울린 후 즉시 재알림 허용)"
+        } else {
+            "현재: ${formatDurationLabelKo(state.urgentCooldownSeconds)} (${state.urgentCooldownSeconds}초간 긴급알림 억제)"
+        }
+        binding.btnUrgentCooldownSelect.text = "$urgentCdShort 변경"
+
         // 1-B. 긴급 경보 스타일·연출·표시 시간·광학 LED 바·알림음40·딥러닝 상태 렌더
         val redSoft = ContextCompat.getColor(this, R.color.qc_danger_soft)
         val redStroke = ContextCompat.getColor(this, R.color.qc_urgent_red)
@@ -2261,7 +2374,7 @@ class MainActivity : AppCompatActivity() {
         val cyanStroke = ContextCompat.getColor(this, R.color.qc_primary)
 
         binding.tvUrgentCenterStatus.text =
-            "경보 대기 중 · 쿨타임 ${state.urgentCooldownSeconds}초 · 반복 ${AlertSoundCatalog.repeatLabel(state.urgentSoundRepeat)} · 시뮬레이터 1:1"
+            "경보 대기 중 · 쿨타임 $urgentCdShort · 반복 ${AlertSoundCatalog.repeatLabel(state.urgentSoundRepeat)} · 시뮬레이터 1:1"
         binding.tvUrgentStyleSummary.text = "긴급 경보 디자인: ${state.urgentAlertStyle.labelKo}"
         styleTabButton(binding.btnUrgentStylePremium, state.urgentAlertStyle == UrgentAlertStyle.PREMIUM_HUD, redSoft, redStroke)
         styleTabButton(binding.btnUrgentStyleRedAlert, state.urgentAlertStyle == UrgentAlertStyle.RED_ALERT_CARD, redSoft, redStroke)
@@ -2293,12 +2406,10 @@ class MainActivity : AppCompatActivity() {
         } else {
             "${state.urgentDisplaySeconds}초"
         }
-        binding.tvUrgentDurationLabel.text = "경보 표시 시간: $durLabel · 배너 터치 즉시 종료"
-        styleTabButton(binding.btnUrgentDur5, state.urgentDisplaySeconds == 30, redSoft, redStroke)
-        styleTabButton(binding.btnUrgentDur8, state.urgentDisplaySeconds == 60, redSoft, redStroke)
-        styleTabButton(binding.btnUrgentDur12, state.urgentDisplaySeconds == 180, redSoft, redStroke)
-        binding.btnUrgentCooldownCycle.text = "쿨타임 ${state.urgentCooldownSeconds}초"
-        styleTabButton(binding.btnUrgentCooldownCycle, false, cyanSoft, cyanStroke)
+        binding.tvUrgentDurationLabel.text = "긴급 배너 표출 시간: $durLabel · 다중 배너도 준수 · 순차 종료"
+        renderUrgentDurationGrid(state)
+        binding.btnUrgentCooldownCycle.text = "긴급 쿨타임: $urgentCdShort (울린 후 재울림 억제 · 탭하여 변경)"
+        styleTabButton(binding.btnUrgentCooldownCycle, state.urgentCooldownSeconds > 0, cyanSoft, cyanStroke)
 
         if (binding.switchUrgentCalmMode.isChecked != state.urgentCalmMode) {
             restoringPrefs = true
@@ -2463,21 +2574,21 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        binding.tvOptBrightLabel.text = "광학 바 휘도(밝기): ${state.opticalBrightnessPct}%"
-        val brightProg = (state.opticalBrightnessPct - 80).coerceIn(0, 120)
+        binding.tvOptBrightLabel.text = "알갱이 레이저 광도 (주 발광 강도): ${state.opticalBrightnessPct}%"
+        val brightProg = (state.opticalBrightnessPct - 50).coerceIn(0, 150)
         if (binding.seekOptBrightness.progress != brightProg) {
             restoringPrefs = true
             binding.seekOptBrightness.progress = brightProg
             restoringPrefs = false
         }
-        binding.tvOptGlowLabel.text = "빛 번짐(발산 강도): ${state.opticalGlowPct}%"
+        binding.tvOptGlowLabel.text = "빛 번짐 (주변 코로나): ${state.opticalGlowPct}%"
         val optGlowProg = (state.opticalGlowPct - 60).coerceIn(0, 160)
         if (binding.seekOptGlow.progress != optGlowProg) {
             restoringPrefs = true
             binding.seekOptGlow.progress = optGlowProg
             restoringPrefs = false
         }
-        binding.tvOptSatLabel.text = "색 채도 보정: ${state.opticalSaturationPct}%"
+        binding.tvOptSatLabel.text = "색 채도 보정 (원색 선명도): ${state.opticalSaturationPct}%"
         val satProg = (state.opticalSaturationPct - 100).coerceIn(0, 100)
         if (binding.seekOptSaturation.progress != satProg) {
             restoringPrefs = true
@@ -2559,6 +2670,28 @@ class MainActivity : AppCompatActivity() {
         binding.tvCheckTargetApps.text = "확인알람 적용 앱: ${state.checkTargetAppSummary}"
         binding.btnCheckResetApps.isEnabled = !state.checkTargetAllApps
 
+        if (binding.switchCheckFloodGuard.isChecked != state.checkFloodGuardEnabled) {
+            restoringPrefs = true
+            binding.switchCheckFloodGuard.isChecked = state.checkFloodGuardEnabled
+            restoringPrefs = false
+        }
+        styleTabButton(binding.btnCheckFloodStrict, state.checkFloodGuardEnabled && state.checkFloodCooldownMs >= 3_500L && state.checkFloodMaxInWindow == 1, redSoft, redStroke)
+        styleTabButton(binding.btnCheckFloodStandard, state.checkFloodGuardEnabled && state.checkFloodCooldownMs in 2_000L..3_000L && state.checkFloodMaxInWindow == 2, cyanSoft, cyanStroke)
+        styleTabButton(binding.btnCheckFloodRelaxed, state.checkFloodGuardEnabled && state.checkFloodCooldownMs <= 1_500L && state.checkFloodMaxInWindow >= 4, cyanSoft, cyanStroke)
+        binding.tvCheckFloodSummary.text = if (state.checkFloodGuardEnabled) {
+            val secStr = String.format(java.util.Locale.US, "%.1f초", state.checkFloodCooldownMs / 1000.0)
+            "확인 폭주 제한: 켜짐 (최소 간격 $secStr · 20초 최대 ${state.checkFloodMaxInWindow}건 · 차단 ${state.checkFloodBlockedCount}건)"
+        } else {
+            "확인 폭주 제한: 꺼짐 (연속 확인알람 허용 · 차단 ${state.checkFloodBlockedCount}건)"
+        }
+        val checkCdShort = if (state.checkCooldownSeconds <= 0) "끔" else formatDurationLabelKo(state.checkCooldownSeconds)
+        binding.tvCheckCooldownValue.text = if (state.checkCooldownSeconds <= 0) {
+            "현재: 쿨타임 끔 (울린 후 즉시 재알림 허용)"
+        } else {
+            "현재: ${formatDurationLabelKo(state.checkCooldownSeconds)} (${state.checkCooldownSeconds}초간 확인알림 억제)"
+        }
+        binding.btnCheckCooldownSelect.text = "$checkCdShort 변경"
+
         // 3. 소액 퀵 알람
         if (binding.switchSmallPriceAlarm.isChecked != state.smallPriceAlarmEnabled) {
             restoringPrefs = true
@@ -2582,6 +2715,14 @@ class MainActivity : AppCompatActivity() {
         }
         binding.tvSmallPriceTargetApps.text = "소액 퀵 적용 앱: ${state.smallPriceTargetAppSummary}"
         binding.btnSmallPriceResetApps.isEnabled = !state.smallPriceTargetAllApps
+
+        val smallCdShort = if (state.smallPriceCooldownSeconds <= 0) "끔" else formatDurationLabelKo(state.smallPriceCooldownSeconds)
+        binding.tvSmallCooldownValue.text = if (state.smallPriceCooldownSeconds <= 0) {
+            "현재: 쿨타임 끔 (울린 후 즉시 재알림 허용)"
+        } else {
+            "현재: ${formatDurationLabelKo(state.smallPriceCooldownSeconds)} (${state.smallPriceCooldownSeconds}초간 소액알림 억제)"
+        }
+        binding.btnSmallCooldownSelect.text = "$smallCdShort 변경"
 
         if (binding.switchAutoTouch.isChecked != state.autoTouchEnabled) {
             restoringPrefs = true

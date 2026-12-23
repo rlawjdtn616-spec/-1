@@ -1701,24 +1701,24 @@
   opacity: 1 !important;
 }
 
-/* 네모칸 내부 통합 발광 레이어: 패턴 색연동 / 알갱이 색연동 / 자동 색전환 / 채움 끔 */
+/* 네모칸 내부 발광 레이어: 원색 채도 보존 (과도한 백색 워시 제거) */
 .qac-cell-fill {
   position: absolute;
   inset: 0;
   z-index: 2;
   border-radius: 2px;
   pointer-events: none;
-  opacity: var(--qac-o);
+  opacity: calc(var(--qac-o) * 0.92);
   background-color: var(--_cell-c, var(--qac-lc));
   background-image: radial-gradient(
     circle at 50% 50%,
-    rgba(255, 255, 255, 0.36) 0%,
-    rgba(255, 255, 255, 0.08) 48%,
-    rgba(0, 0, 0, 0.22) 100%
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(255, 255, 255, 0.04) 45%,
+    rgba(0, 0, 0, 0.28) 100%
   );
   box-shadow:
-    inset 0 0 8px rgba(255, 255, 255, 0.28),
-    0 0 12px var(--_cell-c, var(--qac-lc));
+    inset 0 0 6px rgba(255, 255, 255, 0.15),
+    0 0 11px var(--_cell-c, var(--qac-lc));
 }
 
 .qac-lx.fill-pattern .qac-mx {
@@ -1854,25 +1854,24 @@
   opacity: calc(var(--qac-o) * 0.72);
 }
 
-/* 통합 고휘도 중앙 원형 LED 코어 발광 (셀 내부 정밀 고정 — M8 외곽 중복 발광 차단) */
+/* 고휘도 중앙 광학 리플렉터 코어 (원형 LED 알갱이 대비를 가리지 않도록 정밀 조율) */
 .qac-core-emitter {
   position: absolute;
   inset: 0;
   z-index: 4;
   border-radius: 2px;
   pointer-events: none;
-  opacity: calc(var(--qac-o) * var(--qac-core-op, 0.85));
+  opacity: calc(var(--qac-o) * var(--qac-core-op, 0.56));
   background: radial-gradient(
     circle at 50% 50%,
-    rgba(255, 255, 255, 0.92) 0%,
-    rgba(255, 255, 255, 0.32) 26%,
-    var(--qac-dot-c, var(--_cell-c, var(--qac-lc))) 52%,
-    transparent 82%
+    rgba(255, 255, 255, 0.42) 0%,
+    var(--qac-dot-c, var(--_cell-c, var(--qac-lc))) 38%,
+    transparent 78%
   );
 }
 
 .qac-lx.dot-off .qac-core-emitter {
-  opacity: calc(var(--qac-o) * 0.25);
+  opacity: calc(var(--qac-o) * 0.22);
 }
 
 /* 셀 ON/OFF 게이트 챔버: 모바일 크롬 완벽 호환 실제 SVG 원형 LED 알갱이 + 고휘도 눈부심(Glare) 레이어 */
@@ -1931,23 +1930,20 @@
   visibility: visible !important;
 }
 
-/* 고휘도 눈부심(Glare) 화이트아웃 오버레이: 셀 경계 내 균일하게 제한하여 인접 모듈 및 M8 밝기 편차 제거 */
+/* 선명 컬러 코로나 보강 레이어 (백색 화이트아웃 제거 — 원형 알갱이 개별 선명도 유지) */
 .qac-led-glare-gate {
   position: absolute;
   inset: 0;
   pointer-events: none;
   border-radius: 2px;
-  opacity: var(--qac-dot-bloom, 0.72);
+  opacity: calc(var(--qac-dot-bloom, 0.35) * 0.52);
   background: radial-gradient(
-    ellipse 68% 78% at 50% 50%,
-    rgba(255, 255, 255, 0.96) 0%,
-    rgba(255, 255, 255, 0.78) 28%,
-    var(--qac-dot-c, var(--_cell-c, var(--qac-lc))) 60%,
-    transparent 96%
+    ellipse 72% 82% at 50% 50%,
+    rgba(255, 255, 255, 0.18) 0%,
+    var(--qac-dot-c, var(--_cell-c, var(--qac-lc))) 48%,
+    transparent 94%
   );
-  box-shadow:
-    inset 0 0 10px rgba(255, 255, 255, 0.9),
-    inset 0 0 16px var(--qac-dot-c, var(--_cell-c, var(--qac-lc)));
+  box-shadow: inset 0 0 8px var(--qac-dot-c, var(--_cell-c, var(--qac-lc)));
 }
 
 .qac-lx.dot-subtle .qac-led-glare-gate {

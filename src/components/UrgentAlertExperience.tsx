@@ -95,9 +95,9 @@ export interface UrgentAlertOptions {
   ledFrameColor: FrameColorId; // 하우징 프레임 색상
   ledFrameCustomColor: string; // 하우징 프레임 직접 지정 HEX
   ledFrameIntensityPercent: number; // 50 .. 200 (프레임 발광 강도 %)
-  ledDotColor: DotColorId; // 통합 광원(네모칸 내부광+원형 알갱이) 색상
-  ledDotCustomColor: string; // 통합 광원 직접 지정 HEX
-  ledDotIntensityPercent: number; // 50 .. 300 (레이저급 광도 %)
+  ledDotColor: DotColorId; // 원형 LED 알갱이 색상
+  ledDotCustomColor: string; // 원형 LED 알갱이 직접 지정 HEX
+  ledDotIntensityPercent: number; // 50 .. 200 (알갱이 레이저 광도 %)
   ledDotPulseSpeedMs: number; // 200 .. 2000 (빛 펄스 속도 ms)
   ledDotPulseDepthPercent: number; // 0 .. 100 (빛 펄스 깊이 %)
   ledAudioSync: AudioSyncModeId; // 알림음 박자 연동 모드
@@ -255,15 +255,14 @@ export const buildAlertCenterCssVars = (options: UrgentAlertOptions): React.CSSP
         ? options.ledDotCustomColor
         : '#ffffff'
       : dotColorEntry?.hex || '#ffffff';
-  const dotInt = Math.max(0.5, Math.min(3, (options.ledDotIntensityPercent ?? 220) / 100));
+  const dotInt = Math.max(0.5, Math.min(2.0, (options.ledDotIntensityPercent ?? 130) / 100));
   const dotSpdSec = Math.max(0.2, Math.min(2, (options.ledDotPulseSpeedMs ?? 450) / 1000));
   const dotDepth = Math.max(0, Math.min(1, (options.ledDotPulseDepthPercent ?? 85) / 100));
   const dotMin = Math.max(0.05, 1 - dotDepth);
-  // 광학 포화 · 눈부심(Glare) 곡선: 50~100%는 선명한 개별 알갱이(bloom=0, blur=0),
-  // 110%부터 번지기 시작해 250~300%에서는 백열 화이트아웃으로 알갱이가 완전히 사라짐
-  const bloomNorm = Math.max(0, Math.min(1, (dotInt - 1.0) / 1.55));
-  const dotBloom = Math.pow(bloomNorm, 1.15);
-  const dotBlurPx = bloomNorm * bloomNorm * 6.8;
+  // 복원된 선명 다이오드 광학 곡선: 모든 구간(50~200%)에서 원형 LED 알갱이 분리도와 원색 채도 보존
+  const bloomNorm = Math.max(0, Math.min(1, (dotInt - 0.8) / 1.2));
+  const dotBloom = Math.pow(bloomNorm, 1.1) * 0.52;
+  const dotBlurPx = 0;
   return {
     ['--qac-cA' as string]: palette[0],
     ['--qac-cB' as string]: palette[1],
@@ -281,7 +280,7 @@ export const buildAlertCenterCssVars = (options: UrgentAlertOptions): React.CSSP
     ['--qac-dot-min' as string]: String(dotMin.toFixed(2)),
     ['--qac-dot-bloom' as string]: String(dotBloom.toFixed(3)),
     ['--qac-dot-blur' as string]: `${dotBlurPx.toFixed(2)}px`,
-    ['--qac-core-op' as string]: String(Math.min(1, 0.38 + dotInt * 0.25).toFixed(2)),
+    ['--qac-core-op' as string]: String(Math.min(0.75, 0.28 + dotInt * 0.2).toFixed(2)),
     ['--qac-k' as string]: String(k.toFixed(3)),
     ['--qac-g' as string]: g,
     ['--qac-em' as string]: String(em.toFixed(2)),
@@ -557,8 +556,8 @@ const renderSmdChipArraySvg = () => (
 );
 
 /**
- * 모바일 크롬 완벽 호환: 실제 발광하는 4x3 원형 LED 알갱이 다이오드 배열 SVG
- * (50~120%: 개별 원형 알갱이 선명 / 130~210%: 고휘도 코로나 번짐 / 220~300%: 찬란한 백열 화이트아웃)
+ * 실제 발광하는 4x3 원형 LED 알갱이 다이오드 배열 SVG (이전 버전 선명 광학 튜닝)
+ * (어두운 반사컵 베젤 + 포화 색 돔 + 정밀 핀포인트 화이트 필라멘트 코어로 개별 알갱이 분리도 유지)
  */
 const LED_BEAD_COORDS: ReadonlyArray<[number, number]> = [
   [5.5, 5.5], [13.8, 5.5], [22.2, 5.5], [30.5, 5.5],
@@ -571,12 +570,13 @@ const renderLedBeadsSvg = (
   intensityPercent: number,
   subtle: boolean
 ) => {
-  const t = Math.max(0, Math.min(1, (intensityPercent - 50) / 250));
-  const haloR = subtle ? 2.5 : 3.2 + t * 2.8;
-  const haloOp = subtle ? 0.35 : 0.45 + t * 0.48;
-  const ringR = subtle ? 1.8 : 2.35 + t * 0.75;
-  const coreR = subtle ? 0.9 : 1.15 + t * 1.15;
-  const bezelOp = subtle ? 0.45 : Math.max(0.08, 0.72 - t * 0.65);
+  const clamped = Math.max(50, Math.min(200, intensityPercent));
+  const t = (clamped - 50) / 150;
+  const haloR = subtle ? 2.4 : 2.85 + t * 1.95;
+  const haloOp = subtle ? 0.34 : 0.42 + t * 0.38;
+  const ringR = subtle ? 1.85 : 2.15 + t * 0.45;
+  const coreR = subtle ? 0.72 : 0.76 + t * 0.46;
+  const bezelOp = subtle ? 0.65 : 0.82;
 
   return (
     <svg
@@ -588,9 +588,9 @@ const renderLedBeadsSvg = (
       {LED_BEAD_COORDS.map(([cx, cy], i) => (
         <g key={i}>
           <circle cx={cx} cy={cy} r={haloR} fill={beadColor} fillOpacity={haloOp} />
-          <circle cx={cx} cy={cy} r={ringR + 0.55} fill="#04070c" fillOpacity={bezelOp} />
-          <circle cx={cx} cy={cy} r={ringR} fill={beadColor} fillOpacity={subtle ? 0.8 : 1} />
-          <circle cx={cx} cy={cy} r={coreR} fill="#ffffff" fillOpacity={subtle ? 0.78 : 0.98} />
+          <circle cx={cx} cy={cy} r={ringR + 0.6} fill="#04070c" fillOpacity={bezelOp} />
+          <circle cx={cx} cy={cy} r={ringR} fill={beadColor} fillOpacity={subtle ? 0.86 : 1} />
+          <circle cx={cx} cy={cy} r={coreR} fill="#ffffff" fillOpacity={subtle ? 0.76 : 0.94} />
         </g>
       ))}
     </svg>
@@ -2048,6 +2048,7 @@ export const UrgentOptionsAndLearningPanel: React.FC<{
   idleSuppressRemainingSec: number;
   reAlertBlockedMsg: string | null;
   onRefireUrgent: () => void;
+  onTestMultiUrgent?: () => void;
   onTestReAlertSameOrder: () => void;
   onRandomizePrice: () => void;
   onDismissUrgent: () => void;
@@ -2067,6 +2068,7 @@ export const UrgentOptionsAndLearningPanel: React.FC<{
   idleSuppressRemainingSec,
   reAlertBlockedMsg,
   onRefireUrgent,
+  onTestMultiUrgent,
   onTestReAlertSameOrder,
   onRandomizePrice,
   onDismissUrgent,
@@ -2240,7 +2242,7 @@ export const UrgentOptionsAndLearningPanel: React.FC<{
         {/* 경광 LED 설정 · 전문가용 8모듈 탐조등 광학 바 제어 콘솔 (LED·프레임 / 렌즈·광원 탭) */}
         <div className={alertTab === 'led' || alertTab === 'lens' ? 'space-y-2.5 pt-2 border-t border-[#1d3345]' : 'hidden'} role="group" aria-label="8모듈 광학 바 설정">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-bold text-[#ffb3bc]">8모듈 광학 바 전문가 제어 (통합 광원·경찰 경광)</span>
+            <span className="text-[11px] font-bold text-[#ffb3bc]">8모듈 광학 바 전문가 제어 (원형 LED·프레임·렌즈)</span>
             <span className="font-hud-num text-[10px] text-[#5ce1ff]">
               {options.ledBrightnessNit.toLocaleString('ko-KR')} nit · {options.ledGlowPercent}%
             </span>
@@ -2297,11 +2299,11 @@ export const UrgentOptionsAndLearningPanel: React.FC<{
                   ledCellFillMode: 'pattern',
                   ledDotMatrix: 'full',
                   ledDotColor: 'auto',
-                  ledDotIntensityPercent: 210,
+                  ledDotIntensityPercent: 140,
                   ledLensEnabled: false,
-                  ledBrightnessNit: 3000,
-                  ledGlowPercent: 160,
-                  ledSaturationPercent: 160,
+                  ledBrightnessNit: 2800,
+                  ledGlowPercent: 150,
+                  ledSaturationPercent: 165,
                   ledModuleMask: [true, true, true, true, true, true, true, true],
                   ledModuleColors: [null, null, null, null, null, null, null, null],
                   ledModuleColorFlow: 'fixed',
@@ -2322,7 +2324,7 @@ export const UrgentOptionsAndLearningPanel: React.FC<{
                   ledCellFillMode: 'pattern',
                   ledDotMatrix: 'full',
                   ledDotColor: 'auto',
-                  ledDotIntensityPercent: 210,
+                  ledDotIntensityPercent: 140,
                   ledLensEnabled: false,
                   ledBrightnessNit: 3000,
                   ledGlowPercent: 165,
@@ -3159,7 +3161,7 @@ export const UrgentOptionsAndLearningPanel: React.FC<{
             </div>
           </div>
 
-          {/* 통합 광원 컨트롤: 네모칸 내부광 + 실제 SVG 원형 LED 알갱이 빛 원천 통합 제어 */}
+          {/* 원형 LED 알갱이 발광 · 네모칸 내부 광학 제어 (이전 버전 선명 다이오드 복원) */}
           <div className="space-y-2 rounded border border-[#ff2a3d]/60 bg-[#120409] p-2.5">
             <div className="flex items-start justify-between gap-2">
               <div className="space-y-0.5">
@@ -3175,7 +3177,7 @@ export const UrgentOptionsAndLearningPanel: React.FC<{
                     }}
                   />
                   <span className="text-[11px] font-bold text-[#ff9aa4]">
-                    통합 광원 (네모칸 내부광 · 원형 LED 알갱이)
+                    원형 LED 알갱이 발광 · 네모칸 내부 발광 모드
                   </span>
                 </div>
                 <div className="text-[9.5px] text-[#ffd479]">
@@ -3183,7 +3185,7 @@ export const UrgentOptionsAndLearningPanel: React.FC<{
                 </div>
               </div>
               <span className="font-hud-num text-[10px] text-white whitespace-nowrap shrink-0">
-                {options.ledDotIntensityPercent}% · {options.ledDotPulseSpeedMs}ms
+                {Math.min(200, options.ledDotIntensityPercent)}% · {options.ledDotPulseSpeedMs}ms
               </span>
             </div>
 
@@ -3304,23 +3306,21 @@ export const UrgentOptionsAndLearningPanel: React.FC<{
                   <span>알갱이 레이저 광도 (주 발광 강도)</span>
                   <span className="flex items-center gap-1.5">
                     <span className="text-[9.5px] font-semibold text-[#ffcf70]">
-                      {options.ledDotIntensityPercent <= 110
+                      {options.ledDotIntensityPercent <= 100
                         ? '개별 알갱이 선명'
-                        : options.ledDotIntensityPercent <= 180
-                          ? '고휘도 번짐'
-                          : options.ledDotIntensityPercent <= 240
-                            ? '초고휘도 눈부심'
-                            : '백열 화이트아웃 · 알갱이 소실'}
+                        : options.ledDotIntensityPercent <= 150
+                          ? '고휘도 선명 코어'
+                          : '레이저 다이오드 극광'}
                     </span>
-                    <b className="font-hud-num text-white">{options.ledDotIntensityPercent}%</b>
+                    <b className="font-hud-num text-white">{Math.min(200, options.ledDotIntensityPercent)}%</b>
                   </span>
                 </span>
                 <input
                   type="range"
                   min={50}
-                  max={300}
+                  max={200}
                   step={10}
-                  value={options.ledDotIntensityPercent}
+                  value={Math.min(200, options.ledDotIntensityPercent)}
                   onChange={(e) => onChangeOptions({ ledDotIntensityPercent: Number(e.target.value) })}
                   className="w-full accent-[#ffffff]"
                 />
@@ -3561,11 +3561,49 @@ export const UrgentOptionsAndLearningPanel: React.FC<{
           <button
             type="button"
             onClick={onRefireUrgent}
-            className="col-span-2 min-h-[44px] px-3 text-xs font-bold border border-[#ff2a3d] text-[#ff8a95] bg-[#1a050a] hover:bg-[#2c0912] flex items-center justify-center gap-1.5 transition-colors"
+            className={`${onTestMultiUrgent ? '' : 'col-span-2 '}min-h-[44px] px-3 text-xs font-bold border border-[#ff2a3d] text-[#ff8a95] bg-[#1a050a] hover:bg-[#2c0912] flex items-center justify-center gap-1.5 transition-colors`}
           >
             <RefreshCw className="w-3.5 h-3.5" />
             긴급 경보 발령
           </button>
+
+          {onTestMultiUrgent && (
+            <button
+              type="button"
+              onClick={onTestMultiUrgent}
+              className="min-h-[44px] px-2.5 text-xs font-bold border border-[#22d3ee] text-[#9eeeff] bg-[#061c29] hover:bg-[#0b2a3d] flex items-center justify-center gap-1 transition-colors"
+            >
+              다중 긴급 3건 테스트
+            </button>
+          )}
+
+          {/* 긴급 배너 표출 시간 12옵션 직접 선택 (다중 배너여도 엄격 준수) */}
+          <div className="col-span-2 rounded border border-[#1d3345] bg-[#070d16] p-2 space-y-1.5">
+            <div className="flex items-center justify-between gap-2 text-[10.5px]">
+              <span className="font-bold text-[#9eeeff]">긴급 배너 표출 시간 (다중 배너도 준수 · 순차 종료)</span>
+              <b className="font-hud-num text-white">{formatUrgentDurationLabel(options.displaySeconds)}</b>
+            </div>
+            <div className="grid grid-cols-4 gap-1">
+              {ALERT_DISPLAY_DURATION_OPTIONS.map((sec) => {
+                const selected = options.displaySeconds === sec;
+                return (
+                  <button
+                    key={`dur-${sec}`}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => onChangeOptions({ displaySeconds: sec })}
+                    className={`min-h-[28px] px-1 text-[10px] font-bold border transition-colors ${
+                      selected
+                        ? 'border-[#ff2a3d] bg-[#2a0610] text-white'
+                        : 'border-[#1d3345] bg-[#0a1018] text-[#cbd5e1] hover:border-[#5ce1ff]'
+                    }`}
+                  >
+                    {formatUrgentDurationLabel(sec)}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
           <button
             type="button"
@@ -3599,7 +3637,7 @@ export const UrgentOptionsAndLearningPanel: React.FC<{
             onClick={cycleDuration}
             className="min-h-[40px] px-2.5 text-xs font-bold border border-[#1d3345] bg-[#0a1018] hover:border-[#5ce1ff] text-[#f1f6ff] transition-colors"
           >
-            표시 시간 {options.displaySeconds}초
+            표시 시간 {formatUrgentDurationLabel(options.displaySeconds)}
           </button>
 
           <button
@@ -3640,7 +3678,7 @@ export const UrgentOptionsAndLearningPanel: React.FC<{
             onClick={cycleCooldown}
             className="min-h-[40px] px-2.5 text-xs font-bold border border-[#1d3345] bg-[#0a1018] hover:border-[#5ce1ff] text-[#f1f6ff] transition-colors"
           >
-            쿨타임 {options.cooldownSeconds}초
+            긴급 쿨타임 {options.cooldownSeconds === 0 ? '끔' : formatUrgentDurationLabel(options.cooldownSeconds)}
           </button>
 
           <button
@@ -3686,7 +3724,7 @@ export const UrgentOptionsAndLearningPanel: React.FC<{
 
         {!urgentActive && idleSuppressRemainingSec > 0 && !reAlertBlockedMsg && (
           <div className="border border-dashed border-[#1d3345] px-3 py-2 text-[11px] text-[#9fb0c4]">
-            경보 대기 중 · 같은 오더 재알림까지{' '}
+            긴급 쿨타임 대기 중 · 다음 울림까지{' '}
             <b className="font-hud-num text-[#5ce1ff]">{idleSuppressRemainingSec}</b>초
           </div>
         )}
@@ -3694,12 +3732,11 @@ export const UrgentOptionsAndLearningPanel: React.FC<{
         <details className="border border-[#1d3345] p-2.5 text-[11px] text-[#9fb0c4] leading-relaxed">
           <summary className="cursor-pointer font-bold text-white">제품 사양 (시안 기준)</summary>
           <ul className="mt-2 ml-4 list-disc space-y-0.5">
-            <li>경광 LED 바: 8모듈 광학 경고 바(중앙 검정선 제거 · 개별 M1~M8 ON/OFF·색상 지정·순차/교차/왕복/자동색순환 흐름 · 광원없는 테두리 발광 모드 · 투광 SMD/COB 칩 + 네모칸 내부광 + 실제 SVG 4x3 원형 LED 알갱이 + 삼각경고 포함 16종 동적 광학 렌즈), 패턴 18종(전체 상시·교차·좌우·경찰 경광등·좌우 전체교차·경찰 추격·순차·로컬라이저·레이저 스캔·왕복 바운스·더블 스플릿·양끝 수렴·중앙 폭발·전술 3연사·짝홀 파도·4단 슬램·전체 점멸·정지 점등)</li>
+            <li>경광 LED 바: 8모듈 광학 경고 바(중앙 검정선 제거 · 개별 M1~M8 ON/OFF·색상 지정·순차/교차/왕복/자동색순환 흐름 · 하우징 프레임 발광 · 광원없는 테두리 발광 모드 · 투광 SMD/COB 칩 + 네모칸 내부광 + 실제 SVG 4x3 원형 LED 알갱이 + 삼각경고 포함 16종 동적 광학 렌즈), 패턴 18종</li>
             <li>적·청 경찰 경광등: 좌측 4모듈 적색 / 우측 4모듈 청색 자동 분리 및 위그왜그·쌍교차 추격·전체 더블 스트로브</li>
             <li>모서리 프레넬 렌즈 비콘 4곳: 적색·백색 빔과 레이저 침 360도 회전 + 방사형 돔 글로우</li>
-            <li>화면 테두리 회전 라이트 링과 주변광 · 가격 위치 이중 섬광(끔/약/강) 및 광학 바 연동 금액 스포트라이트</li>
-            <li>경보음: 40종 WAV(32kHz·16bit·모노), 반복 1·2·3·5·10회 또는 연속, 표시 지속 5~60초, 쿨타임 10초~10분</li>
-            <li>배너 하단 실시간 주파수(Hz) 및 파형 표시줄 · 기존 알림 감지 조건은 그대로 유지됩니다</li>
+            <li>다중 긴급 배너: 고액 단가순 정렬 · 1건당 7초 순환 · 설정한 배너 표출 시간(5초~5분 12옵션) 준수 · 시간 만료 건부터 순차 종료</li>
+            <li>경보음: 40종 WAV(32kHz·16bit·모노), 반복 1·2·3·5·10회 또는 연속, 긴급·확인·소액 카테고리별 독립 쿨타임(0초 끔~5분) 및 폭주 제한 지원</li>
           </ul>
         </details>
 

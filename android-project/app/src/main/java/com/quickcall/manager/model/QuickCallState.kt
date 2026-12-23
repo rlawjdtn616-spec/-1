@@ -91,6 +91,10 @@ data class QuickCallUiState(
     val urgentFloodCooldownMs: Long = 2_500L,
     val urgentFloodMaxInWindow: Int = 2,
     val urgentFloodBlockedCount: Int = 0,
+    val checkFloodGuardEnabled: Boolean = true,
+    val checkFloodCooldownMs: Long = 2_500L,
+    val checkFloodMaxInWindow: Int = 2,
+    val checkFloodBlockedCount: Int = 0,
     val autoTouchStatusMessage: String = "자동 터치 꺼짐 (알림 + 수동 확인 클릭 모드)",
     val enabledQuickTypes: Set<QuickType> = QuickType.ALL_TYPES.toSet(),
     val enabledCargoKeywords: Set<String> = KeywordMatcher.CARGO_KEYWORDS.toSet(),
@@ -137,7 +141,9 @@ data class QuickCallUiState(
     val urgentScreenBandEnabled: Boolean = true,
     val urgentBandGlow: Float = 1.0f,
     val urgentDisplaySeconds: Int = 60,
-    val urgentCooldownSeconds: Int = 180,
+    val urgentCooldownSeconds: Int = 30,
+    val checkCooldownSeconds: Int = 30,
+    val smallPriceCooldownSeconds: Int = 30,
     val urgentCalmMode: Boolean = false,
     val urgentAutoCaptureLearningEnabled: Boolean = true,
     val opticalBarEnabled: Boolean = true,
@@ -199,10 +205,10 @@ enum class AlarmCategory {
 }
 
 object QuickCallStateRepository {
-    const val APP_VERSION = "1.9.1"
-    const val APP_VERSION_CODE = 16
+    const val APP_VERSION = "2.0.0"
+    const val APP_VERSION_CODE = 17
     const val VERSION_CHANGELOG_INLINE =
-        "다크 전술 HUD 1:1 전면 개편 · 배너·LED 4개 서브탭 인라인 그리드(16종 벡터 렌즈·M1~M8 컬러 타일·알림음40) · 방사형 네온 블룸 & 4-KPI 딥러닝 대시보드"
+        "시뮬레이터↔실기기 1:1 비주얼 통일 · 원형 4×3 LED 반사컵 소켓/고채도 알갱이 복구(하우징 프레임 발광 유지) · 확인알람 폭주방지 · 긴급/확인/소액 개별 쿨타임(0~5분) · 다중배너 7초 전환 및 설정시간 준수 순차 종료"
 
     private val _uiState = MutableStateFlow(QuickCallUiState())
     val uiState: StateFlow<QuickCallUiState> = _uiState.asStateFlow()
@@ -331,6 +337,46 @@ object QuickCallStateRepository {
     fun recordUrgentFloodBlocked(totalCount: Int) {
         _uiState.update { current ->
             current.copy(urgentFloodBlockedCount = totalCount)
+        }
+    }
+
+    fun setCheckFloodLimit(
+        enabled: Boolean,
+        cooldownMs: Long,
+        maxInWindow: Int,
+        logChange: Boolean = true
+    ) {
+        val safeCooldown = cooldownMs.coerceIn(500L, 15_000L)
+        val safeMax = maxInWindow.coerceIn(1, 10)
+        com.quickcall.manager.alert.AlertFilterGate.configureCheckFloodLimit(enabled, safeCooldown, safeMax)
+        _uiState.update { current ->
+            val next = current.copy(
+                checkFloodGuardEnabled = enabled,
+                checkFloodCooldownMs = safeCooldown,
+                checkFloodMaxInWindow = safeMax
+            )
+            if (!logChange) return@update next
+            val msg = if (enabled) {
+                val secStr = String.format(Locale.US, "%.1f초", safeCooldown / 1000.0)
+                "확인알람 폭주 제한 설정: 켜짐 (최소 간격 $secStr · 20초 내 최대 ${safeMax}건)"
+            } else {
+                "확인알람 폭주 제한 설정: 꺼짐"
+            }
+            appendLogInternal(next, msg, isError = false)
+        }
+    }
+
+    fun resetCheckFloodBlockedCount() {
+        com.quickcall.manager.alert.AlertFilterGate.resetCheckFloodBlockedCount()
+        _uiState.update { current ->
+            val next = current.copy(checkFloodBlockedCount = 0)
+            appendLogInternal(next, "확인알람 폭주 차단 기록 초기화됨", isError = false)
+        }
+    }
+
+    fun recordCheckFloodBlocked(totalCount: Int) {
+        _uiState.update { current ->
+            current.copy(checkFloodBlockedCount = totalCount)
         }
     }
 
@@ -549,12 +595,18 @@ object QuickCallStateRepository {
     }
 
     fun setUrgentDisplaySeconds(seconds: Int) {
-        val valid = seconds.coerceIn(5, 180)
+        val valid = seconds.coerceIn(5, 300)
         _uiState.update { current ->
             val next = current.copy(urgentDisplaySeconds = valid)
-            val label = if (valid >= 60 && valid % 60 == 0) "${valid / 60}분(${valid}초)" else "${valid}초"
-            appendLogInternal(next, "긴급 경보 표시 시간 변경: $label (배너 터치 시 즉시 종료 · 다중 오더 수락 유지 시 3분)", isError = false)
+            val label = formatDurationLabelKo(valid)
+            appendLogInternal(next, "긴급 경보 표시 시간 변경: $label (다중 배너도 설정 시간 준수 · 만료 순 차례대로 닫힘)", isError = false)
         }
+    }
+
+    private fun formatDurationLabelKo(sec: Int): String = when {
+        sec <= 0 -> "끔(0초)"
+        sec >= 60 && sec % 60 == 0 -> "${sec / 60}분(${sec}초)"
+        else -> "${sec}초"
     }
 
     fun setUrgentCalmMode(enabled: Boolean) {
@@ -624,8 +676,39 @@ object QuickCallStateRepository {
     }
 
     fun setUrgentCooldownSeconds(seconds: Int) {
-        val clamped = seconds.coerceIn(10, 600)
-        _uiState.update { current -> current.copy(urgentCooldownSeconds = clamped) }
+        setCategoryCooldownSeconds(AlarmCategory.URGENT, seconds)
+    }
+
+    fun setCategoryCooldownSeconds(
+        category: AlarmCategory,
+        seconds: Int,
+        logChange: Boolean = true
+    ) {
+        val clamped = seconds.coerceIn(0, 300)
+        _uiState.update { current ->
+            val next = when (category) {
+                AlarmCategory.URGENT -> current.copy(urgentCooldownSeconds = clamped)
+                AlarmCategory.CHECK -> current.copy(checkCooldownSeconds = clamped)
+                AlarmCategory.SMALL_PRICE -> current.copy(smallPriceCooldownSeconds = clamped)
+            }
+            com.quickcall.manager.alert.AlertFilterGate.configureCategoryCooldowns(
+                urgentSeconds = next.urgentCooldownSeconds,
+                checkSeconds = next.checkCooldownSeconds,
+                smallPriceSeconds = next.smallPriceCooldownSeconds
+            )
+            if (!logChange) return@update next
+            val catLabel = when (category) {
+                AlarmCategory.URGENT -> "긴급알람"
+                AlarmCategory.CHECK -> "확인알람"
+                AlarmCategory.SMALL_PRICE -> "소액 퀵 알람"
+            }
+            val msg = if (clamped == 0) {
+                "$catLabel 쿨타임 꺼짐 (울림 후 대기 없음)"
+            } else {
+                "$catLabel 쿨타임 변경: ${formatDurationLabelKo(clamped)} (울린 후 해당 시간 동안 재울림 방지)"
+            }
+            appendLogInternal(next, msg, isError = false)
+        }
     }
 
     fun setConfidenceTestMode(mode: String) {
@@ -709,7 +792,7 @@ object QuickCallStateRepository {
     }
 
     fun setOpticalBrightnessPct(pct: Int) {
-        val clamped = pct.coerceIn(80, 200)
+        val clamped = pct.coerceIn(50, 200)
         _uiState.update { current -> current.copy(opticalBrightnessPct = clamped) }
     }
 
@@ -826,14 +909,34 @@ object QuickCallStateRepository {
         confirmSoundRepeat: Int = 1,
         smallSoundIndex: Int = 20,
         smallSoundRepeat: Int = 1,
-        urgentCooldownSeconds: Int = 180
+        urgentCooldownSeconds: Int = 30,
+        checkCooldownSeconds: Int = 30,
+        smallPriceCooldownSeconds: Int = 30,
+        checkFloodGuardEnabled: Boolean = true,
+        checkFloodCooldownMs: Long = 2_500L,
+        checkFloodMaxInWindow: Int = 2
     ) {
         val safeCooldown = urgentFloodCooldownMs.coerceIn(500L, 15_000L)
         val safeMax = urgentFloodMaxInWindow.coerceIn(1, 10)
+        val safeCheckCooldown = checkFloodCooldownMs.coerceIn(500L, 15_000L)
+        val safeCheckMax = checkFloodMaxInWindow.coerceIn(1, 10)
+        val safeUrgentCd = urgentCooldownSeconds.coerceIn(0, 300)
+        val safeCheckCd = checkCooldownSeconds.coerceIn(0, 300)
+        val safeSmallCd = smallPriceCooldownSeconds.coerceIn(0, 300)
         com.quickcall.manager.alert.AlertFilterGate.configureUrgentFloodLimit(
             urgentFloodGuardEnabled,
             safeCooldown,
             safeMax
+        )
+        com.quickcall.manager.alert.AlertFilterGate.configureCheckFloodLimit(
+            checkFloodGuardEnabled,
+            safeCheckCooldown,
+            safeCheckMax
+        )
+        com.quickcall.manager.alert.AlertFilterGate.configureCategoryCooldowns(
+            urgentSeconds = safeUrgentCd,
+            checkSeconds = safeCheckCd,
+            smallPriceSeconds = safeSmallCd
         )
         _uiState.update { current ->
             val effectiveAll = targetAllApps || targetAppPackages.isEmpty()
@@ -853,6 +956,9 @@ object QuickCallStateRepository {
                 urgentFloodGuardEnabled = urgentFloodGuardEnabled,
                 urgentFloodCooldownMs = safeCooldown,
                 urgentFloodMaxInWindow = safeMax,
+                checkFloodGuardEnabled = checkFloodGuardEnabled,
+                checkFloodCooldownMs = safeCheckCooldown,
+                checkFloodMaxInWindow = safeCheckMax,
                 targetAllApps = effectiveAll,
                 targetAppPackages = if (effectiveAll) emptySet() else targetAppPackages,
                 targetAppSummary = if (effectiveAll) "모든 앱 (화면 전체)" else targetAppSummary,
@@ -891,8 +997,10 @@ object QuickCallStateRepository {
                 urgentIntroEnabled = urgentIntroEnabled,
                 urgentScreenBandEnabled = urgentScreenBandEnabled,
                 urgentBandGlow = urgentBandGlow.coerceIn(0.2f, 1.0f),
-                urgentDisplaySeconds = urgentDisplaySeconds.coerceIn(5, 180),
-                urgentCooldownSeconds = urgentCooldownSeconds.coerceIn(10, 600),
+                urgentDisplaySeconds = urgentDisplaySeconds.coerceIn(5, 300),
+                urgentCooldownSeconds = safeUrgentCd,
+                checkCooldownSeconds = safeCheckCd,
+                smallPriceCooldownSeconds = safeSmallCd,
                 urgentCalmMode = urgentCalmMode,
                 urgentAutoCaptureLearningEnabled = urgentAutoCaptureLearningEnabled,
                 opticalBarEnabled = opticalBarEnabled,
@@ -908,7 +1016,7 @@ object QuickCallStateRepository {
                 opticalDotMatrix = opticalDotMatrix.ifBlank { "full" },
                 opticalStrobeSpeed = opticalStrobeSpeed.ifBlank { "urgent" },
                 opticalHazardStripe = opticalHazardStripe,
-                opticalBrightnessPct = opticalBrightnessPct.coerceIn(80, 200),
+                opticalBrightnessPct = opticalBrightnessPct.coerceIn(50, 200),
                 opticalGlowPct = opticalGlowPct.coerceIn(60, 220),
                 opticalSaturationPct = opticalSaturationPct.coerceIn(100, 200),
                 opticalModuleMask = opticalModuleMask and 0b11111111,

@@ -132,7 +132,8 @@ class QuickCallAccessibilityService : AccessibilityService() {
         val data: BannerSpecRenderer.SpecBannerData,
         val handle: BannerSpecRenderer.BannerViewHandle,
         val dismissRunnable: Runnable,
-        val settleRunnable: Runnable? = null
+        val settleRunnable: Runnable? = null,
+        val expiresAtMs: Long = 0L
     ) {
         val view: View get() = handle.view
     }
@@ -519,7 +520,7 @@ class QuickCallAccessibilityService : AccessibilityService() {
             val savedUrgentBand = prefs.getBoolean("urgent_screen_band_enabled", true)
             val savedUrgentGlow = prefs.getFloat("urgent_band_glow", 1.0f)
             val savedUrgentDurRaw = prefs.getInt("urgent_display_seconds", 60)
-            val savedUrgentDur = if (savedUrgentDurRaw in setOf(5, 8, 12)) 60 else savedUrgentDurRaw.coerceIn(10, 180)
+            val savedUrgentDur = savedUrgentDurRaw.coerceIn(5, 300)
             val savedUrgentCalm = prefs.getBoolean("urgent_calm_mode", false)
             val savedUrgentAutoCapDl = prefs.getBoolean("urgent_auto_capture_dl_enabled", true)
             val savedHudMinimized = prefs.getBoolean("auto_touch_banner_minimized", true)
@@ -530,6 +531,9 @@ class QuickCallAccessibilityService : AccessibilityService() {
             val savedFloodEnabled = prefs.getBoolean("urgent_flood_guard_enabled", true)
             val savedFloodCooldown = prefs.getLong("urgent_flood_cooldown_ms", 2_500L)
             val savedFloodMax = prefs.getInt("urgent_flood_max_in_window", 2)
+            val savedCheckFloodEnabled = prefs.getBoolean("check_flood_guard_enabled", true)
+            val savedCheckFloodCooldown = prefs.getLong("check_flood_cooldown_ms", 2_500L)
+            val savedCheckFloodMax = prefs.getInt("check_flood_max_in_window", 2)
             val savedOptEnabled = prefs.getBoolean("optical_bar_enabled", true)
             val savedOptPreset = prefs.getString("optical_preset", "police_rb") ?: "police_rb"
             val savedOptPattern = prefs.getString("optical_pattern", "police_rb") ?: "police_rb"
@@ -543,7 +547,7 @@ class QuickCallAccessibilityService : AccessibilityService() {
             val savedOptDotMatrix = prefs.getString("optical_dot_matrix", "full") ?: "full"
             val savedOptStrobeSpeed = prefs.getString("optical_strobe_speed", "urgent") ?: "urgent"
             val savedOptHazard = prefs.getBoolean("optical_hazard_stripe", false)
-            val savedOptBright = prefs.getInt("optical_brightness_pct", 130).coerceIn(80, 200)
+            val savedOptBright = prefs.getInt("optical_brightness_pct", 130).coerceIn(50, 200)
             val savedOptGlow = prefs.getInt("optical_glow_pct", 140).coerceIn(60, 220)
             val savedOptSat = prefs.getInt("optical_saturation_pct", 150).coerceIn(100, 200)
             val savedOptMask = prefs.getInt("optical_module_mask", 0b11111111) and 0b11111111
@@ -553,7 +557,9 @@ class QuickCallAccessibilityService : AccessibilityService() {
             val savedConfirmSoundRep = prefs.getInt("confirm_sound_repeat", 1)
             val savedSmallSoundIdx = prefs.getInt("small_sound_index", 20)
             val savedSmallSoundRep = prefs.getInt("small_sound_repeat", 1)
-            val savedUrgentCooldownSec = prefs.getInt("urgent_cooldown_seconds", 180).coerceIn(10, 600)
+            val savedUrgentCooldownSec = prefs.getInt("urgent_cooldown_seconds", 30).coerceIn(0, 300)
+            val savedCheckCooldownSec = prefs.getInt("check_cooldown_seconds", 30).coerceIn(0, 300)
+            val savedSmallCooldownSec = prefs.getInt("small_price_cooldown_seconds", 30).coerceIn(0, 300)
 
             QuickCallStateRepository.restoreFilterSelection(
                 quickTypes = savedTypes,
@@ -626,7 +632,12 @@ class QuickCallAccessibilityService : AccessibilityService() {
                 confirmSoundRepeat = savedConfirmSoundRep,
                 smallSoundIndex = savedSmallSoundIdx,
                 smallSoundRepeat = savedSmallSoundRep,
-                urgentCooldownSeconds = savedUrgentCooldownSec
+                urgentCooldownSeconds = savedUrgentCooldownSec,
+                checkCooldownSeconds = savedCheckCooldownSec,
+                smallPriceCooldownSeconds = savedSmallCooldownSec,
+                checkFloodGuardEnabled = savedCheckFloodEnabled,
+                checkFloodCooldownMs = savedCheckFloodCooldown,
+                checkFloodMaxInWindow = savedCheckFloodMax
             )
         }
     }
@@ -882,7 +893,10 @@ class QuickCallAccessibilityService : AccessibilityService() {
                     source = "NOTIFICATION"
                 )
             )
-            if (decision.showBanner) {
+            if (decision.reasonCode == AlertFilterGate.GateReasonCode.CHECK_FLOOD_GUARD) {
+                QuickCallStateRepository.recordCheckFloodBlocked(AlertFilterGate.getCheckFloodBlockedCount())
+                updateStatusHud()
+            } else if (decision.showBanner) {
                 wakeScreenBrieflyIfNeeded()
                 QuickCallStateRepository.addLog("$tagPrefix 확인알람(${decision.confidenceScore}% · ${decision.reasonCode}): $checkReason")
                 showSpecBanner(
@@ -1528,7 +1542,8 @@ class QuickCallAccessibilityService : AccessibilityService() {
         AlertFilterGate.beginFrame(activeFingerprints, now)
 
         var dispatchedCount = 0
-        var urgentDispatchedThisFrame = false
+        var urgentAudioTriggeredThisFrame = false
+        var urgentBannerIndexInFrame = 0
         val autoTouchPriorityActive = uiState.autoTouchEnabled &&
             (activeAutoTouchSession != null || bundle.hasQualifyingAcceptCard)
 
@@ -1545,10 +1560,6 @@ class QuickCallAccessibilityService : AccessibilityService() {
             val routeBody = order.rawText.ifBlank { order.cardKey }
 
             if (isUrgentCand) {
-                if (urgentDispatchedThisFrame) {
-                    // 프레임당 긴급 경보는 최고 단가 1건만 발령하여 다중 오더 동시 폭주를 차단한다.
-                    continue
-                }
                 val visualHint = if (capturedBitmap != null && !capturedBitmap.isRecycled) {
                     OrderDeepLearningEngine.extractVisualFeatures(capturedBitmap)
                 } else {
@@ -1610,7 +1621,6 @@ class QuickCallAccessibilityService : AccessibilityService() {
                     QuickCallStateRepository.recordUrgentFloodBlocked(AlertFilterGate.getUrgentFloodBlockedCount())
                     updateStatusHud()
                 } else if (decision.showBanner) {
-                    urgentDispatchedThisFrame = true
                     val event = buildDetectionEvent(now, bundle)
                     val prefixTag = if (isOcrSource) "[OCR 긴급알람]" else "[긴급알람]"
                     QuickCallStateRepository.updateDetection(
@@ -1618,8 +1628,8 @@ class QuickCallAccessibilityService : AccessibilityService() {
                         "$prefixTag(${decision.confidenceScore}%) [${order.match.summaryLabel}] · ${order.priceEval.summaryKorean}"
                     )
                     showSpecBanner(
-                        BannerSpecRenderer.SpecBannerData(
-                            id = "${decision.fingerprint}|URGENT|$now",
+                        data = BannerSpecRenderer.SpecBannerData(
+                            id = "${decision.fingerprint}|URGENT|${now + urgentBannerIndexInFrame}",
                             orderId = decision.fingerprint,
                             kind = BannerSpecRenderer.BannerKind.URGENT,
                             priceWon = order.priceEval.primaryPriceWon,
@@ -1629,23 +1639,28 @@ class QuickCallAccessibilityService : AccessibilityService() {
                             confidenceScore = decision.confidenceScore,
                             confidenceGrade = decision.confidenceGrade,
                             dlBoostPoints = dlPred?.confidenceDeltaPoints ?: 0
-                        )
+                        ),
+                        expiryStaggerMs = urgentBannerIndexInFrame * 350L
                     )
-                    triggerStandaloneAlert(
-                        summaryLabel = order.match.summaryLabel,
-                        primaryPriceWon = order.priceEval.primaryPriceWon,
-                        isOcrSource = isOcrSource,
-                        emitOverlayBanner = false
-                    )
-                    if (uiState.urgentAutoCaptureLearningEnabled && !autoTouchPriorityActive) {
-                        val copyBmp = if (capturedBitmap != null && !capturedBitmap.isRecycled) {
-                            try { capturedBitmap.copy(Bitmap.Config.ARGB_8888, false) } catch (_: Exception) { null }
-                        } else null
-                        captureUrgentOrderAndLearnAsync(
-                            fingerprint = decision.fingerprint,
-                            featureInput = dlInput,
-                            existingBitmap = copyBmp
+                    urgentBannerIndexInFrame++
+                    if (!urgentAudioTriggeredThisFrame) {
+                        urgentAudioTriggeredThisFrame = true
+                        triggerStandaloneAlert(
+                            summaryLabel = order.match.summaryLabel,
+                            primaryPriceWon = order.priceEval.primaryPriceWon,
+                            isOcrSource = isOcrSource,
+                            emitOverlayBanner = false
                         )
+                        if (uiState.urgentAutoCaptureLearningEnabled && !autoTouchPriorityActive) {
+                            val copyBmp = if (capturedBitmap != null && !capturedBitmap.isRecycled) {
+                                try { capturedBitmap.copy(Bitmap.Config.ARGB_8888, false) } catch (_: Exception) { null }
+                            } else null
+                            captureUrgentOrderAndLearnAsync(
+                                fingerprint = decision.fingerprint,
+                                featureInput = dlInput,
+                                existingBitmap = copyBmp
+                            )
+                        }
                     }
                     dispatchedCount++
                 }
@@ -1746,7 +1761,10 @@ class QuickCallAccessibilityService : AccessibilityService() {
                         source = sourceLabel
                     )
                 )
-                if (decision.showBanner) {
+                if (decision.reasonCode == AlertFilterGate.GateReasonCode.CHECK_FLOOD_GUARD) {
+                    QuickCallStateRepository.recordCheckFloodBlocked(AlertFilterGate.getCheckFloodBlockedCount())
+                    updateStatusHud()
+                } else if (decision.showBanner) {
                     val checkTag = if (isOcrSource) "[OCR 확인 알람]" else "[확인 알람]"
                     QuickCallStateRepository.addLog("$checkTag(${decision.confidenceScore}% · ${decision.reasonCode}) $checkReason")
                     showSpecBanner(
@@ -2439,28 +2457,6 @@ class QuickCallAccessibilityService : AccessibilityService() {
         updateStatusHud()
     }
 
-    private fun extendAllActiveBannersToThreeMinutes() {
-        val now = System.currentTimeMillis()
-        val targetExpire = now + 180_000L
-        if (targetExpire > carouselExpiresAtMs) {
-            carouselExpiresAtMs = targetExpire
-        }
-        val remainMs = (carouselExpiresAtMs - now).coerceAtLeast(15_000L)
-        activeSpecBanners.forEach { entry ->
-            mainHandler.removeCallbacks(entry.dismissRunnable)
-            mainHandler.postDelayed(entry.dismissRunnable, remainMs)
-            entry.settleRunnable?.let { sr ->
-                mainHandler.removeCallbacks(sr)
-                val settleAt = (remainMs - 2_000L).coerceAtLeast(5_000L)
-                mainHandler.postDelayed(sr, settleAt)
-            }
-        }
-        edgeBandRemoveRunnable?.let { run ->
-            mainHandler.removeCallbacks(run)
-            mainHandler.postDelayed(run, remainMs + 300L)
-        }
-    }
-
     private fun syncTopContainerLayout(slideDirection: Int = 0) {
         val hudVisible = hudSlotContainer?.visibility == View.VISIBLE
         val container = bannerStackContainer
@@ -2484,18 +2480,18 @@ class QuickCallAccessibilityService : AccessibilityService() {
             val pairGap = dpToPx(4)
             val uiState = QuickCallStateRepository.uiState.value
             val calm = uiState.urgentCalmMode || BannerSpecRenderer.isReducedMotionEnabled(this)
+            val now = System.currentTimeMillis()
+            carouselExpiresAtMs = activeSpecBanners.maxOfOrNull { it.expiresAtMs } ?: 0L
 
             if (groupedByOrder.size >= 2) {
-                // 다중 퀵 오더(2건 이상): 상단 최대 2박스 영역만 점유 + 고액순 7초마다 오른쪽 페이지 전환 + 수락 유지 시 3분 유지
+                // 다중 퀵 오더(2건 이상): 고액순 7초마다 오른쪽 페이지 전환 + 사용자 설정 배너 표출 시간 엄수 후 순차 닫기
                 val totalPages = groupedByOrder.size
                 if (carouselPageIndex >= totalPages || carouselPageIndex < 0) {
                     carouselPageIndex = 0
                 }
-                val now = System.currentTimeMillis()
-                if (carouselExpiresAtMs <= now) {
-                    carouselExpiresAtMs = now + 180_000L
-                }
-                val remainSec = ((carouselExpiresAtMs - now) / 1000L).toInt().coerceAtLeast(1)
+                val fallbackRemainMs = uiState.urgentDisplaySeconds.coerceIn(5, 300) * 1000L
+                val remainMs = if (carouselExpiresAtMs > now) (carouselExpiresAtMs - now) else fallbackRemainMs
+                val remainSec = ((remainMs + 999L) / 1000L).toInt().coerceAtLeast(1)
 
                 val (pagerBar, barCleanup) = BannerSpecRenderer.buildMultiOrderCarouselBar(
                     context = this,
@@ -2522,7 +2518,6 @@ class QuickCallAccessibilityService : AccessibilityService() {
                 }
                 container.addView(pagerBar, barLp)
 
-                // 현재 페이지 오더의 배너만 최대 2박스(예: 긴급/소액 1박스 + 확인 1박스) 표시해 수락 버튼 가림 원천 차단
                 val pageSlot = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                 }
@@ -2545,7 +2540,6 @@ class QuickCallAccessibilityService : AccessibilityService() {
                     )
                 )
 
-                // 오른쪽으로 스크롤되며 다음 페이지가 표시되는 슬라이드 전환 연출
                 if (!calm && slideDirection != 0) {
                     val shiftPx = resources.displayMetrics.widthPixels * 0.34f * slideDirection
                     pageSlot.translationX = shiftPx
@@ -2571,7 +2565,6 @@ class QuickCallAccessibilityService : AccessibilityService() {
                 carouselAutoAdvanceRunnable = advanceRun
                 mainHandler.postDelayed(advanceRun, 7_000L)
             } else {
-                // 단일 오더: 상단 1~2박스(예: 긴급 + 확인) 깔끔하게 표시
                 carouselPageIndex = 0
                 val singleEntries = groupedByOrder.firstOrNull().orEmpty().take(2)
                 singleEntries.forEachIndexed { idx, entry ->
@@ -2598,7 +2591,8 @@ class QuickCallAccessibilityService : AccessibilityService() {
     fun showSpecBanner(
         data: BannerSpecRenderer.SpecBannerData,
         durationMs: Long = 60_000L,
-        styleOverride: UrgentAlertStyle? = null
+        styleOverride: UrgentAlertStyle? = null,
+        expiryStaggerMs: Long = 0L
     ) {
         mainHandler.post {
             if (!ensureTopHudAndAlertContainer()) return@post
@@ -2608,18 +2602,22 @@ class QuickCallAccessibilityService : AccessibilityService() {
                 data.orderId.ifBlank { data.id }).toSet().size
             val isMultiOrderMode = distinctOrdersAfterAdd >= 2
 
-            val singleUrgentSec = uiState.urgentDisplaySeconds.coerceIn(10, 180)
-            val effectiveDurationMs = when {
-                isMultiOrderMode -> 180_000L // 다중 오더: 수락 유지 시 3분간 캐러셀 유지
-                isUrgent -> singleUrgentSec * 1000L // 단일 긴급 경보: 기본 1분(60초) 유지
-                else -> durationMs.coerceAtLeast(15_000L)
+            // 사용자 설정 배너 표출 시간 엄수 (5초 ~ 5분, 강제 3분 덮어쓰기 없음)
+            val userUrgentSec = uiState.urgentDisplaySeconds.coerceIn(5, 300)
+            val baseDurationMs = when {
+                isUrgent -> userUrgentSec * 1000L
+                else -> durationMs.coerceIn(5_000L, 300_000L)
             }
+            val effectiveDurationMs = baseDurationMs + expiryStaggerMs.coerceAtLeast(0L)
+            val nowMs = System.currentTimeMillis()
+            val expiresAtMs = nowMs + effectiveDurationMs
+
             val urgentCfg = BannerSpecRenderer.UrgentVisualConfig(
                 style = styleOverride ?: uiState.urgentAlertStyle,
                 introEnabled = uiState.urgentIntroEnabled,
                 screenBandEnabled = uiState.urgentScreenBandEnabled,
                 bandGlow = uiState.urgentBandGlow,
-                displaySeconds = (effectiveDurationMs / 1000L).toInt().coerceIn(5, 180),
+                displaySeconds = (baseDurationMs / 1000L).toInt().coerceIn(5, 300),
                 calmMode = uiState.urgentCalmMode,
                 opticalBarEnabled = uiState.opticalBarEnabled,
                 opticalPreset = uiState.opticalPreset,
@@ -2639,10 +2637,10 @@ class QuickCallAccessibilityService : AccessibilityService() {
                 opticalSaturationPct = uiState.opticalSaturationPct,
                 opticalModuleMask = uiState.opticalModuleMask,
                 soundTitle = uiState.urgentSoundTitle.ifBlank { "시스템 알림 설정 따름" },
-                cooldownSeconds = uiState.urgentCooldownSeconds.coerceIn(10, 600)
+                cooldownSeconds = uiState.urgentCooldownSeconds.coerceIn(0, 300)
             )
 
-            // 동일 오더+동일 배너 종류는 갱신, 서로 다른 오더는 캐러셀 페이지로 누적 관리
+            // 동일 오더+동일 배너 종류는 갱신, 서로 다른 오더는 고액순 캐러셀로 누적 후 순차 만료 닫기
             val existingIdx = activeSpecBanners.indexOfFirst {
                 it.data.orderId == data.orderId && it.data.kind == data.kind
             }
@@ -2655,31 +2653,26 @@ class QuickCallAccessibilityService : AccessibilityService() {
 
             lateinit var entry: ActiveSpecBanner
             val dismissAction = {
-                // 배너 터치 시 해당 오더(또는 다중 캐러셀 전체)를 즉시 닫고 사용자 닫기 중복 억제 기록
-                val currentOrders = activeSpecBanners.map { it.data.orderId.ifBlank { it.data.id } }.toSet()
-                if (currentOrders.size >= 2) {
-                    dismissAllActiveBanners(markDismissed = true)
-                } else {
-                    val targetOrderId = entry.data.orderId
-                    if (targetOrderId.isNotBlank()) {
-                        AlertFilterGate.markOrderDismissedByUser(targetOrderId, System.currentTimeMillis())
-                    }
-                    val toRemove = activeSpecBanners.filter {
-                        it == entry || (targetOrderId.isNotBlank() && it.data.orderId == targetOrderId)
-                    }
-                    toRemove.forEach { target ->
-                        mainHandler.removeCallbacks(target.dismissRunnable)
-                        target.settleRunnable?.let { mainHandler.removeCallbacks(it) }
-                        target.handle.cleanup()
-                        activeSpecBanners.remove(target)
-                    }
-                    if (activeSpecBanners.none { it.data.kind == BannerSpecRenderer.BannerKind.URGENT }) {
-                        removeScreenEdgeBandOverlay()
-                        removeIntroOverlay()
-                    }
-                    syncTopContainerLayout()
-                    updateStatusHud()
+                // 배너 본문 터치 시 해당 오더만 즉시 닫고 나머지 오더는 계속 표출
+                val targetOrderId = entry.data.orderId
+                if (targetOrderId.isNotBlank()) {
+                    AlertFilterGate.markOrderDismissedByUser(targetOrderId, System.currentTimeMillis())
                 }
+                val toRemove = activeSpecBanners.filter {
+                    it == entry || (targetOrderId.isNotBlank() && it.data.orderId == targetOrderId)
+                }
+                toRemove.forEach { target ->
+                    mainHandler.removeCallbacks(target.dismissRunnable)
+                    target.settleRunnable?.let { mainHandler.removeCallbacks(it) }
+                    target.handle.cleanup()
+                    activeSpecBanners.remove(target)
+                }
+                if (activeSpecBanners.none { it.data.kind == BannerSpecRenderer.BannerKind.URGENT }) {
+                    removeScreenEdgeBandOverlay()
+                    removeIntroOverlay()
+                }
+                syncTopContainerLayout()
+                updateStatusHud()
             }
             val dismissRunnable = Runnable {
                 mainHandler.removeCallbacks(entry.dismissRunnable)
@@ -2704,7 +2697,9 @@ class QuickCallAccessibilityService : AccessibilityService() {
             val settleRunnable = if (isUrgent) {
                 Runnable {
                     handle.enterSettlePhase()
-                    edgeBandHandle?.fadeOutForSettle()
+                    if (activeSpecBanners.count { it.data.kind == BannerSpecRenderer.BannerKind.URGENT } <= 1) {
+                        edgeBandHandle?.fadeOutForSettle()
+                    }
                 }
             } else null
 
@@ -2712,12 +2707,10 @@ class QuickCallAccessibilityService : AccessibilityService() {
                 data = data,
                 handle = handle,
                 dismissRunnable = dismissRunnable,
-                settleRunnable = settleRunnable
+                settleRunnable = settleRunnable,
+                expiresAtMs = expiresAtMs
             )
             activeSpecBanners.add(entry)
-            if (isMultiOrderMode) {
-                extendAllActiveBannersToThreeMinutes()
-            }
 
             if (isUrgent) {
                 val calm = urgentCfg.calmMode || BannerSpecRenderer.isReducedMotionEnabled(this)
@@ -2727,7 +2720,11 @@ class QuickCallAccessibilityService : AccessibilityService() {
                     showFullscreenIntroOverlay(data.priceWon, urgentCfg.style)
                 }
                 if (urgentCfg.screenBandEnabled) {
-                    showScreenEdgeBandOverlay(urgentCfg.bandGlow, calm, effectiveDurationMs)
+                    val maxRemainForBand = activeSpecBanners
+                        .filter { it.data.kind == BannerSpecRenderer.BannerKind.URGENT }
+                        .maxOfOrNull { (it.expiresAtMs - nowMs).coerceAtLeast(5_000L) }
+                        ?: effectiveDurationMs
+                    showScreenEdgeBandOverlay(urgentCfg.bandGlow, calm, maxRemainForBand)
                 }
                 if (settleRunnable != null) {
                     val settleAtMs = (effectiveDurationMs - 2_000L).coerceAtLeast(1_500L)
@@ -2845,6 +2842,43 @@ class QuickCallAccessibilityService : AccessibilityService() {
         triggerStandaloneAlert(
             summaryLabel = "급송 · 소형 (테스트)",
             primaryPriceWon = testPrice,
+            isOcrSource = false,
+            emitOverlayBanner = false
+        )
+    }
+
+    /**
+     * 다중 긴급 3건 연속 시험 발령: 고액순(42,500원 → 36,800원 → 24,000원) 정렬, 7초 자동 전환, 설정된 표출 시간 후 차례대로 닫기 검증
+     */
+    fun triggerMultiUrgentTestSequence() {
+        val now = System.currentTimeMillis()
+        val stats = OrderDeepLearningEngine.getStats()
+        val samples = listOf(
+            Triple(24_000, "일반 · 중형 (다중3)", "테스트 #3 · 24,000원"),
+            Triple(42_500, "특송 · 대형 (다중1)", "테스트 #1 · 최고액 42,500원"),
+            Triple(36_800, "급송 · 소형 (다중2)", "테스트 #2 · 36,800원")
+        ).sortedByDescending { it.first }
+
+        samples.forEachIndexed { idx, (price, typeCargo, meta) ->
+            showSpecBanner(
+                data = BannerSpecRenderer.SpecBannerData(
+                    id = "multi_test_${now}_$idx",
+                    orderId = "multi_test_${now}_$idx",
+                    kind = BannerSpecRenderer.BannerKind.URGENT,
+                    priceWon = price,
+                    typeCargoLine = typeCargo,
+                    metaPrefix = "MULTI",
+                    metaText = meta,
+                    confidenceScore = (94 - idx * 2 + stats.lastBoostPoints).coerceIn(85, 99),
+                    confidenceGrade = AlertFilterGate.ConfidenceGrade.HIGH,
+                    dlBoostPoints = stats.lastBoostPoints
+                ),
+                expiryStaggerMs = idx * 350L
+            )
+        }
+        triggerStandaloneAlert(
+            summaryLabel = "다중 긴급 3건 (${samples.first().first}원 외)",
+            primaryPriceWon = samples.first().first,
             isOcrSource = false,
             emitOverlayBanner = false
         )

@@ -34,6 +34,7 @@ import {
   CyberSpecBanner,
 } from './CyberpunkBannerStack';
 import {
+  formatUrgentDurationLabel,
   UrgentAlertOptions,
   UrgentFullscreenOverlays,
   UrgentOptionsAndLearningPanel,
@@ -43,7 +44,10 @@ import {
   webDeepLearningEngine,
 } from '../utils/orderDeepLearningEngine';
 import { playAlertSound, stopAlertSound } from '../utils/alertCenterAudio';
-import { ALERT_CENTER_SOUNDS } from '../data/alertCenterSounds';
+import {
+  ALERT_CENTER_SOUNDS,
+  ALERT_COOLDOWN_OPTIONS,
+} from '../data/alertCenterSounds';
 import { APP_VERSION, VERSION_CHANGELOG_INLINE } from '../data/appVersion';
 
 type OcrRunState = 'idle' | 'running' | 'paused';
@@ -201,6 +205,19 @@ export function Fold5Simulator() {
   const [urgentFloodMaxInWindow, setUrgentFloodMaxInWindow] = useState<number>(2);
   const [urgentFloodBlockedCount, setUrgentFloodBlockedCount] = useState<number>(0);
 
+  const [checkFloodGuardEnabled, setCheckFloodGuardEnabled] = useState<boolean>(true);
+  const [checkFloodCooldownMs, setCheckFloodCooldownMs] = useState<number>(2500);
+  const [checkFloodMaxInWindow, setCheckFloodMaxInWindow] = useState<number>(2);
+  const [checkFloodBlockedCount, setCheckFloodBlockedCount] = useState<number>(0);
+
+  const [checkCooldownSeconds, setCheckCooldownSeconds] = useState<number>(30);
+  const [smallPriceCooldownSeconds, setSmallPriceCooldownSeconds] = useState<number>(30);
+  const [categoryCooldownRemain, setCategoryCooldownRemain] = useState<{
+    URGENT: number;
+    CHECK: number;
+    SMALL_PRICE: number;
+  }>({ URGENT: 0, CHECK: 0, SMALL_PRICE: 0 });
+
   const [enabledQuickTypes, setEnabledQuickTypes] = useState<QuickTypeId[]>([
     '일반',
     '예약',
@@ -240,7 +257,7 @@ export function Fold5Simulator() {
     introEnabled: true,
     screenBandEnabled: true,
     bandGlow: 1.0,
-    displaySeconds: 8,
+    displaySeconds: 15,
     calmMode: false,
     autoCaptureLearningEnabled: true,
     ledPattern: 'x',
@@ -266,7 +283,7 @@ export function Fold5Simulator() {
     ledFrameIntensityPercent: 140,
     ledDotColor: 'auto',
     ledDotCustomColor: '#ffffff',
-    ledDotIntensityPercent: 220,
+    ledDotIntensityPercent: 130,
     ledDotPulseSpeedMs: 450,
     ledDotPulseDepthPercent: 85,
     ledAudioSync: 'pulse',
@@ -280,7 +297,7 @@ export function Fold5Simulator() {
     soundRepeat: 1,
     confirmSoundIndex: 21,
     confirmSoundRepeat: 1,
-    cooldownSeconds: 180,
+    cooldownSeconds: 30,
   });
   const [urgentShowIntro, setUrgentShowIntro] = useState<boolean>(false);
   const [urgentSettling, setUrgentSettling] = useState<boolean>(false);
@@ -331,6 +348,13 @@ export function Fold5Simulator() {
   const reAlertedOrderIdsRef = useRef<Set<string>>(new Set());
   const lastUrgentSoundAtRef = useRef<number>(0);
   const urgentSoundTimestampsRef = useRef<number[]>([]);
+  const lastCheckSoundAtRef = useRef<number>(0);
+  const checkSoundTimestampsRef = useRef<number[]>([]);
+  const lastCategoryRingAtRef = useRef<{ URGENT: number; CHECK: number; SMALL_PRICE: number }>({
+    URGENT: 0,
+    CHECK: 0,
+    SMALL_PRICE: 0,
+  });
 
   const scenario = useMemo(
     () => SIMULATOR_SCENARIOS.find((s) => s.id === scenarioId) ?? SIMULATOR_SCENARIOS[0],
@@ -342,6 +366,34 @@ export function Fold5Simulator() {
   const appendLog = (message: string, kind: LogEntry['kind']) => {
     const id = logCounterRef.current++;
     setLogs((prev) => [{ id, time: nowTimeString(), message, kind }, ...prev].slice(0, 40));
+  };
+
+  const getCategoryCooldownSec = (category: 'URGENT' | 'CHECK' | 'SMALL_PRICE'): number => {
+    if (category === 'URGENT') return urgentOptions.cooldownSeconds;
+    if (category === 'CHECK') return checkCooldownSeconds;
+    return smallPriceCooldownSeconds;
+  };
+
+  const recordCategoryRing = (category: 'URGENT' | 'CHECK' | 'SMALL_PRICE') => {
+    lastCategoryRingAtRef.current[category] = Date.now();
+  };
+
+  const canEmitWithCategoryCooldown = (
+    category: 'URGENT' | 'CHECK' | 'SMALL_PRICE',
+    sourceLabel: string
+  ): boolean => {
+    const cdSec = getCategoryCooldownSec(category);
+    if (cdSec <= 0) return true;
+    const lastAt = lastCategoryRingAtRef.current[category];
+    if (lastAt <= 0) return true;
+    const elapsedMs = Date.now() - lastAt;
+    if (elapsedMs < cdSec * 1000) {
+      const remain = Math.max(1, Math.ceil((cdSec * 1000 - elapsedMs) / 1000));
+      const catKo = category === 'URGENT' ? '긴급' : category === 'CHECK' ? '확인' : '소액';
+      appendLog(`⏳ [${catKo} 쿨타임 차단] ${sourceLabel} (설정 ${cdSec}초 · 남은 ${remain}초)`, 'info');
+      return false;
+    }
+    return true;
   };
 
   const canEmitUrgentWithFloodGuard = (sourceLabel: string): boolean => {
@@ -368,6 +420,33 @@ export function Fold5Simulator() {
     }
     lastUrgentSoundAtRef.current = now;
     urgentSoundTimestampsRef.current = [...recent, now];
+    return true;
+  };
+
+  const canEmitCheckWithFloodGuard = (sourceLabel: string): boolean => {
+    if (!checkFloodGuardEnabled) {
+      return true;
+    }
+    const now = Date.now();
+    const recent = checkSoundTimestampsRef.current.filter((ts) => now - ts <= 20_000);
+    checkSoundTimestampsRef.current = recent;
+    const withinCooldown =
+      lastCheckSoundAtRef.current > 0 && now - lastCheckSoundAtRef.current < checkFloodCooldownMs;
+    const exceedsWindowCap = recent.length >= checkFloodMaxInWindow;
+    if (withinCooldown || exceedsWindowCap) {
+      const cdLabel = `${(checkFloodCooldownMs / 1000).toFixed(1).replace(/\.0$/, '')}초 쿨다운`;
+      setCheckFloodBlockedCount((prev) => {
+        const next = prev + 1;
+        appendLog(
+          `🛡️ [확인 폭주 차단 #${next}] ${sourceLabel} (${withinCooldown ? cdLabel : `20초 ${checkFloodMaxInWindow}건 상한`})`,
+          'info'
+        );
+        return next;
+      });
+      return false;
+    }
+    lastCheckSoundAtRef.current = now;
+    checkSoundTimestampsRef.current = [...recent, now];
     return true;
   };
 
@@ -465,15 +544,12 @@ export function Fold5Simulator() {
       urgentSoundEnabled && urgentOptions.soundRepeat > 0
         ? urgentOptions.soundRepeat * soundObj.durationMs
         : 0;
-    const effectiveSec = opts?.isMultiOrder ? 180 : displaySec;
+    const effectiveSec = displaySec;
     const baseMs = Math.max(effectiveSec * 1000, Math.min(60_000, soundTotMs + 800));
     const totalMs = Math.max(3000, baseMs) + introDurMs;
     const settleAtMs = Math.max(introDurMs + 1000, totalMs - 2000);
     urgentLifecycleTimersRef.current.push(
       window.setTimeout(() => setUrgentSettling(true), settleAtMs)
-    );
-    urgentLifecycleTimersRef.current.push(
-      window.setTimeout(() => dismissUrgentBannersNow(false), totalMs)
     );
 
     // 자동터치 작동 중에는 15초 재알림을 억제하고, 수동 대기 중일 때만 동일 오더 딱 1회 재알림
@@ -495,7 +571,12 @@ export function Fold5Simulator() {
         setSpecBanners((prev) =>
           prev.map((b) => (b.orderId === orderId && b.kind === 'URGENT' ? { ...b, isReAlert: true } : b))
         );
-        if (urgentSoundEnabled && canEmitUrgentWithFloodGuard('15초 재알림')) {
+        if (
+          urgentSoundEnabled &&
+          canEmitUrgentWithFloodGuard('15초 재알림') &&
+          canEmitWithCategoryCooldown('URGENT', '15초 재알림')
+        ) {
+          recordCategoryRing('URGENT');
           playAlertSound({
             soundIndex: urgentOptions.soundIndex,
             repeat: urgentOptions.soundRepeat,
@@ -506,6 +587,42 @@ export function Fold5Simulator() {
       }, 15_000 + introDurMs);
     }
   };
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const now = Date.now();
+      // 카테고리별 쿨타임 남은 초 실시간 갱신
+      const calcRemain = (lastAt: number, sec: number) =>
+        sec > 0 && lastAt > 0 ? Math.max(0, Math.ceil((lastAt + sec * 1000 - now) / 1000)) : 0;
+      setCategoryCooldownRemain({
+        URGENT: calcRemain(lastCategoryRingAtRef.current.URGENT, urgentOptions.cooldownSeconds),
+        CHECK: calcRemain(lastCategoryRingAtRef.current.CHECK, checkCooldownSeconds),
+        SMALL_PRICE: calcRemain(lastCategoryRingAtRef.current.SMALL_PRICE, smallPriceCooldownSeconds),
+      });
+
+      // 다중 배너 개별 표출시간 만료 시 고액·선착순으로 차례대로 닫기 (설정된 배너 표출 시간 엄격 준수)
+      setSpecBanners((prev) => {
+        if (prev.length === 0) return prev;
+        const expired = prev.filter((b) => b.expiresAtMs && now >= b.expiresAtMs);
+        if (expired.length === 0) return prev;
+        const remaining = prev.filter((b) => !b.expiresAtMs || now < b.expiresAtMs);
+        expired.forEach((b) => {
+          appendLog(
+            `⏱️ [표출시간 만료 · 순차 닫기] ${b.kind} ${b.priceWon ? `${b.priceWon.toLocaleString('ko-KR')}원` : b.typeCargoLine}`,
+            'info'
+          );
+        });
+        if (!remaining.some((b) => b.kind === 'URGENT') && prev.some((b) => b.kind === 'URGENT')) {
+          stopAlertSound();
+          setAudioCycleStartPerfMs(0);
+          setUrgentShowIntro(false);
+          setUrgentSettling(false);
+        }
+        return remaining;
+      });
+    }, 250);
+    return () => window.clearInterval(id);
+  }, [urgentOptions.cooldownSeconds, checkCooldownSeconds, smallPriceCooldownSeconds]);
 
   useEffect(() => {
     return () => {
@@ -1130,18 +1247,27 @@ export function Fold5Simulator() {
 
     const autoTouchPriorityNow =
       autoTouchEnabled && accessibilityConnected && isTargetAppAllowedNow && effectiveHasAcceptButton;
-    let urgentDispatchedThisFrame = false;
+    let urgentSoundDispatchedThisFrame = false;
+    let urgentBannerIndex = 0;
+    const batchNowMs = Date.now();
+    const urgentDisplayMs = urgentOptions.displaySeconds * 1000;
+    const introDurForBannerMs =
+      !autoTouchPriorityNow && urgentOptions.introEnabled && !(reducedMotionSim || urgentOptions.calmMode)
+        ? urgentOptions.style === 'RED_ALERT_CARD'
+          ? 1250
+          : 1900
+        : 0;
 
     orderedRows.forEach((row) => {
       const rowKeyBase = `${scenario.id}|r${row.rowIndex}|${row.bestPrice}`;
       const conf = computeSimConfidence(row.bestPrice > 0, effectiveHasAcceptButton);
 
       if (urgentAlarmEnabled && isUrgentAppAllowed && row.urgentEligible) {
-        if (urgentDispatchedThisFrame) {
-          setUrgentFloodBlockedCount((prev) => prev + 1);
-          return;
-        }
-        urgentDispatchedThisFrame = true;
+        const isPrimaryUrgent = !urgentSoundDispatchedThisFrame;
+        urgentSoundDispatchedThisFrame = true;
+        const itemStartedAt = batchNowMs + introDurForBannerMs + urgentBannerIndex * 1500;
+        const itemExpiresAt = itemStartedAt + urgentDisplayMs;
+        urgentBannerIndex += 1;
 
         const dlFeatureInput = {
           appPackage: simulatedActiveApp,
@@ -1158,15 +1284,19 @@ export function Fold5Simulator() {
           isOcrSource: true,
         };
         const dlPred =
-          urgentOptions.autoCaptureLearningEnabled && !autoTouchPriorityNow
+          isPrimaryUrgent && urgentOptions.autoCaptureLearningEnabled && !autoTouchPriorityNow
             ? webDeepLearningEngine.predictAndCalibrate(conf.score, dlFeatureInput)
             : null;
         const calibratedScore = dlPred ? dlPred.calibratedScore : conf.score;
         const calibratedGrade: ConfidenceGradeKo =
           calibratedScore >= 85 ? '인식' : calibratedScore >= 60 ? '중간' : '낮음';
 
-        // 긴급알람: 프레임당 1건 발동 + 폭주 차단 게이트 적용 (자동터치 최우선 보장)
-        const urgentFloodAllowed = canEmitUrgentWithFloodGuard('실시간 스캔 긴급');
+        // 긴급알람: 다중 오더는 고액순 캐러셀로 모두 표출하되, 소리·폭주·쿨타임은 1건 대표 적용
+        const urgentSoundAllowed =
+          isPrimaryUrgent &&
+          canEmitUrgentWithFloodGuard('실시간 스캔 긴급') &&
+          canEmitWithCategoryCooldown('URGENT', '실시간 스캔 긴급');
+
         nextSpecList.push({
           id: `${rowKeyBase}|URGENT`,
           orderId: rowKeyBase,
@@ -1177,8 +1307,10 @@ export function Fold5Simulator() {
           metaText: row.priceLabel,
           confidenceScore: calibratedScore,
           confidenceGrade: calibratedGrade,
-          silentOnly: !urgentFloodAllowed,
+          silentOnly: isPrimaryUrgent && !urgentSoundAllowed,
           dlBoostPoints: dlPred?.confidenceDeltaPoints ?? 0,
+          startedAtMs: itemStartedAt,
+          expiresAtMs: itemExpiresAt,
         });
         const uKey = `${rowKeyBase}|urgent|${row.urgentReason}|${confidenceSimMode}|${burstModeSim}`;
         if (!alertedSessionKeysRef.current.has(uKey)) {
@@ -1190,11 +1322,11 @@ export function Fold5Simulator() {
             priceWon: row.bestPrice > 0 ? row.bestPrice : null,
             score: calibratedScore,
             grade: calibratedGrade,
-            mode: !urgentFloodAllowed ? 'FLOOD_GUARD_SILENT' : 'NORMAL',
-            reason: !urgentFloodAllowed ? 'URGENT_FLOOD_GUARD' : 'PASS',
+            mode: isPrimaryUrgent && !urgentSoundAllowed ? 'COOLDOWN_OR_FLOOD_SILENT' : 'NORMAL',
+            reason: isPrimaryUrgent && !urgentSoundAllowed ? 'URGENT_GUARD' : 'PASS',
           });
           appendLog(
-            `🔴 긴급알람 1회${modeTag} [${row.urgentReason}] (${calibratedScore}% · ${calibratedGrade}${
+            `🔴 긴급알람${urgentBannerIndex > 1 ? ` #${urgentBannerIndex}` : ' 1회'}${modeTag} [${row.urgentReason}] (${calibratedScore}% · ${calibratedGrade}${
               autoTouchPriorityNow ? ' · 자동터치 최우선' : ''
             }${
               dlPred && dlPred.confidenceDeltaPoints !== 0
@@ -1203,7 +1335,7 @@ export function Fold5Simulator() {
             })`,
             'detect'
           );
-          if (urgentFloodAllowed) {
+          if (urgentSoundAllowed) {
             cues.push({
               kind: 'URGENT',
               profile: urgentSoundProfile,
@@ -1212,8 +1344,8 @@ export function Fold5Simulator() {
             });
           }
 
-          // 자동터치 활성 중에는 터치 우선권 보장을 위해 무거운 DL 캡처 학습 생략
           if (
+            isPrimaryUrgent &&
             !autoTouchPriorityNow &&
             urgentOptions.autoCaptureLearningEnabled &&
             !dlCapturedFingerprintsRef.current.has(rowKeyBase)
@@ -1261,6 +1393,8 @@ export function Fold5Simulator() {
           vibrateOnly,
           silentOnly: isLow,
           prioritySoundSkipped: f4Skipped,
+          startedAtMs: batchNowMs,
+          expiresAtMs: batchNowMs + Math.min(urgentDisplayMs, 30_000),
         });
         const sKey = `${rowKeyBase}|small|${row.smallPriceReason}|${confidenceSimMode}|${burstModeSim}`;
         if (!alertedSessionKeysRef.current.has(sKey)) {
@@ -1279,7 +1413,7 @@ export function Fold5Simulator() {
             `🟢 소액 퀵 알람${modeTag} [${row.rowSummary} · ${row.priceLabel}] (${conf.score}% · ${reasonCode})`,
             'detect'
           );
-          if (!isLow && !vibrateOnly) {
+          if (!isLow && !vibrateOnly && canEmitWithCategoryCooldown('SMALL_PRICE', row.rowSummary)) {
             cues.push({
               kind: 'SMALL_PRICE',
               profile: smallPriceSoundProfile,
@@ -1306,6 +1440,12 @@ export function Fold5Simulator() {
                 ? 'BURST_MODE'
                 : 'PASS';
 
+        const checkAudioAllowed =
+          !isLow &&
+          !vibrateOnly &&
+          canEmitCheckWithFloodGuard(row.checkReason ?? '확인알람') &&
+          canEmitWithCategoryCooldown('CHECK', row.checkReason ?? '확인알람');
+
         nextSpecList.push({
           id: `${rowKeyBase}|CONFIRM`,
           orderId: rowKeyBase,
@@ -1317,8 +1457,10 @@ export function Fold5Simulator() {
           confidenceScore: conf.score,
           confidenceGrade: conf.grade,
           vibrateOnly,
-          silentOnly: isLow,
+          silentOnly: isLow || (!vibrateOnly && !checkAudioAllowed),
           prioritySoundSkipped: f4Skipped,
+          startedAtMs: batchNowMs,
+          expiresAtMs: batchNowMs + Math.min(urgentDisplayMs, 45_000),
         });
         const cKey = `${rowKeyBase}|check|${row.checkReason}|${confidenceSimMode}|${burstModeSim}`;
         if (!alertedSessionKeysRef.current.has(cKey)) {
@@ -1334,7 +1476,7 @@ export function Fold5Simulator() {
             reason: reasonCode,
           });
           appendLog(`🔵 확인알람${modeTag} [${row.checkReason}] (${conf.score}% · ${reasonCode})`, 'detect');
-          if (!isLow && !vibrateOnly) {
+          if (checkAudioAllowed) {
             cues.push({
               kind: 'CONFIRM',
               profile: checkSoundProfile,
@@ -1377,6 +1519,7 @@ export function Fold5Simulator() {
           : idx * 420;
       const tid = window.setTimeout(() => {
         if (cue.soundOn) {
+          recordCategoryRing(cue.kind === 'CONFIRM' ? 'CHECK' : cue.kind);
           if (cue.kind === 'URGENT') {
             playAlertSound({
               soundIndex: urgentOptions.soundIndex,
@@ -2368,7 +2511,7 @@ export function Fold5Simulator() {
                       reducedMotion={reducedMotionSim}
                       isNarrow={foldMode === 'cover' && orientation === 'portrait'}
                       isWide={foldMode === 'unfolded'}
-                      carouselDurationSec={180}
+                      carouselDurationSec={urgentOptions.displaySeconds}
                       urgentOptions={urgentOptions}
                       urgentSettling={urgentSettling}
                       urgentLeaving={urgentLeaving}
@@ -2378,11 +2521,12 @@ export function Fold5Simulator() {
                       onDismissAll={() => dismissUrgentBannersNow(true)}
                       onDismissBanner={(id) => {
                         const target = specBanners.find((b) => b.id === id);
-                        if (target?.kind === 'URGENT') {
+                        if (target?.orderId) dismissedOrderIdsRef.current.add(target.orderId);
+                        const remaining = specBanners.filter((b) => b.id !== id);
+                        if (target?.kind === 'URGENT' && !remaining.some((b) => b.kind === 'URGENT')) {
                           dismissUrgentBannersNow(true);
                         } else {
-                          if (target?.orderId) dismissedOrderIdsRef.current.add(target.orderId);
-                          setSpecBanners((prev) => prev.filter((b) => b.id !== id));
+                          setSpecBanners(remaining);
                         }
                       }}
                     />
@@ -2997,14 +3141,37 @@ export function Fold5Simulator() {
                   })}
                 </div>
               )}
+              <div className="pt-1 border-t border-red-200/80 flex flex-wrap items-center justify-between gap-1.5">
+                <span className="text-[10.5px] font-bold text-red-900">
+                  긴급 쿨타임 (울린 후 재알림 억제):{' '}
+                  {urgentOptions.cooldownSeconds === 0 ? '끔' : formatUrgentDurationLabel(urgentOptions.cooldownSeconds)}
+                  {categoryCooldownRemain.URGENT > 0 && ` (남음 ${categoryCooldownRemain.URGENT}초)`}
+                </span>
+                <select
+                  aria-label="긴급알람 쿨타임 선택"
+                  value={urgentOptions.cooldownSeconds}
+                  onChange={(e) => {
+                    const sec = Number(e.target.value) as (typeof ALERT_COOLDOWN_OPTIONS)[number];
+                    setUrgentOptions((prev) => ({ ...prev, cooldownSeconds: sec }));
+                    appendLog(`긴급알람 쿨타임 변경: ${sec === 0 ? '끔' : `${sec}초`}`, 'info');
+                  }}
+                  className="h-7 px-2 rounded border border-red-300 bg-white text-[11px] font-semibold text-slate-800"
+                >
+                  {ALERT_COOLDOWN_OPTIONS.map((sec) => (
+                    <option key={`ucd-${sec}`} value={sec}>
+                      {sec === 0 ? '쿨타임 끔 (0초)' : `${formatUrgentDurationLabel(sec)}`}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
-            {/* 2. 확인알람 (독립 스위치 · 알림음 · 적용 앱) */}
+            {/* 2. 확인알람 (독립 스위치 · 알림음 · 폭주 제한 · 쿨타임 · 적용 앱) */}
             <div className={alarmCardFilter === 'all' || alarmCardFilter === 'check' ? 'rounded-lg border border-blue-200 bg-blue-50/70 p-2.5 space-y-2' : 'hidden'}>
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <div className="text-xs font-bold text-blue-900">2. 확인알람 (검색어 · 수락하기 기준)</div>
-                  <div className="text-[11px] text-slate-600">긴급/소액과 별개로 켜고 끄기 · 수락하기 상세화면 동시 지원</div>
+                  <div className="text-[11px] text-slate-600">긴급/소액과 별개로 켜고 끄기 · 확인 폭주 차단 &amp; 독립 쿨타임 지원</div>
                 </div>
                 <button
                   type="button"
@@ -3084,9 +3251,113 @@ export function Fold5Simulator() {
                   })}
                 </div>
               )}
+              <div className="rounded border border-blue-200 bg-white/80 p-2 space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10.5px]">
+                  <span className="font-bold text-blue-900">
+                    확인알람 폭주 제한 · 차단 {checkFloodBlockedCount}건
+                  </span>
+                  <span className="font-mono text-blue-700">
+                    {checkFloodGuardEnabled
+                      ? `${(checkFloodCooldownMs / 1000).toFixed(1).replace(/\.0$/, '')}초 · 20초 ${checkFloodMaxInWindow}건`
+                      : '해제됨'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setCheckFloodGuardEnabled((v) => !v)}
+                    className={`px-1.5 py-1 rounded text-[10px] font-bold border ${
+                      checkFloodGuardEnabled
+                        ? 'bg-blue-700 text-white border-blue-700'
+                        : 'bg-white text-slate-600 border-slate-300'
+                    }`}
+                  >
+                    {checkFloodGuardEnabled ? '폭주 제한 ON' : '폭주 제한 OFF'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCheckFloodGuardEnabled(true);
+                      setCheckFloodCooldownMs(4000);
+                      setCheckFloodMaxInWindow(1);
+                    }}
+                    className={`px-1.5 py-1 rounded text-[10px] font-semibold border ${
+                      checkFloodGuardEnabled && checkFloodCooldownMs >= 3500
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-white text-slate-700 border-slate-300'
+                    }`}
+                  >
+                    엄격 4초·1건
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCheckFloodGuardEnabled(true);
+                      setCheckFloodCooldownMs(2500);
+                      setCheckFloodMaxInWindow(2);
+                    }}
+                    className={`px-1.5 py-1 rounded text-[10px] font-semibold border ${
+                      checkFloodGuardEnabled && checkFloodCooldownMs === 2500 && checkFloodMaxInWindow === 2
+                        ? 'bg-blue-600 text-white border-blue-600'
+                        : 'bg-white text-slate-700 border-slate-300'
+                    }`}
+                  >
+                    표준 2.5초·2건
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCheckFloodGuardEnabled(true);
+                      setCheckFloodCooldownMs(1200);
+                      setCheckFloodMaxInWindow(4);
+                    }}
+                    className={`px-1.5 py-1 rounded text-[10px] font-semibold border ${
+                      checkFloodGuardEnabled && checkFloodCooldownMs <= 1500
+                        ? 'bg-cyan-700 text-white border-cyan-700'
+                        : 'bg-white text-slate-700 border-slate-300'
+                    }`}
+                  >
+                    여유 1.2초·4건
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCheckFloodBlockedCount(0);
+                      checkSoundTimestampsRef.current = [];
+                      lastCheckSoundAtRef.current = 0;
+                    }}
+                    className="px-1.5 py-1 rounded text-[10px] font-semibold border border-slate-300 bg-white text-slate-700"
+                  >
+                    차단 초기화
+                  </button>
+                </div>
+                <div className="pt-1 border-t border-blue-100 flex flex-wrap items-center justify-between gap-1.5">
+                  <span className="text-[10.5px] font-bold text-blue-900">
+                    확인 쿨타임 (울린 후 억제):{' '}
+                    {checkCooldownSeconds === 0 ? '끔' : formatUrgentDurationLabel(checkCooldownSeconds)}
+                    {categoryCooldownRemain.CHECK > 0 && ` (남음 ${categoryCooldownRemain.CHECK}초)`}
+                  </span>
+                  <select
+                    aria-label="확인알람 쿨타임 선택"
+                    value={checkCooldownSeconds}
+                    onChange={(e) => {
+                      const sec = Number(e.target.value);
+                      setCheckCooldownSeconds(sec);
+                      appendLog(`확인알람 쿨타임 변경: ${sec === 0 ? '끔' : `${sec}초`}`, 'info');
+                    }}
+                    className="h-7 px-2 rounded border border-blue-300 bg-white text-[11px] font-semibold text-slate-800"
+                  >
+                    {ALERT_COOLDOWN_OPTIONS.map((sec) => (
+                      <option key={`ccd-${sec}`} value={sec}>
+                        {sec === 0 ? '쿨타임 끔 (0초)' : `${formatUrgentDurationLabel(sec)}`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
             </div>
 
-            {/* 3. 소액 퀵 수락 알람 (독립 스위치 · 알림음 · 적용 앱) */}
+            {/* 3. 소액 퀵 수락 알람 (독립 스위치 · 알림음 · 쿨타임 · 적용 앱) */}
             <div className={alarmCardFilter === 'all' || alarmCardFilter === 'small' ? 'rounded-lg border border-teal-200 bg-teal-50/70 p-2.5 space-y-2' : 'hidden'}>
               <div className="flex items-center justify-between gap-2">
                 <div>
@@ -3171,6 +3442,29 @@ export function Fold5Simulator() {
                   })}
                 </div>
               )}
+              <div className="pt-1 border-t border-teal-200/80 flex flex-wrap items-center justify-between gap-1.5">
+                <span className="text-[10.5px] font-bold text-teal-900">
+                  소액 쿨타임 (울린 후 억제):{' '}
+                  {smallPriceCooldownSeconds === 0 ? '끔' : formatUrgentDurationLabel(smallPriceCooldownSeconds)}
+                  {categoryCooldownRemain.SMALL_PRICE > 0 && ` (남음 ${categoryCooldownRemain.SMALL_PRICE}초)`}
+                </span>
+                <select
+                  aria-label="소액 퀵 알람 쿨타임 선택"
+                  value={smallPriceCooldownSeconds}
+                  onChange={(e) => {
+                    const sec = Number(e.target.value);
+                    setSmallPriceCooldownSeconds(sec);
+                    appendLog(`소액 퀵 쿨타임 변경: ${sec === 0 ? '끔' : `${sec}초`}`, 'info');
+                  }}
+                  className="h-7 px-2 rounded border border-teal-300 bg-white text-[11px] font-semibold text-slate-800"
+                >
+                  {ALERT_COOLDOWN_OPTIONS.map((sec) => (
+                    <option key={`scd-${sec}`} value={sec}>
+                      {sec === 0 ? '쿨타임 끔 (0초)' : `${formatUrgentDurationLabel(sec)}`}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
           </div>
 
@@ -3591,6 +3885,60 @@ export function Fold5Simulator() {
                 urgentLifecycleTimersRef.current.push(tid);
               }
             }}
+            onTestMultiUrgent={() => {
+              setReAlertBlockedMsg(null);
+              const now = Date.now();
+              const durMs = urgentOptions.displaySeconds * 1000;
+              const multiSamples: Array<{ price: number; cargo: string; meta: string; delayMs: number }> = [
+                { price: 42500, cargo: '급송 · 소형', meta: '수락버튼 단가 · 고액 1순위', delayMs: 0 },
+                { price: 36800, cargo: '일반 퀵 · 소형', meta: '수락버튼 단가 · 고액 2순위', delayMs: 2200 },
+                { price: 24000, cargo: '예약 · 초소형', meta: '수락버튼 단가 · 고액 3순위', delayMs: 4400 },
+              ];
+              const banners: CyberSpecBanner[] = multiSamples.map((s, idx) => {
+                const startAt = now + s.delayMs;
+                return {
+                  id: `urgent_multi_${now}_${idx}`,
+                  orderId: `QM-${idx + 1}-${s.price}`,
+                  kind: 'URGENT',
+                  priceWon: s.price,
+                  typeCargoLine: s.cargo,
+                  metaPrefix: 'SRC',
+                  metaText: s.meta,
+                  confidenceScore: 96,
+                  confidenceGrade: '인식',
+                  dlBoostPoints: dlSnapshot.lastBoostPoints,
+                  startedAtMs: startAt,
+                  expiresAtMs: startAt + durMs,
+                };
+              });
+              setSpecBanners((prev) => [...banners, ...prev.filter((b) => b.kind !== 'URGENT')]);
+              launchUrgentVisualLifecycle(
+                urgentOptions.displaySeconds,
+                false,
+                reducedMotionSim || urgentOptions.calmMode,
+                {
+                  isMultiOrder: true,
+                  targetOrderId: banners[0].orderId,
+                  acceptVisible: true,
+                }
+              );
+              appendLog(
+                `🚨 [다중 긴급 3건 테스트] 42,500원 → 36,800원 → 24,000원 고액순 · 7초 순환 · ${urgentOptions.displaySeconds}초 후 순차 종료`,
+                'detect'
+              );
+              if (
+                urgentSoundEnabled &&
+                canEmitUrgentWithFloodGuard('다중 긴급 3건 테스트') &&
+                canEmitWithCategoryCooldown('URGENT', '다중 긴급 3건 테스트')
+              ) {
+                recordCategoryRing('URGENT');
+                playAlertSound({
+                  soundIndex: urgentOptions.soundIndex,
+                  repeat: urgentOptions.soundRepeat,
+                  onCycleStart: (ts) => setAudioCycleStartPerfMs(ts),
+                });
+              }
+            }}
             onRefireUrgent={() => {
               setReAlertBlockedMsg(null);
               const activeUrgent = specBanners.find((b) => b.kind === 'URGENT');
@@ -3631,8 +3979,9 @@ export function Fold5Simulator() {
                   'detect'
                 );
               }
+              const now = Date.now();
               const freshBanner: CyberSpecBanner = {
-                id: `urgent_manual_${Date.now()}`,
+                id: `urgent_manual_${now}`,
                 orderId: `Q-${Math.random().toString(16).slice(2, 6).toUpperCase()}`,
                 kind: 'URGENT',
                 priceWon: targetPrice,
@@ -3642,6 +3991,8 @@ export function Fold5Simulator() {
                 confidenceScore: dlScore,
                 confidenceGrade: dlScore >= 85 ? '인식' : dlScore >= 60 ? '중간' : '낮음',
                 dlBoostPoints: dlBoost,
+                startedAtMs: now,
+                expiresAtMs: now + urgentOptions.displaySeconds * 1000,
               };
               setSpecBanners((prev) => [freshBanner, ...prev.filter((b) => b.kind !== 'URGENT')]);
               launchUrgentVisualLifecycle(
@@ -3654,7 +4005,11 @@ export function Fold5Simulator() {
                   acceptVisible: true,
                 }
               );
-              if (urgentSoundEnabled && canEmitUrgentWithFloodGuard('수동 긴급 경보 발령')) {
+              if (
+                urgentSoundEnabled &&
+                canEmitUrgentWithFloodGuard('수동 긴급 경보 발령') &&
+                canEmitWithCategoryCooldown('URGENT', '수동 긴급 경보 발령')
+              ) {
                 const delay =
                   !(autoTouchEnabled && accessibilityConnected && isTargetAppAllowedNow) &&
                   urgentOptions.introEnabled &&
@@ -3662,6 +4017,7 @@ export function Fold5Simulator() {
                     ? 1700
                     : 0;
                 const tid = window.setTimeout(() => {
+                  recordCategoryRing('URGENT');
                   playAlertSound({
                     soundIndex: urgentOptions.soundIndex,
                     repeat: urgentOptions.soundRepeat,

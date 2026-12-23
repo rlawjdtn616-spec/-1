@@ -327,4 +327,63 @@ class AlertFilterGateTest {
         assertEquals(AlertFilterGate.OutputMode.SUPPRESSED, reAlert.outputMode)
         assertEquals(AlertFilterGate.GateReasonCode.DUP_ORDER, reAlert.reasonCode)
     }
+
+    @Test
+    fun s20_checkFloodGuard_blocksBurstAndCountsBlocked() {
+        AlertFilterGate.configureCheckFloodLimit(enabled = true, cooldownMs = 2_500L, maxInWindow = 2)
+        val c1 = makeCandidate(AlarmCategory.CHECK, orderCode = "CHK1", overrideConfidence = 92)
+        val c2 = makeCandidate(AlarmCategory.CHECK, orderCode = "CHK2", overrideConfidence = 92)
+        val c3 = makeCandidate(AlarmCategory.CHECK, orderCode = "CHK3", overrideConfidence = 92)
+        val c4 = makeCandidate(AlarmCategory.CHECK, orderCode = "CHK4", overrideConfidence = 92)
+
+        val d1 = AlertFilterGate.evaluateCandidate(c1, nowMs = 10_000L, requireTwoFrameStability = false)
+        assertEquals(AlertFilterGate.OutputMode.NORMAL, d1.outputMode)
+
+        val d2Blocked = AlertFilterGate.evaluateCandidate(c2, nowMs = 10_900L, requireTwoFrameStability = false)
+        assertEquals(AlertFilterGate.GateReasonCode.CHECK_FLOOD_GUARD, d2Blocked.reasonCode)
+
+        val d2Ok = AlertFilterGate.evaluateCandidate(c2, nowMs = 13_000L, requireTwoFrameStability = false)
+        assertEquals(AlertFilterGate.OutputMode.NORMAL, d2Ok.outputMode)
+
+        val d3OverWindow = AlertFilterGate.evaluateCandidate(c3, nowMs = 16_000L, requireTwoFrameStability = false)
+        assertEquals(AlertFilterGate.GateReasonCode.CHECK_FLOOD_GUARD, d3OverWindow.reasonCode)
+        assertTrue(AlertFilterGate.getCheckFloodBlockedCount() >= 2)
+
+        val d4After = AlertFilterGate.evaluateCandidate(c4, nowMs = 35_000L, requireTwoFrameStability = false)
+        assertEquals(AlertFilterGate.OutputMode.NORMAL, d4After.outputMode)
+    }
+
+    @Test
+    fun s21_categoryCooldowns_independentPerCategoryAndZeroOff() {
+        AlertFilterGate.configureUrgentFloodLimit(enabled = false, cooldownMs = 500L, maxInWindow = 10)
+        AlertFilterGate.configureCategoryCooldowns(
+            urgentSeconds = 30,
+            checkSeconds = 10,
+            smallPriceSeconds = 0
+        )
+
+        val u1 = makeCandidate(AlarmCategory.URGENT, orderCode = "CDU1", priceWon = 20000)
+        val u2 = makeCandidate(AlarmCategory.URGENT, orderCode = "CDU2", priceWon = 21000)
+        val ch1 = makeCandidate(AlarmCategory.CHECK, orderCode = "CDC1", overrideConfidence = 92)
+        val ch2 = makeCandidate(AlarmCategory.CHECK, orderCode = "CDC2", overrideConfidence = 92)
+        val sm1 = makeCandidate(AlarmCategory.SMALL_PRICE, orderCode = "CDS1", priceWon = 4500, overrideConfidence = 92)
+        val sm2 = makeCandidate(AlarmCategory.SMALL_PRICE, orderCode = "CDS2", priceWon = 4600, overrideConfidence = 92)
+
+        assertEquals(AlertFilterGate.OutputMode.NORMAL, AlertFilterGate.evaluateCandidate(u1, nowMs = 10_000L).outputMode)
+        // 긴급 30초 쿨타임 중에도 확인알람(10초)과 소액(0초)은 정상 발동
+        assertEquals(AlertFilterGate.OutputMode.NORMAL, AlertFilterGate.evaluateCandidate(ch1, nowMs = 11_000L, requireTwoFrameStability = false).outputMode)
+        assertEquals(AlertFilterGate.OutputMode.NORMAL, AlertFilterGate.evaluateCandidate(sm1, nowMs = 11_500L, requireTwoFrameStability = false).outputMode)
+        // 소액 쿨타임 0초(끔) -> 즉시 재발동
+        assertEquals(AlertFilterGate.OutputMode.NORMAL, AlertFilterGate.evaluateCandidate(sm2, nowMs = 12_000L, requireTwoFrameStability = false).outputMode)
+
+        // 긴급 15초 시점 -> CATEGORY_COOLDOWN 차단, 41초 시점 -> 허용
+        val uBlocked = AlertFilterGate.evaluateCandidate(u2, nowMs = 25_000L)
+        assertEquals(AlertFilterGate.GateReasonCode.CATEGORY_COOLDOWN, uBlocked.reasonCode)
+        assertEquals(AlertFilterGate.OutputMode.NORMAL, AlertFilterGate.evaluateCandidate(u2, nowMs = 41_000L).outputMode)
+
+        // 확인 10초 쿨타임 -> 5초 뒤 차단, 12초 뒤 허용
+        val chBlocked = AlertFilterGate.evaluateCandidate(ch2, nowMs = 16_000L, requireTwoFrameStability = false)
+        assertEquals(AlertFilterGate.GateReasonCode.CATEGORY_COOLDOWN, chBlocked.reasonCode)
+        assertEquals(AlertFilterGate.OutputMode.NORMAL, AlertFilterGate.evaluateCandidate(ch2, nowMs = 22_000L, requireTwoFrameStability = false).outputMode)
+    }
 }

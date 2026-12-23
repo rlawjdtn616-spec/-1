@@ -542,10 +542,10 @@ class ScreenCaptureOcrService : Service() {
         AlertFilterGate.beginFrame(activeFingerprints, now)
 
         var firedAny = false
-        var urgentDispatchedThisFrame = false
+        var urgentAudioTriggeredThisFrame = false
+        var urgentBannerIndexInFrame = 0
         for (order in orders) {
             val isUrgentCand = urgentAllowed &&
-                !urgentDispatchedThisFrame &&
                 (order.match.isUrgentCandidate || order.match.shouldTriggerNewAlert)
             val isSmallCand = smallAllowed && !isUrgentCand &&
                 (order.match.isSmallPriceCandidate || order.match.shouldTriggerSmallPriceAlert)
@@ -619,7 +619,6 @@ class ScreenCaptureOcrService : Service() {
                 if (decision.reasonCode == AlertFilterGate.GateReasonCode.URGENT_FLOOD_GUARD) {
                     QuickCallStateRepository.recordUrgentFloodBlocked(AlertFilterGate.getUrgentFloodBlockedCount())
                 } else if (decision.showBanner) {
-                    urgentDispatchedThisFrame = true
                     val event = DetectionEvent(
                         tokenId = now,
                         quickTypeLabel = order.quickTypeInfo.displayLabel,
@@ -645,15 +644,9 @@ class ScreenCaptureOcrService : Service() {
                         event,
                         "[OCR 긴급알람(${decision.confidenceScore}%)] [${order.match.summaryLabel}] · ${order.priceEval.summaryKorean} · $btnSummary"
                     )
-                    triggerImmediateAlert(
-                        summaryLabel = order.match.summaryLabel,
-                        primaryPriceWon = order.priceEval.primaryPriceWon,
-                        acceptVerified = order.buttonStatus.isVerified,
-                        isAutoTouch = isAutoTouch
-                    )
                     accessibility?.showSpecBanner(
-                        BannerSpecRenderer.SpecBannerData(
-                            id = "${decision.fingerprint}|URGENT|$now",
+                        data = BannerSpecRenderer.SpecBannerData(
+                            id = "${decision.fingerprint}|URGENT|${now + urgentBannerIndexInFrame}",
                             orderId = decision.fingerprint,
                             kind = BannerSpecRenderer.BannerKind.URGENT,
                             priceWon = order.priceEval.primaryPriceWon,
@@ -663,31 +656,42 @@ class ScreenCaptureOcrService : Service() {
                             confidenceScore = decision.confidenceScore,
                             confidenceGrade = decision.confidenceGrade,
                             dlBoostPoints = dlPred?.confidenceDeltaPoints ?: 0
-                        )
+                        ),
+                        expiryStaggerMs = urgentBannerIndexInFrame * 350L
                     )
-                    if (latestUi.urgentAutoCaptureLearningEnabled) {
-                        val copyBmp = if (capturedBitmap != null && !capturedBitmap.isRecycled) {
-                            try { capturedBitmap.copy(Bitmap.Config.ARGB_8888, false) } catch (_: Exception) { null }
-                        } else null
-                        captureHandler?.post {
-                            try {
-                                val stats = OrderDeepLearningEngine.recordAndLearnUrgentCapture(
-                                    context = applicationContext,
-                                    fingerprint = decision.fingerprint,
-                                    input = dlInput,
-                                    capturedBitmap = copyBmp,
-                                    isTruePositiveLabel = true
-                                )
-                                QuickCallStateRepository.updateDeepLearningStats(
-                                    capturedCount = stats.capturedCount,
-                                    trainedSteps = stats.trainedSteps,
-                                    accuracyPct = stats.estimatedAccuracyPct,
-                                    lastBoostPoints = stats.lastBoostPoints,
-                                    lastCapturePath = stats.lastCapturePath,
-                                    logMessage = "[DL 자동캡처] OCR 긴급 오더 1장 저장·학습 완료 (누적 ${stats.capturedCount}장 · 정확도 ${stats.estimatedAccuracyPct}%)"
-                                )
-                            } finally {
-                                try { copyBmp?.recycle() } catch (_: Exception) {}
+                    urgentBannerIndexInFrame++
+                    if (!urgentAudioTriggeredThisFrame) {
+                        urgentAudioTriggeredThisFrame = true
+                        triggerImmediateAlert(
+                            summaryLabel = order.match.summaryLabel,
+                            primaryPriceWon = order.priceEval.primaryPriceWon,
+                            acceptVerified = order.buttonStatus.isVerified,
+                            isAutoTouch = isAutoTouch
+                        )
+                        if (latestUi.urgentAutoCaptureLearningEnabled) {
+                            val copyBmp = if (capturedBitmap != null && !capturedBitmap.isRecycled) {
+                                try { capturedBitmap.copy(Bitmap.Config.ARGB_8888, false) } catch (_: Exception) { null }
+                            } else null
+                            captureHandler?.post {
+                                try {
+                                    val stats = OrderDeepLearningEngine.recordAndLearnUrgentCapture(
+                                        context = applicationContext,
+                                        fingerprint = decision.fingerprint,
+                                        input = dlInput,
+                                        capturedBitmap = copyBmp,
+                                        isTruePositiveLabel = true
+                                    )
+                                    QuickCallStateRepository.updateDeepLearningStats(
+                                        capturedCount = stats.capturedCount,
+                                        trainedSteps = stats.trainedSteps,
+                                        accuracyPct = stats.estimatedAccuracyPct,
+                                        lastBoostPoints = stats.lastBoostPoints,
+                                        lastCapturePath = stats.lastCapturePath,
+                                        logMessage = "[DL 자동캡처] OCR 긴급 오더 1장 저장·학습 완료 (누적 ${stats.capturedCount}장 · 정확도 ${stats.estimatedAccuracyPct}%)"
+                                    )
+                                } finally {
+                                    try { copyBmp?.recycle() } catch (_: Exception) {}
+                                }
                             }
                         }
                     }
@@ -789,7 +793,9 @@ class ScreenCaptureOcrService : Service() {
                         source = "MEDIA_PROJECTION_OCR"
                     )
                 )
-                if (decision.showBanner) {
+                if (decision.reasonCode == AlertFilterGate.GateReasonCode.CHECK_FLOOD_GUARD) {
+                    QuickCallStateRepository.recordCheckFloodBlocked(AlertFilterGate.getCheckFloodBlockedCount())
+                } else if (decision.showBanner) {
                     QuickCallStateRepository.addLog("[OCR 확인 알람(${decision.confidenceScore}% · ${decision.reasonCode})] $checkReason")
                     accessibility?.showSpecBanner(
                         BannerSpecRenderer.SpecBannerData(

@@ -53,6 +53,30 @@ object AlertFilterGate {
     var urgentFloodBurstMaxInWindow: Int = URGENT_BURST_MAX_IN_WINDOW
         private set
 
+    @Volatile
+    var checkFloodGuardEnabled: Boolean = false
+        private set
+
+    @Volatile
+    var checkFloodCooldownMs: Long = 2_500L
+        private set
+
+    @Volatile
+    var checkFloodBurstMaxInWindow: Int = 2
+        private set
+
+    @Volatile
+    var urgentPostAlertCooldownMs: Long = 0L
+        private set
+
+    @Volatile
+    var checkPostAlertCooldownMs: Long = 0L
+        private set
+
+    @Volatile
+    var smallPricePostAlertCooldownMs: Long = 0L
+        private set
+
     enum class ConfidenceGrade(val labelKo: String) {
         HIGH("인식"),
         MEDIUM("중간"),
@@ -77,7 +101,9 @@ object AlertFilterGate {
         SOUND_SKIPPED_BY_PRIORITY,
         TRANSITION_GUARD,
         WARMUP_GUARD,
-        URGENT_FLOOD_GUARD
+        URGENT_FLOOD_GUARD,
+        CHECK_FLOOD_GUARD,
+        CATEGORY_COOLDOWN
     }
 
     data class OrderCandidate(
@@ -143,6 +169,12 @@ object AlertFilterGate {
     private var lastUrgentDispatchMs: Long = 0L
     private var urgentFloodBlockedCount: Int = 0
 
+    private val checkBurstHistoryMs = ArrayDeque<Long>()
+    private var lastCheckDispatchMs: Long = 0L
+    private var checkFloodBlockedCount: Int = 0
+
+    private val lastCategoryRingMs = mutableMapOf<AlarmCategory, Long>()
+
     fun resetAll(nowMs: Long = 0L) {
         synchronized(lock) {
             trackedOrders.clear()
@@ -155,10 +187,20 @@ object AlertFilterGate {
             urgentBurstHistoryMs.clear()
             lastUrgentDispatchMs = 0L
             urgentFloodBlockedCount = 0
+            checkFloodGuardEnabled = false
+            checkBurstHistoryMs.clear()
+            lastCheckDispatchMs = 0L
+            checkFloodBlockedCount = 0
+            urgentPostAlertCooldownMs = 0L
+            checkPostAlertCooldownMs = 0L
+            smallPricePostAlertCooldownMs = 0L
+            lastCategoryRingMs.clear()
         }
     }
 
     fun getUrgentFloodBlockedCount(): Int = synchronized(lock) { urgentFloodBlockedCount }
+
+    fun getCheckFloodBlockedCount(): Int = synchronized(lock) { checkFloodBlockedCount }
 
     fun configureUrgentFloodLimit(enabled: Boolean, cooldownMs: Long, maxInWindow: Int) {
         synchronized(lock) {
@@ -168,11 +210,41 @@ object AlertFilterGate {
         }
     }
 
+    fun configureCheckFloodLimit(enabled: Boolean, cooldownMs: Long, maxInWindow: Int) {
+        synchronized(lock) {
+            checkFloodGuardEnabled = enabled
+            checkFloodCooldownMs = cooldownMs.coerceIn(500L, 15_000L)
+            checkFloodBurstMaxInWindow = maxInWindow.coerceIn(1, 10)
+        }
+    }
+
+    fun configureCategoryCooldowns(urgentSeconds: Int, checkSeconds: Int, smallPriceSeconds: Int) {
+        synchronized(lock) {
+            urgentPostAlertCooldownMs = urgentSeconds.coerceIn(0, 300) * 1000L
+            checkPostAlertCooldownMs = checkSeconds.coerceIn(0, 300) * 1000L
+            smallPricePostAlertCooldownMs = smallPriceSeconds.coerceIn(0, 300) * 1000L
+        }
+    }
+
+    fun resetCategoryCooldowns() {
+        synchronized(lock) {
+            lastCategoryRingMs.clear()
+        }
+    }
+
     fun resetUrgentFloodBlockedCount() {
         synchronized(lock) {
             urgentFloodBlockedCount = 0
             urgentBurstHistoryMs.clear()
             lastUrgentDispatchMs = 0L
+        }
+    }
+
+    fun resetCheckFloodBlockedCount() {
+        synchronized(lock) {
+            checkFloodBlockedCount = 0
+            checkBurstHistoryMs.clear()
+            lastCheckDispatchMs = 0L
         }
     }
 
@@ -434,6 +506,25 @@ object AlertFilterGate {
                 }
             }
 
+            // --- 카테고리별 알림 후 쿨타임 (긴급 / 확인 / 소액 독립 설정: 울린 후 해당 시간 동안 재울림 방지) ---
+            val categoryCooldownMs = when (candidate.category) {
+                AlarmCategory.URGENT -> urgentPostAlertCooldownMs
+                AlarmCategory.CHECK -> checkPostAlertCooldownMs
+                AlarmCategory.SMALL_PRICE -> smallPricePostAlertCooldownMs
+            }
+            if (categoryCooldownMs > 0L) {
+                val lastRingAt = lastCategoryRingMs[candidate.category] ?: 0L
+                if (lastRingAt > 0L && (nowMs - lastRingAt) in 0L until categoryCooldownMs) {
+                    return suppressDecision(
+                        effectiveFingerprint,
+                        candidate.category,
+                        confidence,
+                        grade,
+                        GateReasonCode.CATEGORY_COOLDOWN
+                    )
+                }
+            }
+
             // --- 긴급알람 폭주 방지 게이트 (사용자 설정 가능: 최소 쿨다운 + 20초 윈도우 최대 허용 건수) ---
             if (isUrgent && urgentFloodGuardEnabled) {
                 while (urgentBurstHistoryMs.isNotEmpty() && nowMs - urgentBurstHistoryMs.first() > URGENT_BURST_WINDOW_MS) {
@@ -457,7 +548,31 @@ object AlertFilterGate {
                 urgentBurstHistoryMs.addLast(nowMs)
             }
 
-            // 발동 대상 확정 → 중복 방지 및 재알림 횟수 기록
+            // --- 확인알람 폭주 방지 게이트 (독립 설정: 최소 간격 + 20초 윈도우 최대 허용 건수) ---
+            if (candidate.category == AlarmCategory.CHECK && checkFloodGuardEnabled) {
+                while (checkBurstHistoryMs.isNotEmpty() && nowMs - checkBurstHistoryMs.first() > URGENT_BURST_WINDOW_MS) {
+                    checkBurstHistoryMs.removeFirst()
+                }
+                val cdMs = checkFloodCooldownMs
+                val maxCap = checkFloodBurstMaxInWindow
+                val inCheckCooldown = lastCheckDispatchMs > 0L && (nowMs - lastCheckDispatchMs) in 0L until cdMs
+                val overCheckLimit = checkBurstHistoryMs.size >= maxCap
+                if (inCheckCooldown || overCheckLimit) {
+                    checkFloodBlockedCount += 1
+                    return suppressDecision(
+                        effectiveFingerprint,
+                        candidate.category,
+                        confidence,
+                        grade,
+                        GateReasonCode.CHECK_FLOOD_GUARD
+                    )
+                }
+                lastCheckDispatchMs = nowMs
+                checkBurstHistoryMs.addLast(nowMs)
+            }
+
+            // 발동 대상 확정 → 중복 방지 및 재알림 횟수 + 카테고리별 마지막 울림 시각 기록
+            lastCategoryRingMs[candidate.category] = nowMs
             state.alertedCategories.add(candidate.category)
             val nextCount = if (allowSingleAcceptVisibleReAlert) MAX_ALERTS_WHILE_ACCEPT_VISIBLE else 1
             state.alertCountByCategory[candidate.category] = nextCount

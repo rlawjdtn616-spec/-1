@@ -27,9 +27,9 @@ export const ALERT_REPEAT_OPTIONS = [
   { value: 0, label: "연속" },
 ] as const;
 
-export const ALERT_COOLDOWN_OPTIONS = [10, 30, 60, 180, 300, 600] as const;
+export const ALERT_COOLDOWN_OPTIONS = [0, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300] as const;
 
-export const ALERT_DISPLAY_DURATION_OPTIONS = [5, 8, 12, 20, 30, 60] as const;
+export const ALERT_DISPLAY_DURATION_OPTIONS = [5, 8, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300] as const;
 
 export const ALERT_LED_PATTERNS = [
   { id: "steady_all", label: "전체 상시" },

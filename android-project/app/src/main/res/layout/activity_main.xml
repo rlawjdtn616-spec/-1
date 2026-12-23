@@ -57,7 +57,7 @@
                         android:background="@drawable/bg_version_badge"
                         android:paddingHorizontal="10dp"
                         android:paddingVertical="4dp"
-                        android:text="v1.9.1"
+                        android:text="v2.0.0"
                         android:textColor="@color/qc_header_accent"
                         android:textSize="12sp"
                         android:textStyle="bold" />
@@ -69,7 +69,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:lineSpacingExtra="2dp"
-                    android:text="v1.9.1 기록: 다크 전술 HUD 1:1 전면 개편 · 배너·LED 4개 서브탭 인라인 그리드 · 16종 벡터 렌즈 · 4-KPI 딥러닝 대시보드"
+                    android:text="v2.0.0 기록: 시뮬레이터↔실기기 1:1 통일 · 원형 LED 알갱이 선명광 복구(하우징 프레임 발광 유지) · 확인알람 폭주방지 · 긴급/확인/소액 개별 쿨타임 · 다중배너 7초 순환 및 순차 종료"
                     android:textColor="#BAE6FD"
                     android:textSize="12sp" />
 
@@ -1099,6 +1099,56 @@
                         android:text="전체 앱 허용"
                         android:textSize="12.5sp" />
                 </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginVertical="10dp"
+                    android:background="@color/qc_border_subtle" />
+
+                <!-- 긴급알람 쿨타임 (울린 후 재알림 억제) -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="긴급 쿨타임 (울린 후 재알림 억제)"
+                            android:textColor="@color/qc_danger"
+                            android:textSize="12.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvUrgentCooldownValue"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="현재: 30초 (울린 후 30초간 긴급알림 억제)"
+                            android:textColor="@color/qc_text_secondary"
+                            android:textSize="11.5sp" />
+                    </LinearLayout>
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnUrgentCooldownSelect"
+                        style="@style/Widget.QuickCall.Button.Outlined"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:minHeight="40dp"
+                        android:paddingHorizontal="12dp"
+                        android:text="30초 변경"
+                        android:textColor="@color/qc_danger"
+                        android:textSize="12sp"
+                        app:strokeColor="@color/qc_danger_border" />
+                </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
@@ -1258,6 +1308,147 @@
                         android:layout_weight="1"
                         android:text="전체 앱 허용"
                         android:textSize="12.5sp" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginVertical="10dp"
+                    android:background="@color/qc_border_subtle" />
+
+                <!-- 확인알람 폭주 방지 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        android:text="확인알람 폭주 제한 (연속 도배 차단)"
+                        android:textColor="@color/qc_primary"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/switchCheckFloodGuard"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checked="true" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnCheckFloodStrict"
+                        style="@style/Widget.QuickCall.Button.Outlined"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="엄격 4초·1건"
+                        android:textSize="11.5sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnCheckFloodStandard"
+                        style="@style/Widget.QuickCall.Button.Outlined"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:text="표준 2.5초·2건"
+                        android:textSize="11.5sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnCheckFloodRelaxed"
+                        style="@style/Widget.QuickCall.Button.Outlined"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="여유 1.2초·4건"
+                        android:textSize="11.5sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnCheckFloodResetCount"
+                        style="@style/Widget.QuickCall.Button.Text"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:text="차단수 초기화"
+                        android:textSize="11.5sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvCheckFloodSummary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="확인 폭주 제한: 켜짐 (최소 간격 2.5초 · 20초 최대 2건 · 차단 0건)"
+                    android:textColor="@color/qc_text_secondary"
+                    android:textSize="11.5sp" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginVertical="10dp"
+                    android:background="@color/qc_border_subtle" />
+
+                <!-- 확인알람 독립 쿨타임 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="확인 쿨타임 (울린 후 재알림 억제)"
+                            android:textColor="@color/qc_primary"
+                            android:textSize="12.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvCheckCooldownValue"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="현재: 30초 (울린 후 30초간 확인알림 억제)"
+                            android:textColor="@color/qc_text_secondary"
+                            android:textSize="11.5sp" />
+                    </LinearLayout>
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnCheckCooldownSelect"
+                        style="@style/Widget.QuickCall.Button.Outlined"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:minHeight="40dp"
+                        android:paddingHorizontal="12dp"
+                        android:text="30초 변경"
+                        android:textColor="@color/qc_primary"
+                        android:textSize="12sp"
+                        app:strokeColor="@color/qc_blue_border" />
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
@@ -1420,6 +1611,56 @@
                         android:textSize="12.5sp" />
                 </LinearLayout>
 
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginVertical="10dp"
+                    android:background="@color/qc_border_subtle" />
+
+                <!-- 소액 퀵 독립 쿨타임 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="소액 퀵 쿨타임 (울린 후 재알림 억제)"
+                            android:textColor="@color/qc_teal"
+                            android:textSize="12.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvSmallCooldownValue"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="현재: 30초 (울린 후 30초간 소액알림 억제)"
+                            android:textColor="@color/qc_text_secondary"
+                            android:textSize="11.5sp" />
+                    </LinearLayout>
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnSmallCooldownSelect"
+                        style="@style/Widget.QuickCall.Button.Outlined"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:minHeight="40dp"
+                        android:paddingHorizontal="12dp"
+                        android:text="30초 변경"
+                        android:textColor="@color/qc_teal"
+                        android:textSize="12sp"
+                        app:strokeColor="@color/qc_teal_border" />
+                </LinearLayout>
+
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -1427,7 +1668,7 @@
                     android:background="@drawable/bg_info_box"
                     android:lineSpacingExtra="2dp"
                     android:padding="10dp"
-                    android:text="• 자체 강제 비프음 없이 설정된 알림음 또는 안드로이드 알림 채널 설정만 사용합니다.\n• 한 화면에 여러 오더가 있으면 단가 높은 순서대로 오더별 1회씩만 알림을 보냅니다.\n• 긴급·확인·소액 알람은 각각 독립적으로 켜고 끌 수 있습니다."
+                    android:text="• 긴급·확인·소액 알람은 각각 독립적으로 켜고 끄며 쿨타임(0초 끔 ~ 5분)도 개별 적용됩니다.\n• 다중 긴급 오더는 고액 단가순으로 정렬해 1건당 7초마다 전환하고, 설정된 배너 표출 시간이 끝난 건부터 차례대로 닫습니다."
                     android:textColor="@color/qc_text_secondary"
                     android:textSize="11.5sp" />
             </LinearLayout>
@@ -1785,68 +2026,63 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
                             android:lineSpacingExtra="2dp"
-                            android:text="경보 표시 시간: 1분(60초) · 배너 터치 즉시 종료"
-                            android:textColor="@color/qc_text_secondary"
-                            android:textSize="11.5sp" />
+                            android:text="긴급 배너 표출 시간: 1분(60초) · 다중 배너도 준수 · 순차 종료"
+                            android:textColor="@color/qc_primary"
+                            android:textSize="11.5sp"
+                            android:textStyle="bold" />
 
                         <LinearLayout
+                            android:id="@+id/layoutUrgentDurationGrid"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="6dp"
-                            android:orientation="horizontal">
+                            android:orientation="vertical" />
 
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnUrgentDur5"
-                                style="@style/Widget.QuickCall.Button.Outlined"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="30초"
-                                android:textSize="12sp" />
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnUrgentDur8"
-                                style="@style/Widget.QuickCall.Button.Outlined"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="6dp"
-                                android:layout_weight="1"
-                                android:text="1분"
-                                android:textSize="12sp" />
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnUrgentDur12"
-                                style="@style/Widget.QuickCall.Button.Outlined"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="6dp"
-                                android:layout_weight="1"
-                                android:text="3분"
-                                android:textSize="12sp" />
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnUrgentCooldownCycle"
-                                style="@style/Widget.QuickCall.Button.Outlined"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="6dp"
-                                android:layout_weight="1.35"
-                                android:text="쿨타임 180초"
-                                android:textSize="11.5sp" />
-                        </LinearLayout>
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnUrgentCooldownCycle"
+                            style="@style/Widget.QuickCall.Button.Outlined"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:minHeight="40dp"
+                            android:text="긴급 쿨타임: 30초 (울린 후 재울림 억제 · 탭하여 변경)"
+                            android:textColor="@color/qc_primary"
+                            android:textSize="11.5sp"
+                            app:strokeColor="@color/qc_blue_border" />
                     </LinearLayout>
 
                     <!-- 배너별 개별 테스트 발령 (시뮬레이터 동일 배치) -->
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnTestUrgentAlert"
-                        style="@style/Widget.QuickCall.Button.DangerFilled"
+                    <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
-                        android:minHeight="46dp"
-                        android:text="긴급 경보 테스트 발령"
-                        android:textSize="13.5sp"
-                        android:textStyle="bold" />
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnTestUrgentAlert"
+                            style="@style/Widget.QuickCall.Button.DangerFilled"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:minHeight="46dp"
+                            android:text="긴급 경보 발령"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnTestMultiUrgent"
+                            style="@style/Widget.QuickCall.Button.Outlined"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:layout_weight="1"
+                            android:minHeight="46dp"
+                            android:text="다중 긴급 3건 테스트"
+                            android:textColor="@color/qc_danger"
+                            android:textSize="12sp"
+                            android:textStyle="bold"
+                            app:strokeColor="@color/qc_danger_border" />
+                    </LinearLayout>
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -2456,7 +2692,7 @@
                         android:layout_marginTop="4dp"
                         android:orientation="vertical" />
 
-                    <!-- 통합 광원 박스 (채움 5종 · 도트 6종) -->
+                    <!-- 원형 LED 알갱이 & 네모칸 내부 발광 박스 (이전 버전 선명 광학 튜닝) -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -2468,7 +2704,7 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="네모칸 내부 채움 빛 모드 (5종)"
+                            android:text="네모칸 내부 발광 모드 (5종 · 고채도 원색)"
                             android:textColor="@color/qc_warning"
                             android:textSize="11.5sp"
                             android:textStyle="bold" />
@@ -2484,7 +2720,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:text="원형 4×3 LED 알갱이 발광 모드 (6종)"
+                            android:text="원형 4×3 LED 알갱이 발광 모드 (6종 · 반사컵 소켓)"
                             android:textColor="@color/qc_danger"
                             android:textSize="11.5sp"
                             android:textStyle="bold" />
@@ -2510,7 +2746,7 @@
                             android:id="@+id/tvOptBrightLabel"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="광학 바 휘도(밝기): 130%"
+                            android:text="알갱이 레이저 광도 (주 발광 강도): 130%"
                             android:textColor="@color/qc_text_secondary"
                             android:textSize="11.5sp"
                             android:textStyle="bold" />
@@ -2519,15 +2755,15 @@
                             android:id="@+id/seekOptBrightness"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:max="120"
-                            android:progress="50" />
+                            android:max="150"
+                            android:progress="80" />
 
                         <TextView
                             android:id="@+id/tvOptGlowLabel"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="6dp"
-                            android:text="빛 번짐(발산 강도): 140%"
+                            android:text="빛 번짐 (주변 코로나): 140%"
                             android:textColor="@color/qc_warning"
                             android:textSize="11.5sp"
                             android:textStyle="bold" />
@@ -2544,7 +2780,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="6dp"
-                            android:text="색 채도 보정: 150%"
+                            android:text="색 채도 보정 (원색 선명도): 150%"
                             android:textColor="@color/qc_primary"
                             android:textSize="11.5sp"
                             android:textStyle="bold" />
