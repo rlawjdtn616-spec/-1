@@ -6,20 +6,33 @@ export interface VersionHistoryEntry {
   summaryInline: string;
 }
 
-export const APP_VERSION = '2.0.0';
-export const APP_VERSION_CODE = 17;
+export const APP_VERSION = '2.1.0';
+export const APP_VERSION_CODE = 18;
 export const APK_LATEST_FILENAME = `QuickCallManager-v${APP_VERSION}-debug.apk`;
 export const ZIP_LATEST_FILENAME = `QuickCallManager_v${APP_VERSION}_GalaxyZFold5.zip`;
 
 export const VERSION_CHANGELOG_INLINE =
-  '시뮬레이터↔실기기 1:1 비주얼 통일 · 원형 4×3 LED 반사컵 소켓/고채도 알갱이 복구(하우징 프레임 발광 유지) · 확인알람 폭주방지 · 긴급/확인/소액 개별 쿨타임(0~5분) · 다중배너 7초 전환 및 설정시간 준수 순차 종료';
+  '화면 꺼짐(AOD/잠금화면) 퀵 오더 알림 접근 감지 · WakeLock/fullScreenIntent 화면 깨우기 · 잠금화면 전술 HUD 및 알림 [수락] 즉시 실행 · 잠금해제 60초 자동터치 연동';
 
 export const VERSION_HISTORY: VersionHistoryEntry[] = [
+  {
+    version: '2.1.0',
+    versionCode: 18,
+    date: '2026-12-24',
+    summaryInline: VERSION_CHANGELOG_INLINE,
+    changes: [
+      'Android QuickCallNotificationListenerService(알림 접근 서비스) 신규 탑재: 화면 꺼짐(AOD/잠금화면) 중 수신되는 카카오 T 픽커 짧은 푸시("8,700원 오더 수락")를 놓치지 않고 즉시 감지 및 중복 제거',
+      'ScreenOffAlertActivity 잠금화면 전술 HUD 신설: WakeLock + USE_FULL_SCREEN_INTENT로 화면을 깨우고 라이브 8모듈 광학 LED 바·단가·신뢰도·3버튼(알림 [수락] 즉시 실행 / 화면 깨우고 알림 열기 / 닫기) 제공',
+      '잠금해제 60초 자동터치 연동 브리지 구축: 전체 앱 열기 시 KeyguardManager.requestDismissKeyguard() 후 인증 완료 직후 접근성 자동터치 최우선 스캔 재개',
+      '웹 시뮬레이터 화면 꺼짐(AOD) 테스트 모드 추가: 실제 검은 화면 상단 알림 캡슐 재현 → 알림 감지 → 화면 깨우기 → 전술 HUD·사운드·수락 버튼 전 과정 검증 가능',
+    ],
+  },
   {
     version: '2.0.0',
     versionCode: 17,
     date: '2026-12-23',
-    summaryInline: VERSION_CHANGELOG_INLINE,
+    summaryInline:
+      '시뮬레이터↔실기기 1:1 비주얼 통일 · 원형 4×3 LED 반사컵 소켓/고채도 알갱이 복구(하우징 프레임 발광 유지) · 확인알람 폭주방지 · 긴급/확인/소액 개별 쿨타임(0~5분) · 다중배너 7초 전환 및 설정시간 준수 순차 종료',
     changes: [
       '시뮬레이터↔실기기 1:1 비주얼 정밀 통일: 안드로이드 실기기 코너 섬광 돌출(+) 라인을 챔퍼 L브래킷 광택으로 교체, 확인 배너(CONFIRM) 좌측 시안 글로우 바 및 5단 신뢰도 게이지 추가, 배지·파형 스트립 불투명도 보강',
       '이전 버전 원형 LED 알갱이 선명광 복구(하우징 프레임 발광 유지): 백색 물빠짐 보간 제거, #04070C 반사컵 소켓·순수 포화 원색 돔·30% 핀포인트 필라멘트 코어 복원, 알갱이 레이저 광도 50%~200% 지원',

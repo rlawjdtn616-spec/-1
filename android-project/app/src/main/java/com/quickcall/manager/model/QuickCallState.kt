@@ -169,6 +169,10 @@ data class QuickCallUiState(
     val dlLastBoostPoints: Int = 0,
     val dlLastCapturePath: String? = null,
     val confidenceTestMode: String = "auto",
+    val screenOffListenerEnabled: Boolean = true,
+    val screenOffWakeEnabled: Boolean = true,
+    val screenOffAutoAcceptAction: Boolean = true,
+    val screenOffAutoOpenOnWake: Boolean = false,
     val logs: List<DetectionLogEntry> = emptyList()
 )
 
@@ -205,10 +209,10 @@ enum class AlarmCategory {
 }
 
 object QuickCallStateRepository {
-    const val APP_VERSION = "2.0.0"
-    const val APP_VERSION_CODE = 17
+    const val APP_VERSION = "2.1.0"
+    const val APP_VERSION_CODE = 18
     const val VERSION_CHANGELOG_INLINE =
-        "시뮬레이터↔실기기 1:1 비주얼 통일 · 원형 4×3 LED 반사컵 소켓/고채도 알갱이 복구(하우징 프레임 발광 유지) · 확인알람 폭주방지 · 긴급/확인/소액 개별 쿨타임(0~5분) · 다중배너 7초 전환 및 설정시간 준수 순차 종료"
+        "화면 꺼짐(AOD/잠금화면) 퀵 오더 알림 접근 감지 · WakeLock/fullScreenIntent 화면 깨우기 · 잠금화면 전술 HUD 및 알림 [수락] 즉시 실행 · 잠금해제 60초 자동터치 연동"
 
     private val _uiState = MutableStateFlow(QuickCallUiState())
     val uiState: StateFlow<QuickCallUiState> = _uiState.asStateFlow()
@@ -715,6 +719,58 @@ object QuickCallStateRepository {
         _uiState.update { current -> current.copy(confidenceTestMode = mode) }
     }
 
+    fun setScreenOffListenerEnabled(enabled: Boolean, logChange: Boolean = true) {
+        _uiState.update { current ->
+            val next = current.copy(screenOffListenerEnabled = enabled)
+            if (!logChange) return@update next
+            appendLogInternal(
+                next,
+                if (enabled) "화면 꺼짐(AOD) 알림 감지 켜짐 (알림 접근 서비스 연동)"
+                else "화면 꺼짐(AOD) 알림 감지 꺼짐",
+                isError = false
+            )
+        }
+    }
+
+    fun setScreenOffWakeEnabled(enabled: Boolean, logChange: Boolean = true) {
+        _uiState.update { current ->
+            val next = current.copy(screenOffWakeEnabled = enabled)
+            if (!logChange) return@update next
+            appendLogInternal(
+                next,
+                if (enabled) "화면 꺼짐 오더 수신 시 자동 화면 깨우기(전술 HUD) 켜짐"
+                else "화면 꺼짐 자동 화면 깨우기 꺼짐 (소리·알림만 유지)",
+                isError = false
+            )
+        }
+    }
+
+    fun setScreenOffAutoAcceptAction(enabled: Boolean, logChange: Boolean = true) {
+        _uiState.update { current ->
+            val next = current.copy(screenOffAutoAcceptAction = enabled)
+            if (!logChange) return@update next
+            appendLogInternal(
+                next,
+                if (enabled) "알림 자체 [수락] 버튼 자동 즉시 실행 켜짐 (긴급 오더 한정)"
+                else "알림 자체 [수락] 버튼 자동 실행 꺼짐 (잠금화면 버튼으로 수동 확인)",
+                isError = false
+            )
+        }
+    }
+
+    fun setScreenOffAutoOpenOnWake(enabled: Boolean, logChange: Boolean = true) {
+        _uiState.update { current ->
+            val next = current.copy(screenOffAutoOpenOnWake = enabled)
+            if (!logChange) return@update next
+            appendLogInternal(
+                next,
+                if (enabled) "화면 깨움 시 오더 앱 자동 열기 및 잠금해제 자동터치 연동 켜짐"
+                else "화면 깨움 시 오더 앱 자동 열기 꺼짐 (버튼 누를 때 열기)",
+                isError = false
+            )
+        }
+    }
+
     fun setOpticalPreset(preset: String) {
         _uiState.update { current ->
             val nextPattern = when (preset) {
@@ -914,7 +970,11 @@ object QuickCallStateRepository {
         smallPriceCooldownSeconds: Int = 30,
         checkFloodGuardEnabled: Boolean = true,
         checkFloodCooldownMs: Long = 2_500L,
-        checkFloodMaxInWindow: Int = 2
+        checkFloodMaxInWindow: Int = 2,
+        screenOffListenerEnabled: Boolean = true,
+        screenOffWakeEnabled: Boolean = true,
+        screenOffAutoAcceptAction: Boolean = true,
+        screenOffAutoOpenOnWake: Boolean = false
     ) {
         val safeCooldown = urgentFloodCooldownMs.coerceIn(500L, 15_000L)
         val safeMax = urgentFloodMaxInWindow.coerceIn(1, 10)
@@ -1020,6 +1080,10 @@ object QuickCallStateRepository {
                 opticalGlowPct = opticalGlowPct.coerceIn(60, 220),
                 opticalSaturationPct = opticalSaturationPct.coerceIn(100, 200),
                 opticalModuleMask = opticalModuleMask and 0b11111111,
+                screenOffListenerEnabled = screenOffListenerEnabled,
+                screenOffWakeEnabled = screenOffWakeEnabled,
+                screenOffAutoAcceptAction = screenOffAutoAcceptAction,
+                screenOffAutoOpenOnWake = screenOffAutoOpenOnWake,
                 autoTouchStatusMessage = if (autoTouchEnabled) {
                     AUTO_TOUCH_WAITING_MSG
                 } else {

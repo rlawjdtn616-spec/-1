@@ -57,7 +57,7 @@
                         android:background="@drawable/bg_version_badge"
                         android:paddingHorizontal="10dp"
                         android:paddingVertical="4dp"
-                        android:text="v2.0.0"
+                        android:text="v2.1.0"
                         android:textColor="@color/qc_header_accent"
                         android:textSize="12sp"
                         android:textStyle="bold" />
@@ -69,7 +69,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:lineSpacingExtra="2dp"
-                    android:text="v2.0.0 기록: 시뮬레이터↔실기기 1:1 통일 · 원형 LED 알갱이 선명광 복구(하우징 프레임 발광 유지) · 확인알람 폭주방지 · 긴급/확인/소액 개별 쿨타임 · 다중배너 7초 순환 및 순차 종료"
+                    android:text="v2.1.0 기록: 화면 꺼짐(AOD/잠금화면) 퀵 오더 알림 접근 감지 · WakeLock/fullScreenIntent 화면 깨우기 · 잠금화면 전술 HUD 및 알림 [수락] 즉시 실행 · 잠금해제 60초 자동터치 연동"
                     android:textColor="#BAE6FD"
                     android:textSize="12sp" />
 
@@ -738,6 +738,134 @@
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:visibility="gone">
+
+        <!-- 화면 꺼짐(AOD/잠금화면) 퀵 오더 알림 감지·깨우기 카드 -->
+        <com.google.android.material.card.MaterialCardView
+            style="@style/Widget.QuickCall.Card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="14dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="화면 꺼짐(AOD) 오더 감지 · 깨우기"
+                        android:textColor="@color/qc_text_primary"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvNotifListenerStatus"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_crimson_box"
+                        android:paddingHorizontal="8dp"
+                        android:paddingVertical="3dp"
+                        android:text="알림 접근 필요"
+                        android:textColor="#FF9AA3"
+                        android:textSize="10.5sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="화면이 꺼져 있을 때 상단 검은 화면에 뜨는 카카오 T 픽커 푸시 알림을 직접 감지해 화면을 깨우고, 알림 [수락] 버튼 즉시 실행 또는 잠금화면 경보 HUD를 표시합니다."
+                    android:textColor="@color/qc_text_secondary"
+                    android:textSize="11.5sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnOpenNotifListenerSettings"
+                        style="@style/Widget.QuickCall.Button.Tonal"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minHeight="40dp"
+                        android:text="알림 접근 허용"
+                        android:textSize="12sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnTestScreenOffAlert"
+                        style="@style/Widget.QuickCall.Button.Primary"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minHeight="40dp"
+                        android:text="화면꺼짐 알림 테스트"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/switchScreenOffListener"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:checked="true"
+                    android:text="화면 꺼짐(AOD) 오더 푸시 알림 감지"
+                    android:textColor="@color/qc_text_primary"
+                    android:textSize="12.5sp" />
+
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/switchScreenOffWake"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:checked="true"
+                    android:text="오더 수신 시 화면 자동 깨우기 + 잠금화면 경보 HUD"
+                    android:textColor="@color/qc_text_primary"
+                    android:textSize="12.5sp" />
+
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/switchScreenOffAutoAcceptAction"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:checked="true"
+                    android:text="긴급 알림에 [수락] 버튼 있으면 잠금 중 자동 실행"
+                    android:textColor="@color/qc_text_primary"
+                    android:textSize="12.5sp" />
+
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/switchScreenOffAutoOpenOnWake"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:checked="false"
+                    android:text="화면 깨울 때 오더 앱 자동 열기 (잠금해제 시 자동터치 연동)"
+                    android:textColor="@color/qc_text_primary"
+                    android:textSize="12.5sp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="※ 보안 잠금(지문/PIN) 설정 시 전체 앱 열기는 인증 후 자동 이동하며, 알림 자체의 [수락] 버튼은 잠금해제 없이 즉시 실행됩니다."
+                    android:textColor="#64748B"
+                    android:textSize="10.5sp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
 
         <!-- 알람 감지 소스 · 음성 안내 카드 -->
         <com.google.android.material.card.MaterialCardView

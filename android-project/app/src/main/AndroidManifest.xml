@@ -17,8 +17,9 @@
 
     <!-- 갤럭시 Z 폴드5 백그라운드 절전으로 OCR 서비스 중단 방지 안내용 -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
-    <!-- 화면 꺼짐 상태에서 퀵 팝업/알림 감지 시 화면 점등용 -->
+    <!-- 화면 꺼짐 상태에서 퀵 팝업/알림 감지 시 화면 점등 및 잠금화면 전체화면 알림용 -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <!-- 사용자가 [최신 APK 확인·다운로드] 버튼을 눌렀을 때만 사용하는 인앱 업데이터 권한 -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -53,6 +54,17 @@
             </intent-filter>
         </activity>
 
+        <!-- 화면 꺼짐(AOD/잠금화면) 퀵 오더 알림 감지 시 화면 깨우기 및 수락 전술 HUD -->
+        <activity
+            android:name=".ScreenOffAlertActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:showWhenLocked="true"
+            android:theme="@style/Theme.QuickCallManager"
+            android:turnScreenOn="true" />
+
         <!-- 실시간 기기 내 한국어 OCR 포그라운드 서비스 (MediaProjection) -->
         <service
             android:name=".ocr.ScreenCaptureOcrService"
@@ -72,6 +84,17 @@
             <meta-data
                 android:name="android.accessibilityservice"
                 android:resource="@xml/accessibility_service_config" />
+        </service>
+
+        <!-- 화면 꺼짐/잠금화면 상태에서 카카오 T 픽커 오더 푸시 알림을 직접 감지하는 알림 접근 서비스 -->
+        <service
+            android:name=".alert.QuickCallNotificationListenerService"
+            android:exported="false"
+            android:label="@string/notification_listener_service_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
         </service>
         <!-- 인앱 최신 APK 안전 설치용 FileProvider (cache/apk_updates 전용) -->
         <provider

@@ -7,4 +7,6 @@
     <string name="notification_channel_alert">퀵콜 긴급알람 (조건 충족)</string>
     <string name="notification_channel_check_alert">퀵콜 확인 알람 (검색어 표시)</string>
     <string name="notification_channel_small_price_alert">퀵콜 소액 퀵 알람 (6,000원 미만)</string>
+    <string name="notification_channel_screen_off_wake">화면 꺼짐 오더 감지·깨우기</string>
+    <string name="notification_listener_service_label">퀵콜 매니저 화면 꺼짐 알림 감지</string>
 </resources>

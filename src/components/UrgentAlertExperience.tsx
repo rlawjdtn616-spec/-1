@@ -839,7 +839,7 @@ const renderOpticalLensSvg = (
 const DEFAULT_MODULE_MASK_8: boolean[] = [true, true, true, true, true, true, true, true];
 const DEFAULT_MODULE_COLORS_8: Array<string | null> = [null, null, null, null, null, null, null, null];
 
-const OpticalLedLightBar: React.FC<{
+export const OpticalLedLightBar: React.FC<{
   pattern: LedPatternId;
   colorId?: LedColorId;
   customColor?: string;

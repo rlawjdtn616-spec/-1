@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  BellRing,
   CheckCircle2,
+  Lock,
+  Moon,
   Pause,
   Play,
   RotateCw,
@@ -34,7 +37,9 @@ import {
   CyberSpecBanner,
 } from './CyberpunkBannerStack';
 import {
+  buildAlertCenterCssVars,
   formatUrgentDurationLabel,
+  OpticalLedLightBar,
   UrgentAlertOptions,
   UrgentFullscreenOverlays,
   UrgentOptionsAndLearningPanel,
@@ -187,6 +192,33 @@ export function Fold5Simulator() {
   const [showOverlayBoxes, setShowOverlayBoxes] = useState<boolean>(true);
   const [accessibilityConnected, setAccessibilityConnected] = useState<boolean>(true);
   const [autoTouchEnabled, setAutoTouchEnabled] = useState<boolean>(true);
+  // 화면 꺼짐(AOD/잠금화면) 알림 감지·깨우기·수락 시뮬레이션 (v2.1.0)
+  const [screenOffListenerEnabled, setScreenOffListenerEnabled] = useState<boolean>(true);
+  const [screenOffWakeEnabled, setScreenOffWakeEnabled] = useState<boolean>(true);
+  const [screenOffAutoAcceptAction, setScreenOffAutoAcceptAction] = useState<boolean>(true);
+  const [screenOffAutoOpenOnWake, setScreenOffAutoOpenOnWake] = useState<boolean>(false);
+  const [screenOffPhase, setScreenOffPhase] = useState<null | 'pill' | 'woken'>(null);
+  const [screenOffAutoAccepted, setScreenOffAutoAccepted] = useState<boolean>(false);
+  const [screenOffCountdown, setScreenOffCountdown] = useState<number>(30);
+  const screenOffWakeTimerRef = useRef<number | null>(null);
+  useEffect(() => {
+    return () => {
+      if (screenOffWakeTimerRef.current) window.clearTimeout(screenOffWakeTimerRef.current);
+    };
+  }, []);
+  useEffect(() => {
+    if (screenOffPhase !== 'woken') return;
+    const id = window.setInterval(() => {
+      setScreenOffCountdown((prev) => {
+        if (prev <= 1) {
+          setScreenOffPhase(null);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [screenOffPhase]);
   const [autoTouchStatusMessage, setAutoTouchStatusMessage] = useState<string>(
     "자동 인식·터치 작동 중 (화면 공유 없이 감지 · 최대 15회 터치 · 옵션 유지)"
   );
@@ -1945,6 +1977,56 @@ export function Fold5Simulator() {
                 <RotateCw className="w-3.5 h-3.5" />
                 {orientation === 'portrait' ? '세로 모드' : '가로 모드'}
               </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (screenOffWakeTimerRef.current) {
+                    window.clearTimeout(screenOffWakeTimerRef.current);
+                    screenOffWakeTimerRef.current = null;
+                  }
+                  if (screenOffPhase !== null) {
+                    setScreenOffPhase(null);
+                    setScreenOffAutoAccepted(false);
+                    return;
+                  }
+                  setScreenOffPhase('pill');
+                  setScreenOffAutoAccepted(false);
+                  setScreenOffCountdown(Math.max(5, Math.min(300, urgentOptions.displaySeconds)));
+                  appendLog('[화면 꺼짐 AOD] 검은 화면 상단 알림 캡슐 수신: "카카오 T 픽커 - 8,700원 오더 수락"', 'detect');
+                  if (!screenOffListenerEnabled) {
+                    appendLog('[화면 꺼짐 감지 OFF] 알림 접근 감지가 꺼져 있어 화면을 깨우지 않습니다.', 'info');
+                    return;
+                  }
+                  screenOffWakeTimerRef.current = window.setTimeout(() => {
+                    if (screenOffAutoAcceptAction) {
+                      setScreenOffAutoAccepted(true);
+                      appendLog('[화면 꺼짐 자동수락] 알림 자체 [수락] 버튼 PendingIntent 즉시 실행 완료 (8,700원)', 'click');
+                    }
+                    if (screenOffWakeEnabled) {
+                      setScreenOffPhase('woken');
+                      if (urgentSoundEnabled) {
+                        playAlertSound({
+                          soundIndex: urgentOptions.soundIndex,
+                          repeat: urgentOptions.soundRepeat,
+                          onCycleStart: (ts) => setAudioCycleStartPerfMs(ts),
+                        });
+                      }
+                      appendLog('[화면 깨우기] WakeLock + fullScreenIntent 발령 → 잠금화면 전술 HUD 표시됨', 'detect');
+                    } else {
+                      appendLog('[화면 깨우기 OFF] 자동 화면 깨우기가 꺼져 있어 검은 AOD 상태를 유지합니다.', 'info');
+                    }
+                  }, 1100);
+                }}
+                className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap shrink-0 min-h-[40px] border ${
+                  screenOffPhase !== null
+                    ? 'bg-rose-600 text-white border-rose-600 hover:bg-rose-700'
+                    : 'bg-slate-900 text-cyan-300 border-slate-800 hover:bg-slate-800'
+                }`}
+              >
+                <Moon className="w-3.5 h-3.5" />
+                {screenOffPhase !== null ? '화면 꺼짐 시뮬 종료' : '화면 꺼짐 오더 테스트'}
+              </button>
             </div>
           </div>
 
@@ -2556,6 +2638,179 @@ export function Fold5Simulator() {
                   화면 공유 없이 접근성 단독 자동 인식·터치 작동 중
                 </div>
               )}
+
+              {/* 화면 꺼짐(AOD / 잠금화면) 오더 알림 감지·깨우기·수락 시뮬레이션 레이어 */}
+              {screenOffPhase !== null && (
+                <div
+                  className={`absolute inset-0 z-50 flex flex-col ${
+                    screenOffPhase === 'pill' ? 'bg-black justify-between' : 'bg-[#050811] justify-center'
+                  } p-3.5 transition-colors duration-300`}
+                  role="dialog"
+                  aria-label="화면 꺼짐 오더 알림 시뮬레이션"
+                >
+                  {/* 삼성 One UI 화면 꺼짐 상단 알림 캡슐 (첨부 스크린샷 1:1 재현) */}
+                  <div className={screenOffPhase === 'pill' ? 'mt-8 flex justify-center' : 'mb-3 flex justify-center'}>
+                    <div className="flex items-center gap-2 rounded-full bg-[#24262b]/95 border border-white/10 px-3 py-1.5 shadow-xl max-w-full">
+                      <span className="w-5 h-5 rounded-full bg-white flex items-center justify-center shrink-0">
+                        <span className="w-3 h-3 rounded-full bg-[#2563EB] flex items-center justify-center text-[7px] font-black text-white">
+                          T
+                        </span>
+                      </span>
+                      <span className="text-[11.5px] font-bold text-white truncate">
+                        카카오 T 픽커 - 8,700원 오더 수락
+                      </span>
+                    </div>
+                  </div>
+
+                  {screenOffPhase === 'pill' ? (
+                    <div className="mb-8 flex flex-col items-center gap-2.5">
+                      <div className="text-[10.5px] text-slate-400 text-center leading-relaxed">
+                        {screenOffListenerEnabled
+                          ? screenOffWakeEnabled
+                            ? '알림 접근 감지 중… 곧 화면을 깨우고 수락 HUD를 표시합니다'
+                            : '알림 감지됨 (자동 화면 깨우기 OFF — AOD 유지)'
+                          : '알림 접근 감지가 꺼져 있습니다'}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setScreenOffPhase('woken');
+                            if (urgentSoundEnabled) {
+                              playAlertSound({
+                                soundIndex: urgentOptions.soundIndex,
+                                repeat: urgentOptions.soundRepeat,
+                                onCycleStart: (ts) => setAudioCycleStartPerfMs(ts),
+                              });
+                            }
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 text-[11px] font-bold hover:bg-cyan-500/30"
+                        >
+                          지금 화면 깨우기
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (screenOffWakeTimerRef.current) window.clearTimeout(screenOffWakeTimerRef.current);
+                            setScreenOffPhase(null);
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-white/10 border border-white/15 text-slate-300 text-[11px] font-medium hover:bg-white/15"
+                        >
+                          닫기
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div
+                      className="rounded-2xl bg-[#0A101E] border-2 border-[#FF3B4E] p-3.5 shadow-[0_0_32px_rgba(255,59,78,0.35)] space-y-3"
+                      style={buildAlertCenterCssVars(urgentOptions)}
+                    >
+                      {/* 라이브 8모듈 광학 LED 바 */}
+                      <div className="rounded-xl overflow-hidden border border-white/10 bg-[#04070C] p-1">
+                        <OpticalLedLightBar
+                          pattern={urgentOptions.ledPattern}
+                          colorId={urgentOptions.ledColor}
+                          customColor={urgentOptions.ledCustomColor}
+                          emission={urgentOptions.ledEmission}
+                          lensEnabled={urgentOptions.ledLensEnabled}
+                          lensStyle={urgentOptions.ledLensStyle}
+                          hazardStripe={urgentOptions.ledHazardStripe}
+                          triangleMode={urgentOptions.ledTriangleMode}
+                          lensStrobe={urgentOptions.ledLensStrobe}
+                          lensColor={urgentOptions.ledLensColor}
+                          dotMatrix={urgentOptions.ledDotMatrix}
+                          cellFillMode={urgentOptions.ledCellFillMode}
+                          moduleMask={urgentOptions.ledModuleMask}
+                          moduleColors={urgentOptions.ledModuleColors}
+                          moduleColorFlow={urgentOptions.ledModuleColorFlow}
+                          frameMode={urgentOptions.ledFrameMode}
+                          framePattern={urgentOptions.ledFramePattern}
+                          frameColor={urgentOptions.ledFrameColor}
+                          dotColor={urgentOptions.ledDotColor}
+                          dotCustomColor={urgentOptions.ledDotCustomColor}
+                          dotIntensityPercent={urgentOptions.ledDotIntensityPercent}
+                          crossFlarePercent={urgentOptions.ledCrossFlarePercent}
+                          audioSync={urgentOptions.ledAudioSync}
+                          soundIndex={urgentOptions.soundIndex}
+                          audioCycleStartPerfMs={audioCycleStartPerfMs}
+                          strobeSpeed={urgentOptions.ledStrobeSpeed}
+                          isNarrow={foldMode === 'cover' && orientation === 'portrait'}
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between gap-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="px-2 py-0.5 rounded bg-[#2B1117] border border-[#FF3B4E] text-[#FF9AA3] text-[10px] font-black">
+                            긴급 오더 · AOD
+                          </span>
+                          <span className="text-[10px] font-bold text-slate-400">신뢰도 96%</span>
+                        </div>
+                        <span className="text-[10px] font-bold text-amber-300">
+                          {screenOffCountdown}초
+                        </span>
+                      </div>
+
+                      <div className="text-center py-1">
+                        <div className="text-3xl font-black tracking-tight text-white">8,700원</div>
+                        <div className="text-[10.5px] text-slate-400 mt-0.5">
+                          화면 꺼짐(AOD) 알림 감지 · 화면 즉시 점등됨
+                        </div>
+                      </div>
+
+                      {screenOffAutoAccepted && (
+                        <div className="rounded-lg bg-[#0D2B24] border border-[#34F5C5]/50 px-2.5 py-1.5 text-center text-[10.5px] font-bold text-[#34F5C5]">
+                          알림 [수락] 버튼 자동 실행 완료 · 앱에서 배정 결과를 확인하세요
+                        </div>
+                      )}
+
+                      <div className="space-y-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            stopAlertSound();
+                            appendLog('[잠금화면 수락] 알림 자체 [수락] 버튼 즉시 실행 성공 (8,700원 · 잠금해제 불필요)', 'click');
+                            setScreenOffPhase(null);
+                          }}
+                          className="w-full py-2.5 rounded-xl bg-[#FF3B4E] hover:bg-[#e12d3f] text-white text-xs font-black transition-colors"
+                        >
+                          알림 [수락] 버튼 즉시 실행
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            stopAlertSound();
+                            appendLog(
+                              screenOffAutoOpenOnWake
+                                ? '[잠금해제 연동] 카카오 T 픽커 열기 + 60초 접근성 자동터치 최우선 재개'
+                                : '[화면 깨우고 열기] requestDismissKeyguard() 실행 → 60초 자동터치 연동 대기',
+                              'click'
+                            );
+                            setScreenOffPhase(null);
+                          }}
+                          className="w-full py-2 rounded-xl bg-[#22D3EE] hover:bg-[#06b6d4] text-[#050811] text-[11.5px] font-black transition-colors"
+                        >
+                          화면 깨우고 알림 열기 (수락 이동)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            stopAlertSound();
+                            setScreenOffPhase(null);
+                          }}
+                          className="w-full py-1.5 rounded-xl border border-slate-700 text-slate-300 text-[11px] font-semibold hover:bg-white/5 transition-colors"
+                        >
+                          닫기 / 무시
+                        </button>
+                      </div>
+
+                      <p className="text-[9.5px] text-slate-500 text-center leading-snug">
+                        보안 잠금(PIN·지문) 시 전체 앱 열기는 기기 인증 후 이동하며,
+                        알림 자체 [수락] 버튼은 잠금해제 없이 즉시 실행됩니다.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
               </div>
             </div>
           </div>
@@ -2983,6 +3238,94 @@ export function Fold5Simulator() {
 
           {/* 페이지 2: 알람·자동터치 (알람 1·2·3 배너별 전환 + 자동 수락 터치) */}
           <div className={controllerPage === 'alarms' ? 'space-y-4' : 'hidden'}>
+          {/* 화면 꺼짐(AOD / 잠금화면) 오더 알림 감지 · 깨우기 */}
+          <div className="rounded-xl border border-slate-800 bg-[#0A101E] text-slate-100 p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-black text-white">
+                <BellRing className="w-3.5 h-3.5 text-cyan-400" />
+                화면 꺼짐(AOD) 오더 감지 · 깨우기
+              </div>
+              <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-[10px] font-bold">
+                실기기 v2.1.0 연동
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-400 leading-snug">
+              화면이 꺼져 있을 때 검은 화면 상단에 뜨는 &ldquo;카카오 T 픽커 - 8,700원 오더 수락&rdquo; 푸시 알림을 감지해 화면을 깨우고 수락을 돕습니다.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px]">
+              <label className="flex items-center gap-2 rounded-lg border border-slate-800 bg-[#0E1629] px-2.5 py-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={screenOffListenerEnabled}
+                  onChange={(e) => setScreenOffListenerEnabled(e.target.checked)}
+                  className="accent-cyan-400"
+                />
+                <span>화면 꺼짐 푸시 감지</span>
+              </label>
+              <label className="flex items-center gap-2 rounded-lg border border-slate-800 bg-[#0E1629] px-2.5 py-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={screenOffWakeEnabled}
+                  onChange={(e) => setScreenOffWakeEnabled(e.target.checked)}
+                  className="accent-cyan-400"
+                />
+                <span>자동 화면 깨우기(HUD)</span>
+              </label>
+              <label className="flex items-center gap-2 rounded-lg border border-slate-800 bg-[#0E1629] px-2.5 py-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={screenOffAutoAcceptAction}
+                  onChange={(e) => setScreenOffAutoAcceptAction(e.target.checked)}
+                  className="accent-rose-400"
+                />
+                <span>알림 [수락] 즉시 자동실행</span>
+              </label>
+              <label className="flex items-center gap-2 rounded-lg border border-slate-800 bg-[#0E1629] px-2.5 py-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={screenOffAutoOpenOnWake}
+                  onChange={(e) => setScreenOffAutoOpenOnWake(e.target.checked)}
+                  className="accent-cyan-400"
+                />
+                <span>깨움 시 자동 열기(60초 터치)</span>
+              </label>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (screenOffWakeTimerRef.current) window.clearTimeout(screenOffWakeTimerRef.current);
+                  setScreenOffPhase('pill');
+                  setScreenOffAutoAccepted(false);
+                  setScreenOffCountdown(Math.max(5, Math.min(300, urgentOptions.displaySeconds)));
+                  if (screenOffListenerEnabled) {
+                    screenOffWakeTimerRef.current = window.setTimeout(() => {
+                      if (screenOffAutoAcceptAction) setScreenOffAutoAccepted(true);
+                      if (screenOffWakeEnabled) {
+                        setScreenOffPhase('woken');
+                        if (urgentSoundEnabled) {
+                          playAlertSound({
+                            soundIndex: urgentOptions.soundIndex,
+                            repeat: urgentOptions.soundRepeat,
+                            onCycleStart: (ts) => setAudioCycleStartPerfMs(ts),
+                          });
+                        }
+                      }
+                    }, 1100);
+                  }
+                }}
+                className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-[#050811] text-xs font-black transition-colors"
+              >
+                <Moon className="w-3.5 h-3.5" />
+                화면 꺼짐 오더 시뮬 실행
+              </button>
+            </div>
+            <div className="flex items-start gap-1.5 text-[10px] text-slate-400">
+              <Lock className="w-3 h-3 shrink-0 mt-0.5 text-amber-400" />
+              <span>보안 잠금(PIN·지문) 시 전체 앱 열기는 기기 인증이 필요하며, 알림 자체 [수락] 버튼은 잠금해제 없이 실행됩니다.</span>
+            </div>
+          </div>
+
           {/* 4-1. 감지 방식 및 알람별 독립 제어 (긴급알람 · 확인알람 · 소액 퀵 알람 완전 분리) */}
           <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 space-y-3">
             <div className="grid grid-cols-2 gap-2">

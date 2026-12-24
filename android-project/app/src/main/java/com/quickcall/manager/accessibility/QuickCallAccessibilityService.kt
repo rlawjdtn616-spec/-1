@@ -51,6 +51,7 @@ import com.quickcall.manager.R
 import com.quickcall.manager.alert.AlertFilterGate
 import com.quickcall.manager.alert.AlertSampleLogger
 import com.quickcall.manager.alert.OrderDeepLearningEngine
+import com.quickcall.manager.alert.ScreenOffOrderBridge
 import com.quickcall.manager.model.AlarmCategory
 import com.quickcall.manager.model.AutoTouchBannerMode
 import com.quickcall.manager.model.DetectionEvent
@@ -199,7 +200,15 @@ class QuickCallAccessibilityService : AccessibilityService() {
     private val screenWakeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val uiState = QuickCallStateRepository.uiState.value
-            if ((uiState.autoTouchEnabled || uiState.alarmEnabled || uiState.ocrAlarmEnabled) &&
+            val armed = ScreenOffOrderBridge.isUnlockAutoTouchArmed()
+            if (armed && intent?.action == Intent.ACTION_USER_PRESENT) {
+                QuickCallStateRepository.addLog("[잠금해제 연동] 오더 화면 스캔 및 자동터치 최우선 재개")
+                scanHandler?.post { scheduleStandalonePassIfIdle() }
+                scanHandler?.postDelayed({ scheduleStandalonePassIfIdle() }, 320L)
+                scanHandler?.postDelayed({ scheduleStandalonePassIfIdle() }, 850L)
+                return
+            }
+            if ((uiState.autoTouchEnabled || uiState.alarmEnabled || uiState.ocrAlarmEnabled || armed) &&
                 uiState.runState != OcrRunState.RUNNING
             ) {
                 scanHandler?.post { scheduleStandalonePassIfIdle() }
@@ -560,6 +569,10 @@ class QuickCallAccessibilityService : AccessibilityService() {
             val savedUrgentCooldownSec = prefs.getInt("urgent_cooldown_seconds", 30).coerceIn(0, 300)
             val savedCheckCooldownSec = prefs.getInt("check_cooldown_seconds", 30).coerceIn(0, 300)
             val savedSmallCooldownSec = prefs.getInt("small_price_cooldown_seconds", 30).coerceIn(0, 300)
+            val savedScreenOffListener = prefs.getBoolean("screen_off_listener_enabled", true)
+            val savedScreenOffWake = prefs.getBoolean("screen_off_wake_enabled", true)
+            val savedScreenOffAutoAccept = prefs.getBoolean("screen_off_auto_accept_action", true)
+            val savedScreenOffAutoOpen = prefs.getBoolean("screen_off_auto_open_on_wake", false)
 
             QuickCallStateRepository.restoreFilterSelection(
                 quickTypes = savedTypes,
@@ -637,7 +650,11 @@ class QuickCallAccessibilityService : AccessibilityService() {
                 smallPriceCooldownSeconds = savedSmallCooldownSec,
                 checkFloodGuardEnabled = savedCheckFloodEnabled,
                 checkFloodCooldownMs = savedCheckFloodCooldown,
-                checkFloodMaxInWindow = savedCheckFloodMax
+                checkFloodMaxInWindow = savedCheckFloodMax,
+                screenOffListenerEnabled = savedScreenOffListener,
+                screenOffWakeEnabled = savedScreenOffWake,
+                screenOffAutoAcceptAction = savedScreenOffAutoAccept,
+                screenOffAutoOpenOnWake = savedScreenOffAutoOpen
             )
         }
     }
@@ -675,13 +692,16 @@ class QuickCallAccessibilityService : AccessibilityService() {
 
         if (collected.isEmpty()) return
         val joinedText = collected.joinToString("\n")
+        val now = System.currentTimeMillis()
+        if (!ScreenOffOrderBridge.shouldProcessNotificationKey(pkg, joinedText, now)) {
+            return
+        }
         val quickType = QuickTypeClassifier.classifyRawLines(joinedText.lines())
         val priceEval = PriceParser.evaluateRawText(
             rawText = joinedText,
             minPriceWon = uiState.minPriceWon,
             filterEnabled = uiState.priceFilterEnabled
         )
-        val now = System.currentTimeMillis()
         val match = KeywordMatcher.evaluate(
             ocrFullText = joinedText,
             quickTypeClassification = quickType,
@@ -3810,5 +3830,6 @@ class QuickCallAccessibilityService : AccessibilityService() {
         nm.createNotificationChannel(checkChannel)
         nm.createNotificationChannel(smallPriceChannel)
         nm.createNotificationChannel(hudChannel)
+        ScreenOffOrderBridge.ensureWakeChannel(applicationContext)
     }
 }

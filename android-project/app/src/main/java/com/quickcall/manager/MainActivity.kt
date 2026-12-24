@@ -37,6 +37,7 @@ import com.quickcall.manager.accessibility.OpticalLensIconView
 import com.quickcall.manager.accessibility.QuickCallAccessibilityService
 import com.quickcall.manager.alert.AlertSampleLogger
 import com.quickcall.manager.alert.OrderDeepLearningEngine
+import com.quickcall.manager.alert.ScreenOffOrderBridge
 import com.quickcall.manager.databinding.ActivityMainBinding
 import com.quickcall.manager.model.AlarmCategory
 import com.quickcall.manager.model.AutoTouchBannerMode
@@ -442,6 +443,10 @@ class MainActivity : AppCompatActivity() {
         val savedUrgentCooldownSec = prefs.getInt("urgent_cooldown_seconds", 30).coerceIn(0, 300)
         val savedCheckCooldownSec = prefs.getInt("check_cooldown_seconds", 30).coerceIn(0, 300)
         val savedSmallCooldownSec = prefs.getInt("small_price_cooldown_seconds", 30).coerceIn(0, 300)
+        val savedScreenOffListener = prefs.getBoolean("screen_off_listener_enabled", true)
+        val savedScreenOffWake = prefs.getBoolean("screen_off_wake_enabled", true)
+        val savedScreenOffAutoAccept = prefs.getBoolean("screen_off_auto_accept_action", true)
+        val savedScreenOffAutoOpen = prefs.getBoolean("screen_off_auto_open_on_wake", false)
 
         QuickCallStateRepository.restoreFilterSelection(
             quickTypes = restoredQuickTypes,
@@ -519,7 +524,11 @@ class MainActivity : AppCompatActivity() {
             smallPriceCooldownSeconds = savedSmallCooldownSec,
             checkFloodGuardEnabled = savedCheckFloodEnabled,
             checkFloodCooldownMs = savedCheckFloodCooldownMs,
-            checkFloodMaxInWindow = savedCheckFloodMaxInWin
+            checkFloodMaxInWindow = savedCheckFloodMaxInWin,
+            screenOffListenerEnabled = savedScreenOffListener,
+            screenOffWakeEnabled = savedScreenOffWake,
+            screenOffAutoAcceptAction = savedScreenOffAutoAccept,
+            screenOffAutoOpenOnWake = savedScreenOffAutoOpen
         )
 
         binding.chipTypeGeneral.isChecked = restoredQuickTypes.contains(QuickType.GENERAL)
@@ -561,6 +570,10 @@ class MainActivity : AppCompatActivity() {
         binding.switchBlacklistEnabled.isChecked = savedBlacklistEnabled
         binding.etExcludedKeywords.setText(savedExcludedKeywords.joinToString(", "))
         binding.etBlacklistExceptionPrice.setText(savedBlacklistExceptionPrice.toString())
+        binding.switchScreenOffListener.isChecked = savedScreenOffListener
+        binding.switchScreenOffWake.isChecked = savedScreenOffWake
+        binding.switchScreenOffAutoAcceptAction.isChecked = savedScreenOffAutoAccept
+        binding.switchScreenOffAutoOpenOnWake.isChecked = savedScreenOffAutoOpen
         restoringPrefs = false
     }
 
@@ -643,6 +656,10 @@ class MainActivity : AppCompatActivity() {
             .putBoolean("check_flood_guard_enabled", state.checkFloodGuardEnabled)
             .putLong("check_flood_cooldown_ms", state.checkFloodCooldownMs)
             .putInt("check_flood_max_in_window", state.checkFloodMaxInWindow)
+            .putBoolean("screen_off_listener_enabled", state.screenOffListenerEnabled)
+            .putBoolean("screen_off_wake_enabled", state.screenOffWakeEnabled)
+            .putBoolean("screen_off_auto_accept_action", state.screenOffAutoAcceptAction)
+            .putBoolean("screen_off_auto_open_on_wake", state.screenOffAutoOpenOnWake)
             .apply()
     }
 
@@ -1161,6 +1178,37 @@ class MainActivity : AppCompatActivity() {
             QuickCallStateRepository.resetUrgentFloodBlockedCount()
         }
 
+        binding.btnOpenNotifListenerSettings.setOnClickListener {
+            try {
+                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            } catch (_: Exception) {
+                Toast.makeText(this, "설정 > 알림 접근 권한에서 퀵콜 매니저를 허용해 주세요.", Toast.LENGTH_LONG).show()
+            }
+        }
+        binding.btnTestScreenOffAlert.setOnClickListener {
+            ScreenOffOrderBridge.launchSampleTest(this)
+        }
+        binding.switchScreenOffListener.setOnCheckedChangeListener { _, isChecked ->
+            if (restoringPrefs) return@setOnCheckedChangeListener
+            QuickCallStateRepository.setScreenOffListenerEnabled(isChecked)
+            saveFilterPreferences()
+        }
+        binding.switchScreenOffWake.setOnCheckedChangeListener { _, isChecked ->
+            if (restoringPrefs) return@setOnCheckedChangeListener
+            QuickCallStateRepository.setScreenOffWakeEnabled(isChecked)
+            saveFilterPreferences()
+        }
+        binding.switchScreenOffAutoAcceptAction.setOnCheckedChangeListener { _, isChecked ->
+            if (restoringPrefs) return@setOnCheckedChangeListener
+            QuickCallStateRepository.setScreenOffAutoAcceptAction(isChecked)
+            saveFilterPreferences()
+        }
+        binding.switchScreenOffAutoOpenOnWake.setOnCheckedChangeListener { _, isChecked ->
+            if (restoringPrefs) return@setOnCheckedChangeListener
+            QuickCallStateRepository.setScreenOffAutoOpenOnWake(isChecked)
+            saveFilterPreferences()
+        }
+
         binding.btnSelectTargetApps.setOnClickListener {
             showTargetAppPickerDialog(TargetAppScope.AUTO_TOUCH)
         }
@@ -1483,6 +1531,7 @@ class MainActivity : AppCompatActivity() {
             }
             nm.createNotificationChannel(channel)
         }
+        ScreenOffOrderBridge.ensureWakeChannel(this)
     }
 
     private fun openSoundPickerDialog(category: AlarmCategory) {
@@ -2846,12 +2895,23 @@ class MainActivity : AppCompatActivity() {
             true
         }
         val accessOk = isAccessibilityEnabled()
+        val listenerOk = ScreenOffOrderBridge.isNotificationListenerEnabled(this)
         val overlayOk = Settings.canDrawOverlays(this)
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
         val batteryOk = pm.isIgnoringBatteryOptimizations(packageName)
 
+        binding.tvNotifListenerStatus.text = if (listenerOk) "알림 접근 허용됨" else "알림 접근 필요"
+        binding.tvNotifListenerStatus.setTextColor(
+            if (listenerOk) android.graphics.Color.parseColor("#34F5C5")
+            else android.graphics.Color.parseColor("#FF9AA3")
+        )
+        binding.tvNotifListenerStatus.setBackgroundResource(
+            if (listenerOk) R.drawable.bg_cyan_box else R.drawable.bg_crimson_box
+        )
+
         binding.tvPermissionStatus.text =
             "알림: ${if (notifOk) "허용" else "필요"} · " +
+                "알림 접근: ${if (listenerOk) "허용" else "필요"} · " +
                 "접근성: ${if (accessOk) "활성화" else "필요"} · " +
                 "다른 앱 위 표시: ${if (overlayOk) "허용" else "선택"} · " +
                 "배터리 최적화 제외: ${if (batteryOk) "설정됨" else "권장"}"
