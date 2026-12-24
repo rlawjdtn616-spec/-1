@@ -808,7 +808,7 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnTestScreenOffAlert"
-                        style="@style/Widget.QuickCall.Button.Primary"
+                        style="@style/Widget.QuickCall.Button.Filled"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="8dp"

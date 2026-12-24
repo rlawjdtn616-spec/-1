@@ -187,7 +187,7 @@ class QuickCallNotificationListenerService : NotificationListenerService() {
         }
 
         val payload = ScreenOffOrderBridge.ScreenOffPayload(
-            id = "sbn_${sbn.key.hashCode()}_$now",
+            id = "sbn_${sbn.key?.hashCode() ?: 0}_$now",
             packageName = pkg,
             appLabel = appLabel,
             rawText = joinedText,
