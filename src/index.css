@@ -452,12 +452,15 @@
     #ff2d46
   );
   animation: qcSpin 1.6s linear infinite;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 12px 32px rgba(0, 0, 0, 0.72);
 }
 
 .qc-red-core {
   background:
-    linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px) 0 0 / 100% 4px,
-    linear-gradient(160deg, #2b0611, #070a14 55%);
+    linear-gradient(90deg, transparent 8%, rgba(255, 255, 255, 0.36) 50%, transparent 92%) top / 100% 1px no-repeat,
+    linear-gradient(rgba(255, 255, 255, 0.032) 1px, transparent 1px) 0 0 / 100% 3.5px,
+    linear-gradient(165deg, #320613, #050811 58%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
 }
 
 .qc-lamp {
@@ -664,25 +667,15 @@
 }
 
 @keyframes qac-pf {
-  0%, 22% {
-    color: #ffffff;
-    text-shadow: 0 0 6px #ffffff, 0 0 18px #ff1e38, 0 0 36px rgba(255, 30, 56, 0.85);
-    transform: scale(1.025);
-  }
-  26%, 46% {
-    color: #ff2138;
-    text-shadow: 0 0 2px #ffffff, 0 0 10px #ff1e38, 0 0 26px #ff1e38, 0 0 48px rgba(255, 30, 56, 0.9);
+  0%, 100% {
+    color: #fff6f7;
+    text-shadow: 0 0 8px rgba(255, 255, 255, 0.72), 0 0 18px rgba(255, 42, 61, 0.85), 0 0 34px rgba(255, 42, 61, 0.55);
     transform: scale(1);
   }
-  50%, 72% {
+  50% {
     color: #ffffff;
-    text-shadow: 0 0 8px #ffffff, 0 0 20px #ff2a3d, 0 0 42px rgba(255, 42, 61, 0.92);
-    transform: scale(1.03);
-  }
-  76%, 100% {
-    color: #ff2138;
-    text-shadow: 0 0 2px #ffffff, 0 0 12px #ff1e38, 0 0 28px #ff1e38;
-    transform: scale(1);
+    text-shadow: 0 0 12px rgba(255, 255, 255, 0.92), 0 0 26px rgba(255, 42, 61, 0.98), 0 0 46px rgba(255, 42, 61, 0.78);
+    transform: scale(1.022);
   }
 }
 
@@ -963,8 +956,11 @@
   position: relative;
   overflow: hidden;
   background:
-    repeating-linear-gradient(rgba(255, 255, 255, 0) 0 2px, rgba(255, 255, 255, 0.03) 2px 3px),
-    radial-gradient(130% 120% at 50% 0, #340712, #06040a 72%);
+    linear-gradient(90deg, transparent 6%, rgba(255, 255, 255, 0.45) 50%, transparent 94%) top / 100% 1px no-repeat,
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.14) 0 1px, transparent 1px 9px) center calc(100% - 6px) / calc(100% - 36px) 3px no-repeat,
+    repeating-linear-gradient(rgba(255, 255, 255, 0) 0 2.5px, rgba(255, 255, 255, 0.026) 2.5px 3.5px),
+    radial-gradient(130% 120% at 50% 0, #340712, #04060c 72%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.13);
 }
 
 .qac-in > * {
@@ -978,7 +974,7 @@
   inset: 0;
   z-index: 1;
   pointer-events: none;
-  background: linear-gradient(105deg, transparent 40%, rgba(255, 42, 61, 0.27) 48%, rgba(255, 255, 255, 0.2) 50%, rgba(255, 42, 61, 0.27) 52%, transparent 60%) 0 0 / 260% 100%;
+  background: linear-gradient(105deg, transparent 40%, rgba(255, 42, 61, 0.22) 48%, rgba(255, 255, 255, 0.18) 50%, rgba(255, 42, 61, 0.22) 52%, transparent 60%) 0 0 / 260% 100%;
   animation: qac-sweep 1.9s linear infinite;
 }
 
@@ -987,15 +983,29 @@
   width: 12px;
   height: 12px;
   z-index: 4;
-  border: 2px solid var(--qac-amb);
-  opacity: 0.9;
+  border: 1.5px solid #ffd56b;
+  opacity: 0.92;
   pointer-events: none;
+  filter: drop-shadow(0 0 3px rgba(255, 194, 46, 0.45));
+}
+
+.qac-br::after {
+  content: "";
+  position: absolute;
+  width: 2.5px;
+  height: 2.5px;
+  border-radius: 50%;
+  background: #ffe8a3;
 }
 
 .qac-br.tl { left: 5px; top: 5px; border-right: 0; border-bottom: 0; }
+.qac-br.tl::after { left: 1.5px; top: 1.5px; }
 .qac-br.tr { right: 5px; top: 5px; border-left: 0; border-bottom: 0; }
-.qac-br.bl { left: 5px; bottom: 10px; border-right: 0; border-top: 0; }
-.qac-br.rr { right: 5px; bottom: 10px; border-left: 0; border-top: 0; }
+.qac-br.tr::after { right: 1.5px; top: 1.5px; }
+.qac-br.bl { left: 5px; bottom: 9px; border-right: 0; border-top: 0; }
+.qac-br.bl::after { left: 1.5px; bottom: 1.5px; }
+.qac-br.rr { right: 5px; bottom: 9px; border-left: 0; border-top: 0; }
+.qac-br.rr::after { right: 1.5px; bottom: 1.5px; }
 
 /* LED 라이트바 v5: 8모듈 고채도 탐조등 · 경찰 경광등 · 통합 내부광/원형 LED 알갱이 엔진 */
 @keyframes qac-lbk-solid {
@@ -1244,25 +1254,27 @@
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: 3px;
-  padding: 5px;
+  padding: 5.5px;
   width: 100%;
   box-sizing: border-box;
   position: relative;
   z-index: 4;
-  border-radius: 5px;
+  border-radius: 7px;
   overflow: visible;
   background:
-    radial-gradient(circle at 4.5px 4.5px, #b4becd 0 1.2px, #161b22 1.6px 2.4px, transparent 2.6px),
-    radial-gradient(circle at calc(100% - 4.5px) 4.5px, #b4becd 0 1.2px, #161b22 1.6px 2.4px, transparent 2.6px),
-    radial-gradient(circle at 4.5px calc(100% - 4.5px), #b4becd 0 1.2px, #161b22 1.6px 2.4px, transparent 2.6px),
-    radial-gradient(circle at calc(100% - 4.5px) calc(100% - 4.5px), #b4becd 0 1.2px, #161b22 1.6px 2.4px, transparent 2.6px),
-    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.03) 0 1px, transparent 1px 3px),
-    linear-gradient(#2d3540, #0d1118 36%, #05070a);
+    radial-gradient(circle at 4.5px 4.5px, #e2e8f0 0 1.25px, #070b12 1.7px 2.5px, #475569 2.7px 3.0px, transparent 3.2px),
+    radial-gradient(circle at calc(100% - 4.5px) 4.5px, #e2e8f0 0 1.25px, #070b12 1.7px 2.5px, #475569 2.7px 3.0px, transparent 3.2px),
+    radial-gradient(circle at 4.5px calc(100% - 4.5px), #e2e8f0 0 1.25px, #070b12 1.7px 2.5px, #475569 2.7px 3.0px, transparent 3.2px),
+    radial-gradient(circle at calc(100% - 4.5px) calc(100% - 4.5px), #e2e8f0 0 1.25px, #070b12 1.7px 2.5px, #475569 2.7px 3.0px, transparent 3.2px),
+    linear-gradient(90deg, transparent 10%, rgba(255, 255, 255, 0.42) 50%, transparent 90%) top / 100% 1px no-repeat,
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.04) 0 1px, rgba(0, 0, 0, 0.04) 1px 2.6px),
+    linear-gradient(#283449, #101622 24%, #060910 62%, #020408);
   box-shadow:
     0 0 0 1px #000,
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.9),
-    0 6px 16px rgba(0, 0, 0, 0.8),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 4px 6px rgba(0, 0, 0, 0.45),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.92),
+    0 8px 20px rgba(0, 0, 0, 0.85),
     0 0 calc(20px * var(--qac-em, 1) * (0.25 + var(--qac-k, 0.7) * 0.75)) color-mix(in srgb, var(--qac-accent) 62%, transparent);
 }
 
@@ -2688,25 +2700,29 @@
   left: 0;
   right: 0;
   bottom: 0;
-  height: 7px;
+  height: 4.5px;
   z-index: 4;
-  background: repeating-linear-gradient(-45deg, var(--qac-amb) 0 8px, #140c00 8px 16px);
-  animation: qac-run 0.8s linear infinite;
+  border-top: 1px solid rgba(255, 255, 255, 0.28);
+  background: repeating-linear-gradient(-45deg, rgba(255, 194, 46, 0.92) 0 5.5px, #100b06 5.5px 11.5px);
+  animation: qac-run 0.9s linear infinite;
 }
 
-/* 확인(CONFIRM) 배너 v2 */
+/* 확인(CONFIRM) 배너 v2.4.0 플래그십 */
 .qac-c-wrap {
   position: relative;
-  filter: drop-shadow(0 0 5px rgba(92, 225, 255, 0.72));
+  filter: drop-shadow(0 0 6px rgba(92, 225, 255, 0.62));
 }
 
 .qac-c-bn {
-  padding: 2px;
-  background: linear-gradient(135deg, #5ce1ff, #0a1a26 60%, #5ce1ff);
+  padding: 1.5px;
+  background: linear-gradient(135deg, #7ee8ff, #0a1a26 52%, #5ce1ff);
 }
 
 .qac-c-in {
-  background: radial-gradient(120% 140% at 20% 0, #0e1a2b, #05080d);
+  background:
+    linear-gradient(90deg, transparent 8%, rgba(255, 255, 255, 0.38) 50%, transparent 92%) top / 100% 1px no-repeat,
+    radial-gradient(120% 140% at 20% 0, #0f1d30, #04070e);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
 }
 
 .qac-leave {

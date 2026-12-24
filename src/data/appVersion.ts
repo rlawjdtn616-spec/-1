@@ -6,20 +6,33 @@ export interface VersionHistoryEntry {
   summaryInline: string;
 }
 
-export const APP_VERSION = '2.3.0';
-export const APP_VERSION_CODE = 20;
+export const APP_VERSION = '2.4.0';
+export const APP_VERSION_CODE = 21;
 export const APK_LATEST_FILENAME = `QuickCallManager-v${APP_VERSION}-debug.apk`;
 export const ZIP_LATEST_FILENAME = `QuickCallManager_v${APP_VERSION}_GalaxyZFold5.zip`;
 
 export const VERSION_CHANGELOG_INLINE =
-  '시뮬레이터 1:1 고급 전술 UI 고도화: 16종 광학 렌즈 벡터 컷아웃·미러링·4색 삼각 섬광, 앰버 코너 L브래킷, 4모서리 회전 프레넬 비콘, CRT 스캔라인·외곽 드롭 글로우, 적색경보 크로매틱 글리치·사선 칩, 잠금화면 전술 HUD 개편';
+  '플래그십 콕핏 UI v2.4.0(실기기·시뮬레이터 100% 동기 초고도화): 브러시드 티타늄 광학바·M4|M5 센터 브릿지·Torx 패스너·프레넬 리브·인접 빛 번짐·사파이어 반사 스윕·크로노그래프 눈금·리벳 코너 브래킷·메탈릭 단가 시어·앰비언트 OLED 잠금화면 HUD';
 
 export const VERSION_HISTORY: VersionHistoryEntry[] = [
+  {
+    version: '2.4.0',
+    versionCode: 21,
+    date: '2026-12-24',
+    summaryInline: VERSION_CHANGELOG_INLINE,
+    changes: [
+      '광학 8모듈 LED 바(OpticalLightbarView & 웹 .qac-lx) 플래그십 하드웨어 재설계: CNC 브러시드 아노다이즈드 티타늄 질감, 중앙 M4|M5 머시닝 센터 브릿지·핀, 카운터성크 Torx/육각 패스너 4점, 상단 사파이어 캐치라이트, 모듈 내부 프레넬 마이크로 리브, 인접 모듈 물리적 빛 번짐, 색온도 전이 HDR 코어, 전면 사파이어 글래스 대각 스윕',
+      '긴급 배너(PREMIUM_HUD) & 적색경보 카드(RED_ALERT_CARD) & 확인 배너(CONFIRM) 럭셔리 콕핏 개편: 이중 머시닝 베벨, 크로노그래프 레인지파인더 눈금, 리벳 핀 포함 메탈릭 앰버 L-브래킷, 슬림 4dp 카본/앰버 해저드 바, 보석형 건메탈 코너 비콘(+4방 글린트), 메탈릭 화이트→로즈 단가 시어 및 부드러운 확산 광채 펄스, 페이딩 헤어라인 텔레메트리 구분선, 0dB 기준선·피크 틱·코어 광채 오실로스코프, 유리 돔 30° 눈금·타겟 락 블립 레이더',
+      '화면 꺼짐(AOD) 잠금화면 ScreenOffAlertActivity 플래그십 고도화: 카테고리별 전체 화면 OLED 앰비언트 방사형 백라이트, 프로스티드 옵시디언 상단 푸시 캡슐, 가격 상하 페이딩 헤어라인, 48sp 메탈릭 단가 시어 및 호흡하는 확산 글로우, 크로노그래프 눈금·리벳 브래킷 전술 카드 적용',
+      '실기기 Android 앱과 웹 시뮬레이터 CSS(.qac-in·.qac-br·.qac-lx·.qac-haz·.qac-c-in·.qc-red-core·qac-pf)를 동일 플래그십 v2.4.0 기준으로 완전 동기화',
+    ],
+  },
   {
     version: '2.3.0',
     versionCode: 20,
     date: '2026-12-24',
-    summaryInline: VERSION_CHANGELOG_INLINE,
+    summaryInline:
+      '시뮬레이터 1:1 고급 전술 UI 고도화: 16종 광학 렌즈 벡터 컷아웃·미러링·4색 삼각 섬광, 앰버 코너 L브래킷, 4모서리 회전 프레넬 비콘, CRT 스캔라인·외곽 드롭 글로우, 적색경보 크로매틱 글리치·사선 칩, 잠금화면 전술 HUD 개편',
     changes: [
       '16종 광학 모듈 렌즈 아이콘 전면 재설계(24×24 정규화 벡터 컷아웃): 삼각 경고(내부 베벨+느낌표+4상 섬광 색변환), 3단 프레넬 리니어 슬릿, 좌/우 대칭 더블 셰브론·3연 전술 화살표(M5~M8 미러링), 육각 바이오해저드·고압 번개, 트레포일 방사능 원반, 확성기 사이렌 파동, 진동 경보종, 열쇠구멍 팔각 봉인, 응급 십자 방패까지 시뮬레이터 SVG와 동일 디테일로 통일',
       'OpticalLightbarView 시뮬레이터 패턴 1:1 정렬: 경찰 경광등 4단계 스트로브 시퀀스, 좌/우 더블 팝 교차, 부드러운 아날로그 핑퐁 테일, 블록 슬램(quad_slam) 적용',

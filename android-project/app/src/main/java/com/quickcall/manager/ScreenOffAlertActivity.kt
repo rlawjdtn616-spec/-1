@@ -7,6 +7,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
@@ -144,12 +146,40 @@ class ScreenOffAlertActivity : AppCompatActivity() {
         }
         val d = resources.displayMetrics.density
 
-        // 상단 캡슐 실시간 점멸 도트 + 테두리 액센트
-        binding.capsuleSourcePreview.background = GradientDrawable().apply {
+        // 전체 화면 앰비언트 OLED 방사형 백라이트 (카테고리별 깊이감)
+        binding.rootScreenOffAmbient.background = GradientDrawable().apply {
+            gradientType = GradientDrawable.RADIAL_GRADIENT
+            gradientRadius = 460f * d
+            setGradientCenter(0.5f, 0.42f)
+            colors = intArrayOf(
+                Color.argb(128, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)),
+                Color.argb(46, Color.red(radialTop), Color.green(radialTop), Color.blue(radialTop)),
+                Color.parseColor("#020409")
+            )
+        }
+
+        // 가격 상하 미세 페이딩 헤어라인 구분선
+        val hairlineBg = GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(
+                Color.TRANSPARENT,
+                Color.argb(72, 255, 255, 255),
+                Color.argb(135, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)),
+                Color.argb(72, 255, 255, 255),
+                Color.TRANSPARENT
+            )
+        )
+        binding.dividerPriceTop.background = hairlineBg
+        binding.dividerPriceBottom.background = hairlineBg.constantState?.newDrawable()?.mutate() ?: hairlineBg
+
+        // 상단 캡슐 실시간 점멸 도트 + 프로스티드 옵시디언 글래스 테두리
+        binding.capsuleSourcePreview.background = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.parseColor("#F0131C2D"), Color.parseColor("#EC070C16"))
+        ).apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 14f * d
-            setColor(Color.parseColor("#E6080D18"))
-            setStroke((1.2f * d).toInt().coerceAtLeast(1), Color.argb(130, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)))
+            setStroke((1.1f * d).toInt().coerceAtLeast(1), Color.argb(145, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)))
         }
         binding.viewLivePulseDot.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
@@ -175,10 +205,21 @@ class ScreenOffAlertActivity : AppCompatActivity() {
         )
 
         binding.tvPriceWon.text = payload.priceWon?.let { PriceParser.formatWon(it) } ?: "단가 확인"
-        binding.tvPriceWon.setTextColor(
-            if (payload.category == AlarmCategory.URGENT) Color.parseColor("#FFFFFF") else accentColor
-        )
-        binding.tvPriceWon.setShadowLayer(18f, 0f, 0f, accentColor)
+        binding.tvPriceWon.setTextColor(Color.WHITE)
+        binding.tvPriceWon.setShadowLayer(16f, 0f, 0f, Color.argb(205, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)))
+        val bottomTint = if (payload.category == AlarmCategory.URGENT) Color.parseColor("#FFBAC2") else accentColor
+        binding.tvPriceWon.addOnLayoutChangeListener { v, _, top, _, bottom, _, _, _, _ ->
+            val h = (bottom - top).toFloat()
+            if (h > 4f && v is android.widget.TextView) {
+                v.paint.shader = LinearGradient(
+                    0f, 0f, 0f, h,
+                    intArrayOf(Color.WHITE, Color.parseColor("#F8FAFC"), bottomTint),
+                    floatArrayOf(0f, 0.56f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                v.invalidate()
+            }
+        }
 
         val tacticalBg = BannerSpecRenderer.TacticalLockScreenCardDrawable(
             density = d,
@@ -197,11 +238,11 @@ class ScreenOffAlertActivity : AppCompatActivity() {
                 addUpdateListener { va ->
                     val f = va.animatedValue as Float
                     tacticalBg.updatePhase(f)
-                    if (payload.category == AlarmCategory.URGENT) {
-                        binding.tvPriceWon.setTextColor(
-                            if (f < 0.45f) Color.WHITE else Color.parseColor("#FF5E6E")
-                        )
-                    }
+                    val glowR = 12f + 8f * kotlin.math.abs(kotlin.math.sin(f * Math.PI)).toFloat()
+                    binding.tvPriceWon.setShadowLayer(
+                        glowR, 0f, 0f,
+                        Color.argb(205, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
+                    )
                 }
             }.also { it.start() }
         }

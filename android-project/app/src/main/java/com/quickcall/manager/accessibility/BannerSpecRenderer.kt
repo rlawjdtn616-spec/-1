@@ -850,9 +850,24 @@ object BannerSpecRenderer {
             typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
             setHudSp(if (targetPrice > 0) centerPriceSp else (centerPriceSp - 4f).coerceAtLeast(19f))
             setTextColor(if (targetPrice > 0) COLOR_TEXT_WHITE else 0xFFFFE59A.toInt())
-            setShadowLayer(14f, 0f, 0f, if (targetPrice > 0) 0xFFFF2A3D.toInt() else 0xAAFFB020.toInt())
+            setShadowLayer(12f, 0f, 0f, if (targetPrice > 0) 0xCCFF2A3D.toInt() else 0xAAFFB020.toInt())
             maxLines = 1
             includeFontPadding = false
+            letterSpacing = -0.01f
+            if (targetPrice > 0) {
+                addOnLayoutChangeListener { v, _, top, _, bottom, _, _, _, _ ->
+                    val h = (bottom - top).toFloat()
+                    if (h > 4f && v is TextView) {
+                        v.paint.shader = LinearGradient(
+                            0f, 0f, 0f, h,
+                            intArrayOf(0xFFFFFFFF.toInt(), 0xFFFFECEF.toInt(), 0xFFFFBAC2.toInt()),
+                            floatArrayOf(0f, 0.56f, 1f),
+                            Shader.TileMode.CLAMP
+                        )
+                        v.invalidate()
+                    }
+                }
+            }
         }
         priceRow.addView(priceTv)
 
@@ -959,17 +974,33 @@ object BannerSpecRenderer {
         waveBox.addView(soundTitleTv)
         bodyCol.addView(waveBox)
 
+        // 미세 페이딩 수평 헤어라인 구분선 (텔레메트리 계기판 질서감)
+        val metaHairline = View(context).apply {
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.TRANSPARENT, 0x38FFFFFF, 0x52FF4A5C, 0x38FFFFFF, Color.TRANSPARENT)
+            )
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                (0.8f * d).roundToInt().coerceAtLeast(1)
+            ).apply {
+                topMargin = (5 * d).roundToInt()
+                bottomMargin = (3 * d).roundToInt()
+            }
+        }
+        bodyCol.addView(metaHairline)
+
         // 5) 수신 시각(RX) / 오더 ID / 중복 차단 Row (잘림 방지)
         val rxRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding((3 * d).roundToInt(), (5 * d).roundToInt(), (3 * d).roundToInt(), 0)
+            setPadding((3 * d).roundToInt(), (2 * d).roundToInt(), (3 * d).roundToInt(), 0)
         }
         val rxTv = TextView(context).apply {
             text = "RX $rxTimeText"
             typeface = Typeface.MONOSPACE
             setHudSp(9.2f)
-            letterSpacing = 0.02f
+            letterSpacing = 0.04f
             setTextColor(0xFFB4C5D8.toInt())
             maxLines = 1
             includeFontPadding = false
@@ -984,7 +1015,7 @@ object BannerSpecRenderer {
             text = "ID $shortOrderId · 차단 ${config.cooldownSeconds}s"
             typeface = Typeface.MONOSPACE
             setHudSp(9.2f)
-            letterSpacing = 0.02f
+            letterSpacing = 0.04f
             setTextColor(0xFFB4C5D8.toInt())
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -1080,10 +1111,10 @@ object BannerSpecRenderer {
                     cornerFlashView.updatePhase(f)
                     opticalBar?.updatePhase(f)
                     waveCanvas.updatePhase(f)
-                    // 단가 흰색 <-> 적색 네온 고휘도 교차 섬광 (시뮬레이터 qac-price-pulse 동일)
+                    // 단가 메탈릭 화이트→로즈 시어 + 호흡하는 적색 확산 광채 (HDR 플래그십 펄스)
                     if (!settled && targetPrice > 0) {
-                        val pulseHot = f < 0.45f
-                        priceTv.setTextColor(if (pulseHot) COLOR_TEXT_WHITE else 0xFFFF5E6E.toInt())
+                        val glowR = 9f + 7f * abs(sin(f * Math.PI.toDouble())).toFloat()
+                        priceTv.setShadowLayer(glowR, 0f, 0f, 0xCCFF2A3D.toInt())
                     }
                     // 실시간 주파수 Hz 리드아웃 변동
                     val hzSample = (980 + (sin(f * Math.PI * 4.0) * 620.0)).roundToInt()
@@ -2569,35 +2600,46 @@ object BannerSpecRenderer {
             drawFresnelBeacon(canvas, w - off, h - off, (phase + 0.10f).mod(1f), d)
         }
 
+        private val glintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = 0xE6FFFFFF.toInt()
+            strokeCap = Paint.Cap.ROUND
+            xfermode = addMode
+        }
+
         private fun drawFresnelBeacon(canvas: Canvas, cx: Float, cy: Float, p: Float, d: Float) {
             val pulse = if (settled) 0.45f else (0.55f + 0.45f * sin(p * Math.PI * 2.0).toFloat().coerceAtLeast(0f))
             val isWhiteHot = !settled && (p < 0.24f || (p in 0.50f..0.72f))
             val mainCol = if (isWhiteHot) Color.WHITE else BannerKind.URGENT.neonColor
 
-            // 1) 부드러운 외곽 ADD 후광
-            val haloR = (13.5f * d) * (0.85f + 0.25f * pulse)
-            val haloA = ((if (settled) 65f else 155f) * pulse).roundToInt().coerceIn(30, 195)
+            // 1) 정밀 타이트 ADD 사파이어 코로나
+            val haloR = (12.5f * d) * (0.85f + 0.22f * pulse)
+            val haloA = ((if (settled) 60f else 150f) * pulse).roundToInt().coerceIn(28, 190)
             haloPaint.shader = RadialGradient(
                 cx, cy, haloR,
                 intArrayOf(
                     Color.argb(haloA, Color.red(mainCol), Color.green(mainCol), Color.blue(mainCol)),
-                    Color.argb((haloA * 0.42f).roundToInt(), 255, 42, 61),
+                    Color.argb((haloA * 0.40f).roundToInt(), 255, 42, 61),
                     Color.TRANSPARENT
                 ),
-                floatArrayOf(0f, 0.45f, 1f),
+                floatArrayOf(0f, 0.44f, 1f),
                 Shader.TileMode.CLAMP
             )
             canvas.drawCircle(cx, cy, haloR, haloPaint)
             haloPaint.shader = null
 
-            // 2) 소형 원형 비콘 하우징 + 메탈 림
-            val housingR = 5.6f * d
+            // 2) 건메탈 리세스 베젤 칼라 + 보석 같은 원형 하우징
+            val housingR = 5.4f * d
             canvas.drawCircle(cx, cy, housingR, housingPaint)
-            rimPaint.strokeWidth = 1.0f * d
+            rimPaint.color = 0xFF64748B.toInt()
+            rimPaint.strokeWidth = 1.25f * d
             canvas.drawCircle(cx, cy, housingR, rimPaint)
+            rimPaint.color = 0xCCFF2A3D.toInt()
+            rimPaint.strokeWidth = 0.7f * d
+            canvas.drawCircle(cx, cy, housingR - 0.9f * d, rimPaint)
 
             // 3) 회전 듀얼컬러 프레넬 돔 스윕
-            val domeR = 4.4f * d
+            val domeR = 4.0f * d
             if (!settled) {
                 val sweep = SweepGradient(
                     cx, cy,
@@ -2611,9 +2653,16 @@ object BannerSpecRenderer {
                 domePaint.shader = null
             }
 
-            // 4) 백색 핀포인트 코어
-            corePaint.alpha = if (settled) 150 else (190 + (65 * pulse).roundToInt()).coerceIn(180, 255)
-            canvas.drawCircle(cx, cy, 1.85f * d, corePaint)
+            // 4) 백색 핀포인트 코어 + 초정밀 4방 스타 글린트
+            corePaint.alpha = if (settled) 155 else (200 + (55 * pulse).roundToInt()).coerceIn(190, 255)
+            canvas.drawCircle(cx, cy, 1.55f * d, corePaint)
+            if (!settled && pulse > 0.68f) {
+                val gLen = 5.2f * d * pulse
+                glintPaint.strokeWidth = (0.75f * d).coerceAtLeast(0.8f)
+                glintPaint.alpha = (210f * pulse).roundToInt().coerceIn(80, 235)
+                canvas.drawLine(cx - gLen, cy, cx + gLen, cy, glintPaint)
+                canvas.drawLine(cx, cy - gLen, cx, cy + gLen, glintPaint)
+            }
         }
     }
 
@@ -2650,27 +2699,50 @@ object BannerSpecRenderer {
             invalidateSelf()
         }
 
+        private val innerPath = Path()
+        private val innerRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = 0x26FFFFFF
+            strokeWidth = (0.85f * density).coerceAtLeast(1f)
+        }
+        private val catchPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = (1.1f * density).coerceAtLeast(1f)
+        }
+        private val tickPaint = Paint().apply {
+            color = 0x2EFFFFFF
+            strokeWidth = (0.75f * density).coerceAtLeast(1f)
+        }
+        private val rivetPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = 0xE6FFE59E.toInt()
+        }
+
+        private fun buildChamferPath(target: Path, w: Float, h: Float, ch: Float, ins: Float) {
+            target.reset()
+            target.moveTo(ch + ins * 0.4f, ins)
+            target.lineTo(w - ins, ins)
+            target.lineTo(w - ins, h - ch - ins * 0.4f)
+            target.lineTo(w - ch - ins * 0.4f, h - ins)
+            target.lineTo(ins, h - ins)
+            target.lineTo(ins, ch + ins * 0.4f)
+            target.close()
+        }
+
         override fun draw(canvas: Canvas) {
             val w = bounds.width().toFloat()
             val h = bounds.height().toFloat()
             if (w <= 0f || h <= 0f) return
 
             val ch = (chamferDp * density).coerceAtMost(min(w, h) * 0.45f)
-            path.reset()
-            path.moveTo(ch, 0f)
-            path.lineTo(w, 0f)
-            path.lineTo(w, h - ch)
-            path.lineTo(w - ch, h)
-            path.lineTo(0f, h)
-            path.lineTo(0f, ch)
-            path.close()
+            buildChamferPath(path, w, h, ch, 0f)
 
             canvas.save()
             canvas.clipPath(path)
 
             fillPaint.shader = RadialGradient(
                 w * 0.5f, 0f, maxOf(w, h) * 0.96f,
-                0xFF340712.toInt(), 0xFF06040A.toInt(), Shader.TileMode.CLAMP
+                0xFF340712.toInt(), 0xFF04060C.toInt(), Shader.TileMode.CLAMP
             )
             canvas.drawRect(0f, 0f, w, h, fillPaint)
 
@@ -2679,77 +2751,112 @@ object BannerSpecRenderer {
                 canvas.drawRect(0f, 0f, w, h, gridPaint)
             }
 
-            // 수평 CRT 스캔라인 질감 (.qac-in repeating-linear-gradient 1:1)
+            // 수평 초미세 브러시드 스캔라인 질감
             val scanPaint = Paint().apply {
-                color = 0x0BFFFFFF
-                strokeWidth = (1f * density).coerceAtLeast(1f)
+                color = 0x09FFFFFF
+                strokeWidth = (0.8f * density).coerceAtLeast(1f)
             }
-            val scanStep = (3f * density).coerceAtLeast(2.5f)
+            val scanStep = (3.2f * density).coerceAtLeast(2.8f)
             var sy = 0f
             while (sy < h) {
                 canvas.drawLine(0f, sy, w, sy, scanPaint)
                 sy += scanStep
             }
 
-            // 대각 광선 스윕 (강화된 화이트+크림슨 빔)
+            // 상단 사파이어 글래스 수평 캐치라이트
+            catchPaint.shader = LinearGradient(
+                ch, 0f, w - 4f * density, 0f,
+                intArrayOf(Color.TRANSPARENT, 0x66FFFFFF, 0xCCFFFFFF.toInt(), 0x66FFFFFF, Color.TRANSPARENT),
+                floatArrayOf(0f, 0.22f, 0.5f, 0.78f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawLine(ch, 1.4f * density, w - 4f * density, 1.4f * density, catchPaint)
+            catchPaint.shader = null
+
+            // 크로노그래프 마이크로 레인지파인더 눈금 (하단 엣지 + 상단 코너)
+            val tickStep = 9f * density
+            var tx = ch + 14f * density
+            var ti = 0
+            while (tx < w - ch - 14f * density) {
+                val th = if (ti % 5 == 0) 3.8f * density else 2.0f * density
+                tickPaint.color = if (ti % 5 == 0) 0x42FFFFFF else 0x1AFFFFFF
+                canvas.drawLine(tx, h - 6.8f * density - th, tx, h - 6.8f * density, tickPaint)
+                tx += tickStep
+                ti++
+            }
+
+            // 대각 광선 스윕 (화이트+크림슨 아나모픽 유리 반사)
             if (!settled) {
                 val sx = w * (1.35f - phase * 1.7f)
                 sweepPaint.shader = LinearGradient(
                     sx - w * 0.24f, 0f, sx + w * 0.24f, h * 0.36f,
-                    intArrayOf(Color.TRANSPARENT, 0x45FF2A3D, 0x38FFFFFF, 0x45FF2A3D, Color.TRANSPARENT),
+                    intArrayOf(Color.TRANSPARENT, 0x38FF2A3D, 0x2EFFFFFF, 0x38FF2A3D, Color.TRANSPARENT),
                     floatArrayOf(0f, 0.36f, 0.5f, 0.64f, 1f),
                     Shader.TileMode.CLAMP
                 )
                 canvas.drawRect(0f, 0f, w, h, sweepPaint)
             }
 
-            // 하단 5dp 호박/검정 해저드 경고 띠
-            val tapeH = 5f * density
+            // 하단 슬림 4dp 머시닝 앰버/카본 해저드 경고 띠
+            val tapeH = 4f * density
             val stripeW = 10f * density
             val shift = if (settled) 0f else (phase * stripeW * 2f)
-            hazardPaint.color = 0xFF140C00.toInt()
+            hazardPaint.color = 0xFF100B06.toInt()
             canvas.drawRect(0f, h - tapeH, w, h, hazardPaint)
-            hazardPaint.color = COLOR_AMBER
+            hazardPaint.color = 0xE6FFC22E.toInt()
             var x = -stripeW * 2f + shift
             while (x < w + stripeW * 2f) {
                 val sp = Path().apply {
                     moveTo(x, h)
-                    lineTo(x + stripeW * 0.55f, h)
-                    lineTo(x + stripeW * 0.55f + tapeH, h - tapeH)
+                    lineTo(x + stripeW * 0.46f, h)
+                    lineTo(x + stripeW * 0.46f + tapeH, h - tapeH)
                     lineTo(x + tapeH, h - tapeH)
                     close()
                 }
                 canvas.drawPath(sp, hazardPaint)
                 x += stripeW
             }
+            catchPaint.shader = null
+            catchPaint.color = 0x48FFFFFF
+            canvas.drawLine(0f, h - tapeH, w, h - tapeH, catchPaint)
 
-            // 4개 앰버 코너 L-브래킷 (.qac-br 12dp × 12dp, 2dp 두께, #FFC22E)
+            // 4개 머시닝 메탈릭 앰버 코너 L-브래킷 + 코너 마이크로 리벳 핀
             val brPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                strokeWidth = (2.0f * density).coerceAtLeast(2f)
-                color = 0xE6FFC22E.toInt()
+                strokeWidth = (1.55f * density).coerceAtLeast(1.5f)
                 strokeCap = Paint.Cap.SQUARE
+                shader = LinearGradient(
+                    0f, 0f, w, h,
+                    intArrayOf(0xE6FFE59E.toInt(), 0xE6FFC22E.toInt(), 0xE6D99A14.toInt()),
+                    null,
+                    Shader.TileMode.CLAMP
+                )
             }
             val brLen = 12f * density
-            val bx = 5f * density
-            val bt = 5f * density
-            val bb = h - 10f * density
-            // TL
+            val bx = 5.5f * density
+            val bt = 5.5f * density
+            val bb = h - 9.5f * density
             canvas.drawLine(bx, bt, bx + brLen, bt, brPaint)
             canvas.drawLine(bx, bt, bx, bt + brLen, brPaint)
-            // TR
             canvas.drawLine(w - bx, bt, w - bx - brLen, bt, brPaint)
             canvas.drawLine(w - bx, bt, w - bx, bt + brLen, brPaint)
-            // BL
             canvas.drawLine(bx, bb, bx + brLen, bb, brPaint)
             canvas.drawLine(bx, bb, bx, bb - brLen, brPaint)
-            // BR
             canvas.drawLine(w - bx, bb, w - bx - brLen, bb, brPaint)
             canvas.drawLine(w - bx, bb, w - bx, bb - brLen, brPaint)
 
+            val rRad = 1.05f * density
+            canvas.drawCircle(bx + 2.4f * density, bt + 2.4f * density, rRad, rivetPaint)
+            canvas.drawCircle(w - bx - 2.4f * density, bt + 2.4f * density, rRad, rivetPaint)
+            canvas.drawCircle(bx + 2.4f * density, bb - 2.4f * density, rRad, rivetPaint)
+            canvas.drawCircle(w - bx - 2.4f * density, bb - 2.4f * density, rRad, rivetPaint)
+
             canvas.restore()
 
-            // 회전 코닉 네온 보더
+            // 이중 머시닝 베벨 (내부 유리 림 + 외곽 회전 코닉 네온 보더)
+            buildChamferPath(innerPath, w, h, ch, 3.0f * density)
+            canvas.drawPath(innerPath, innerRimPaint)
+
             if (settled) {
                 borderPaint.shader = LinearGradient(
                     0f, 0f, w, h,
@@ -2854,12 +2961,34 @@ object BannerSpecRenderer {
             }
         }
 
+        private val innerOctPath = Path()
+        private val innerRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = 0x33FFFFFF
+            strokeWidth = (0.9f * density).coerceAtLeast(1f)
+        }
+
         fun drawBorder(canvas: Canvas) {
             val w = bounds.width().toFloat()
             val h = bounds.height().toFloat()
             if (w <= 0f || h <= 0f) return
             val inset = borderPaint.strokeWidth / 2f
             val c = (chamferDp * density).coerceAtMost(min(w, h) * 0.25f)
+
+            // 내부 머시닝 유리 베벨 림
+            val inOff = borderPaint.strokeWidth + 2.4f * density
+            innerOctPath.reset()
+            innerOctPath.moveTo(c + inOff * 0.4f, inOff)
+            innerOctPath.lineTo(w - c - inOff * 0.4f, inOff)
+            innerOctPath.lineTo(w - inOff, c + inOff * 0.4f)
+            innerOctPath.lineTo(w - inOff, h - c - inOff * 0.4f)
+            innerOctPath.lineTo(w - c - inOff * 0.4f, h - inOff)
+            innerOctPath.lineTo(c + inOff * 0.4f, h - inOff)
+            innerOctPath.lineTo(inOff, h - c - inOff * 0.4f)
+            innerOctPath.lineTo(inOff, c + inOff * 0.4f)
+            innerOctPath.close()
+            canvas.drawPath(innerOctPath, innerRimPaint)
+
             path.reset()
             path.moveTo(c + inset * 0.4f, inset)
             path.lineTo(w - c - inset * 0.4f, inset)
@@ -3017,15 +3146,47 @@ object BannerSpecRenderer {
             invalidate()
         }
 
+        private val axisPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = 0x36FF6E7D
+            strokeWidth = 1f
+        }
+        private val blipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = 0xFFFFE59A.toInt()
+        }
+        private val glassPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+
         override fun onDraw(canvas: Canvas) {
             val cx = width / 2f
             val cy = height / 2f
             val r = min(cx, cy) * 0.84f
             if (r <= 8f) return
 
+            // 딥 옵시디언 글래스 하우징 백플레이트
+            glassPaint.shader = RadialGradient(
+                cx, cy, r,
+                intArrayOf(0xFF1D060C.toInt(), 0xFF060910.toInt()),
+                null,
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawCircle(cx, cy, r, glassPaint)
+            glassPaint.shader = null
+
+            // 정밀 십자 레티클 + 동심원
+            canvas.drawLine(cx - r, cy, cx + r, cy, axisPaint)
+            canvas.drawLine(cx, cy - r, cx, cy + r, axisPaint)
             canvas.drawCircle(cx, cy, r * 0.35f, ringPaint)
             canvas.drawCircle(cx, cy, r * 0.68f, ringPaint)
-            canvas.drawCircle(cx, cy, r, outerPaint)
+
+            // 30도 단위 방위 눈금 12개
+            for (deg in 0 until 360 step 30) {
+                val rad = Math.toRadians(deg.toDouble())
+                val len = if (deg % 90 == 0) r * 0.14f else r * 0.08f
+                val cosA = cos(rad).toFloat()
+                val sinA = sin(rad).toFloat()
+                canvas.drawLine(cx + cosA * (r - len), cy + sinA * (r - len), cx + cosA * r, cy + sinA * r, axisPaint)
+            }
 
             if (!settled) {
                 val sweep = SweepGradient(
@@ -3038,11 +3199,29 @@ object BannerSpecRenderer {
                 sweepPaint.shader = sweep
                 canvas.drawCircle(cx, cy, r, sweepPaint)
 
+                // 스캔 라인과 동기화된 타겟 락 블립
+                val bx = cx + r * 0.48f
+                val by = cy - r * 0.34f
+                val bAlpha = ((0.3f + 0.7f * sin(phase * Math.PI * 2.0).toFloat().coerceAtLeast(0f)) * 255).roundToInt()
+                blipPaint.alpha = bAlpha.coerceIn(70, 255)
+                canvas.drawCircle(bx, by, r * 0.075f, blipPaint)
+
                 wavePaint.alpha = ((1f - phase) * 200).roundToInt().coerceIn(0, 255)
-                canvas.drawCircle(cx, cy, r * (1f + phase * 0.2f), wavePaint)
+                canvas.drawCircle(cx, cy, r * (1f + phase * 0.18f), wavePaint)
             }
 
+            canvas.drawCircle(cx, cy, r, outerPaint)
             drawSirenVector(canvas, cx, cy, r * 0.56f, bright = true, amberRays = true)
+
+            // 상단 사파이어 돔 유리 반사광 크레센트
+            glassPaint.shader = LinearGradient(
+                cx, cy - r, cx, cy - r * 0.1f,
+                intArrayOf(0x36FFFFFF, Color.TRANSPARENT),
+                null,
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawCircle(cx, cy - r * 0.18f, r * 0.72f, glassPaint)
+            glassPaint.shader = null
         }
     }
 
@@ -3195,6 +3374,8 @@ object BannerSpecRenderer {
             color = strokeColor
         }
 
+        private val glossPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+
         override fun draw(canvas: Canvas) {
             val w = bounds.width().toFloat()
             val h = bounds.height().toFloat()
@@ -3208,6 +3389,14 @@ object BannerSpecRenderer {
             path.lineTo(pad, h - pad)
             path.close()
             canvas.drawPath(path, fillPaint)
+            glossPaint.shader = LinearGradient(
+                0f, 0f, 0f, h * 0.55f,
+                intArrayOf(0x38FFFFFF, Color.TRANSPARENT),
+                null,
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawPath(path, glossPaint)
+            glossPaint.shader = null
             canvas.drawPath(path, strokePaint)
         }
 
@@ -3361,6 +3550,32 @@ object BannerSpecRenderer {
             strokeWidth = (1.3f * density).coerceAtLeast(1.6f)
         }
 
+        private val innerPath = Path()
+        private val innerRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = 0x22FFFFFF
+            strokeWidth = (0.85f * density).coerceAtLeast(1f)
+        }
+        private val catchPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = (1.1f * density).coerceAtLeast(1f)
+        }
+        private val rivetPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = Color.argb(190, Color.red(neonColor), Color.green(neonColor), Color.blue(neonColor))
+        }
+
+        private fun buildChamfer(target: Path, w: Float, h: Float, ch: Float, ins: Float) {
+            target.reset()
+            target.moveTo(ch + ins * 0.4f, ins)
+            target.lineTo(w - ins, ins)
+            target.lineTo(w - ins, h - ch - ins * 0.4f)
+            target.lineTo(w - ch - ins * 0.4f, h - ins)
+            target.lineTo(ins, h - ins)
+            target.lineTo(ins, ch + ins * 0.4f)
+            target.close()
+        }
+
         override fun draw(canvas: Canvas) {
             val b = bounds
             val w = b.width().toFloat()
@@ -3368,21 +3583,14 @@ object BannerSpecRenderer {
             if (w <= 0f || h <= 0f) return
 
             val ch = (chamferDp * density).coerceAtMost(minOf(w, h) * 0.45f)
-            path.reset()
-            path.moveTo(ch, 0f)
-            path.lineTo(w, 0f)
-            path.lineTo(w, h - ch)
-            path.lineTo(w - ch, h)
-            path.lineTo(0f, h)
-            path.lineTo(0f, ch)
-            path.close()
+            buildChamfer(path, w, h, ch, 0f)
 
             fillPaint.shader = RadialGradient(
                 w * 0.2f,
-                h * 0.2f,
-                maxOf(w, h) * 0.9f,
+                h * 0.12f,
+                maxOf(w, h) * 0.94f,
                 COLOR_BG_RADIAL,
-                COLOR_BG_DEEP,
+                0xFF04070E.toInt(),
                 Shader.TileMode.CLAMP
             )
             canvas.drawPath(path, fillPaint)
@@ -3406,6 +3614,20 @@ object BannerSpecRenderer {
                 canvas.drawPath(path, gridPaint)
             }
 
+            // 상단 사파이어 글래스 캐치라이트 헤어라인
+            catchPaint.shader = LinearGradient(
+                ch, 0f, w - 4f * density, 0f,
+                intArrayOf(Color.TRANSPARENT, 0x60FFFFFF, 0xB8FFFFFF.toInt(), 0x55FFFFFF, Color.TRANSPARENT),
+                floatArrayOf(0f, 0.24f, 0.5f, 0.78f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawLine(ch, 1.3f * density, w - 4f * density, 1.3f * density, catchPaint)
+            catchPaint.shader = null
+
+            // 이중 머시닝 베벨 테두리 + 마이크로 리벳 핀
+            buildChamfer(innerPath, w, h, ch, 2.8f * density)
+            canvas.drawPath(innerPath, innerRimPaint)
+
             borderPaint.shader = LinearGradient(
                 0f, 0f, w, h,
                 intArrayOf(neonColor, subColor, neonColor),
@@ -3413,6 +3635,10 @@ object BannerSpecRenderer {
                 Shader.TileMode.CLAMP
             )
             canvas.drawPath(path, borderPaint)
+
+            val rr = 1.0f * density
+            canvas.drawCircle(w - 5.2f * density, 5.2f * density, rr, rivetPaint)
+            canvas.drawCircle(5.2f * density, h - 5.2f * density, rr, rivetPaint)
         }
 
         override fun setAlpha(alpha: Int) {
@@ -3907,9 +4133,17 @@ object BannerSpecRenderer {
         private var settled = false
         private val addMode = PorterDuffXfermode(PorterDuff.Mode.ADD)
         private val housingPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val brushedPaint = Paint().apply {
+            color = 0x0BFFFFFF
+            strokeWidth = 1f
+        }
         private val housingTopRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             color = 0x38FFFFFF.toInt()
+        }
+        private val chamferCatchPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
         }
         private val addBloomPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
@@ -3931,28 +4165,37 @@ object BannerSpecRenderer {
         }
         private val bezelTopSpecPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            color = 0x6BFFFFFF.toInt()
+            color = 0x80FFFFFF.toInt()
             strokeCap = Paint.Cap.ROUND
         }
         private val bezelBotShadePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            color = 0x80000000.toInt()
+            color = 0x99000000.toInt()
             strokeCap = Paint.Cap.ROUND
         }
         private val septumPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.BUTT
         }
+        private val bridgeFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         private val cellPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         private val cellStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+        private val bafflePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = 0x99020408.toInt()
+        }
+        private val fresnelRibPaint = Paint().apply {
+            color = 0x16FFFFFF
+            strokeWidth = 1f
+        }
         private val glossPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         private val socketRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            color = 0x2694A3B8.toInt()
+            color = 0x2E94A3B8.toInt()
         }
         private val socketPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
-            color = 0xFF03050A.toInt()
+            color = 0xFF020409.toInt()
         }
         private val dotCoronaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
@@ -3979,24 +4222,41 @@ object BannerSpecRenderer {
             strokeJoin = Paint.Join.ROUND
             strokeCap = Paint.Cap.ROUND
         }
-        private val boltRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        private val boltWellPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
-            color = 0xFF1E293B.toInt()
+            color = 0xFF070B12.toInt()
+        }
+        private val boltRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = 0xFF475569.toInt()
         }
         private val boltPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
-            color = 0xFFCBD5E1.toInt()
+            color = 0xFFE2E8F0.toInt()
+        }
+        private val boltSlotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = 0xFF1E293B.toInt()
+            strokeCap = Paint.Cap.ROUND
         }
         private val glintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             xfermode = addMode
             strokeCap = Paint.Cap.ROUND
         }
+        private val bleedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            xfermode = addMode
+        }
         private val rectF = RectF()
         private val modRect = RectF()
         private val stripePath = Path()
         private val shapePath = Path()
         private val flareRect = RectF()
+        private val barClipPath = Path()
+        private val modColorsCache = IntArray(8)
+        private val modRawCache = FloatArray(8)
+        private val modEnabledCache = BooleanArray(8)
 
         fun updateConfig(newConfig: UrgentVisualConfig, newCalm: Boolean) {
             config = newConfig
@@ -4036,6 +4296,14 @@ object BannerSpecRenderer {
             hsv[1] = (hsv[1] * factor).coerceIn(0f, 1f)
             hsv[2] = (hsv[2] * 1.06f).coerceIn(0f, 1f)
             return Color.HSVToColor(Color.alpha(colorInt), hsv)
+        }
+
+        private fun mixTowardWhite(colorInt: Int, frac: Float): Int {
+            val t = frac.coerceIn(0f, 1f)
+            val r = (Color.red(colorInt) + (255 - Color.red(colorInt)) * t).roundToInt()
+            val g = (Color.green(colorInt) + (255 - Color.green(colorInt)) * t).roundToInt()
+            val b = (Color.blue(colorInt) + (255 - Color.blue(colorInt)) * t).roundToInt()
+            return Color.argb(Color.alpha(colorInt), r, g, b)
         }
 
         private fun cycleColor(t: Float): Int {
@@ -4102,14 +4370,12 @@ object BannerSpecRenderer {
                 }
                 "odd_even" -> if ((idx % 2 == 0) == (tick % 2 == 0)) 1.0f else 0.09f
                 "lr_split", "lr_full" -> {
-                    // Rapid left-4 / right-4 double-pop strobe matching simulator police_alt
                     val s8 = (t * 8f).toInt()
                     val leftOn = s8 == 0 || s8 == 2
                     val rightOn = s8 == 4 || s8 == 6
                     if (if (isLeft) leftOn else rightOn) 1.0f else 0.08f
                 }
                 "police_rb", "police" -> {
-                    // Exact 4-stage simulator police strobe sequence
                     when {
                         t < 0.30f -> {
                             val sub = ((t / 0.30f) * 6f).toInt()
@@ -4140,7 +4406,6 @@ object BannerSpecRenderer {
                 }
                 "seq_run" -> if (idx == step) 1.0f else 0.09f
                 "laser_scan", "bounce" -> {
-                    // Smooth analog Knight-Rider pingpong tail
                     val p2 = (phase * 1.4f).mod(2.0f)
                     val pos = if (p2 <= 1f) p2 * 7f else (2f - p2) * 7f
                     val dist = abs(idx - pos)
@@ -4203,8 +4468,7 @@ object BannerSpecRenderer {
             val h = height.toFloat()
             if (w <= 0f || h <= 0f) return
             val d = resources.displayMetrics.density
-            // 외곽 하우징 후광 + 수직 아나모픽 플레어 스파이크가 잘리지 않도록 상하 광학 헤드룸 자동 배정
-            val insetY = (h * 0.16f).coerceIn(5.5f * d, 16f * d)
+            val insetY = (h * 0.155f).coerceIn(5.5f * d, 16f * d)
             val insetX = 6f * d
             val barLeft = insetX
             val barTop = insetY
@@ -4212,187 +4476,293 @@ object BannerSpecRenderer {
             val barBottom = h - insetY
             val barW = (barRight - barLeft).coerceAtLeast(16f)
             val barH = (barBottom - barTop).coerceAtLeast(18f)
-            val radius = (barH * 0.16f).coerceIn(6f * d, 10f * d)
-            val modRadius = (barH * 0.08f).coerceIn(3f * d, 5.2f * d)
+            val radius = (barH * 0.17f).coerceIn(6f * d, 10.5f * d)
+            val modRadius = (barH * 0.085f).coerceIn(3f * d, 5.4f * d)
             val glowFactor = (config.opticalGlowPct / 135f).coerceIn(0.45f, 1.85f)
             val brightFactor = (config.opticalBrightnessPct.coerceIn(50, 200) / 120f)
             val isFrameOnly = config.opticalFrameMode == "frame_only"
             val isFrameOn = config.opticalFrameMode != "frame_off"
             val (fcL, fcR) = frameColorPair()
 
-            val padX = (if (barH >= 50f * d) 7.5f else 5.5f) * d
-            val padY = (if (barH >= 50f * d) 5.5f else 4.2f) * d
+            val padX = (if (barH >= 50f * d) 8.5f else 6.2f) * d
+            val padY = (if (barH >= 50f * d) 5.8f else 4.4f) * d
             val gap = (if (barH >= 50f * d) 3.8f else 2.8f) * d
-            val availW = (barW - padX * 2f - gap * 7f).coerceAtLeast(16f)
+            val centerExtraGap = (if (barH >= 50f * d) 4.0f else 2.8f) * d
+            val availW = (barW - padX * 2f - gap * 7f - centerExtraGap).coerceAtLeast(16f)
             val modW = availW / 8f
             val modH = (barH - padY * 2f).coerceAtLeast(10f)
 
+            fun modLeftAt(idx: Int): Float {
+                val bridgeShift = if (idx >= 4) centerExtraGap else 0f
+                return barLeft + padX + idx * (modW + gap) + bridgeShift
+            }
+
+            // 사전 캐시 (인접 모듈 물리적 빛 번짐 계산용)
+            for (idx in 0 until 8) {
+                val enabled = !isFrameOnly && ((config.opticalModuleMask shr idx) and 1) == 1
+                modEnabledCache[idx] = enabled
+                modColorsCache[idx] = when (config.opticalCellFillMode) {
+                    "cycle" -> cycleColor(phase * 0.5f + idx * 0.12f)
+                    else -> moduleBaseColor(idx)
+                }
+                modRawCache[idx] = if (enabled) (moduleIntensity(idx) * brightFactor).coerceIn(0.08f, 1.45f) else 0.04f
+            }
+
             // 1) 다층 외곽 하우징 네온 후광 (.qac-lx.frame-on::after — ADD 가산 혼합)
             if (isFrameOn) {
-                val auraAlpha1 = (58f * glowFactor).roundToInt().coerceIn(18, 120)
-                val auraAlpha2 = (92f * glowFactor).roundToInt().coerceIn(28, 165)
+                val auraAlpha1 = (54f * glowFactor).roundToInt().coerceIn(16, 118)
+                val auraAlpha2 = (94f * glowFactor).roundToInt().coerceIn(28, 168)
                 val auraL1 = Color.argb(auraAlpha1, Color.red(fcL), Color.green(fcL), Color.blue(fcL))
                 val auraR1 = Color.argb(auraAlpha1, Color.red(fcR), Color.green(fcR), Color.blue(fcR))
                 val auraL2 = Color.argb(auraAlpha2, Color.red(fcL), Color.green(fcL), Color.blue(fcL))
                 val auraR2 = Color.argb(auraAlpha2, Color.red(fcR), Color.green(fcR), Color.blue(fcR))
 
                 rectF.set(barLeft - 0.5f * d, barTop - 0.5f * d, barRight + 0.5f * d, barBottom + 0.5f * d)
-                addStrokeGlowPaint.strokeWidth = (12.5f * d * glowFactor).coerceIn(7f * d, 19f * d)
+                addStrokeGlowPaint.strokeWidth = (13.0f * d * glowFactor).coerceIn(7f * d, 19.5f * d)
                 addStrokeGlowPaint.shader = LinearGradient(barLeft, 0f, barRight, 0f, auraL1, auraR1, Shader.TileMode.CLAMP)
                 canvas.drawRoundRect(rectF, radius + 2f * d, radius + 2f * d, addStrokeGlowPaint)
 
-                addStrokeGlowPaint.strokeWidth = (6.2f * d * glowFactor).coerceIn(4f * d, 10f * d)
+                addStrokeGlowPaint.strokeWidth = (5.8f * d * glowFactor).coerceAtMost(9.5f * d)
                 addStrokeGlowPaint.shader = LinearGradient(barLeft, 0f, barRight, 0f, auraL2, auraR2, Shader.TileMode.CLAMP)
                 canvas.drawRoundRect(rectF, radius + 1f * d, radius + 1f * d, addStrokeGlowPaint)
                 addStrokeGlowPaint.shader = null
             }
 
-            // 2) 활성 모듈 외곽 방사형 대기 네온 블룸 (하우징 바깥 상하로 자연스럽게 번짐 — ADD)
+            // 2) 활성 모듈 외곽 방사형 대기 네온 블룸 (하우징 바깥 상하로 번짐 — ADD)
             for (idx in 0 until 8) {
-                val enabled = !isFrameOnly && ((config.opticalModuleMask shr idx) and 1) == 1
-                if (!enabled) continue
-                val left = barLeft + padX + idx * (modW + gap)
+                if (!modEnabledCache[idx]) continue
+                val rawLevel = modRawCache[idx]
+                if (rawLevel <= 0.24f) continue
+                val left = modLeftAt(idx)
                 val cx = left + modW * 0.5f
                 val cy = barTop + padY + modH * 0.5f
-                val baseColor = when (config.opticalCellFillMode) {
-                    "cycle" -> cycleColor(phase * 0.5f + idx * 0.12f)
-                    else -> moduleBaseColor(idx)
-                }
-                val rawLevel = (moduleIntensity(idx) * brightFactor).coerceIn(0.08f, 1.35f)
-                if (rawLevel > 0.24f) {
-                    val haloR = max(modW, modH) * (1.02f * glowFactor).coerceIn(0.65f, 1.55f)
-                    val aCore = (rawLevel * 128f * glowFactor).roundToInt().coerceIn(22, 185)
-                    val aMid = (aCore * 0.42f).roundToInt().coerceIn(10, 96)
-                    val c0 = Color.argb(aCore, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor))
-                    val c1 = Color.argb(aMid, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor))
-                    addBloomPaint.shader = RadialGradient(
-                        cx, cy, haloR,
-                        intArrayOf(c0, c1, Color.TRANSPARENT),
-                        floatArrayOf(0f, 0.52f, 1f),
-                        Shader.TileMode.CLAMP
-                    )
-                    canvas.drawCircle(cx, cy, haloR, addBloomPaint)
-                }
+                val baseColor = modColorsCache[idx]
+                val haloR = max(modW, modH) * (1.06f * glowFactor).coerceIn(0.68f, 1.58f)
+                val aCore = (rawLevel * 124f * glowFactor).roundToInt().coerceIn(22, 185)
+                val aMid = (aCore * 0.42f).roundToInt().coerceIn(10, 96)
+                val c0 = Color.argb(aCore, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor))
+                val c1 = Color.argb(aMid, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor))
+                addBloomPaint.shader = RadialGradient(
+                    cx, cy, haloR,
+                    intArrayOf(c0, c1, Color.TRANSPARENT),
+                    floatArrayOf(0f, 0.52f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                canvas.drawCircle(cx, cy, haloR, addBloomPaint)
             }
             addBloomPaint.shader = null
 
-            // 3) 다크 메탈릭 섀시 하우징 (HDR 깊은 옵시디언 바탕)
+            // 3) CNC 아노다이즈드 티타늄 섀시 + 미세 수직 헤어라인 브러시드 질감
+            rectF.set(barLeft, barTop, barRight, barBottom)
+            barClipPath.reset()
+            barClipPath.addRoundRect(rectF, radius, radius, Path.Direction.CW)
+
             housingPaint.shader = LinearGradient(
                 0f, barTop, 0f, barBottom,
-                intArrayOf(0xFF1A2436.toInt(), 0xFF070B13.toInt(), 0xFF030509.toInt()),
-                floatArrayOf(0f, 0.48f, 1f),
+                intArrayOf(0xFF283449.toInt(), 0xFF101622.toInt(), 0xFF060910.toInt(), 0xFF020408.toInt()),
+                floatArrayOf(0f, 0.22f, 0.62f, 1f),
                 Shader.TileMode.CLAMP
             )
-            rectF.set(barLeft, barTop, barRight, barBottom)
             canvas.drawRoundRect(rectF, radius, radius, housingPaint)
             housingPaint.shader = null
 
-            // 4) 두꺼운 유광 하우징 프레임 + 상단 42% 스페큘러 + 하단 그림자 + 7개 발광 격벽
+            canvas.save()
+            canvas.clipPath(barClipPath)
+            // 미세 수직 브러시드 메탈 스트라이에이션
+            brushedPaint.strokeWidth = (0.7f * d).coerceAtLeast(1f)
+            var bxLine = barLeft + 3f * d
+            var stripeIdx = 0
+            while (bxLine < barRight - 3f * d) {
+                brushedPaint.color = if (stripeIdx % 2 == 0) 0x0CFFFFFF else 0x0A000000
+                canvas.drawLine(bxLine, barTop, bxLine, barBottom, brushedPaint)
+                bxLine += 2.6f * d
+                stripeIdx++
+            }
+            // 상단 리세스 챔퍼 음영 트로프 (CNC 가공 깊이감)
+            housingPaint.shader = LinearGradient(
+                0f, barTop, 0f, barTop + 5f * d,
+                intArrayOf(0x66000000, Color.TRANSPARENT),
+                null,
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(barLeft, barTop + 1.2f * d, barRight, barTop + 5f * d, housingPaint)
+            housingPaint.shader = null
+            canvas.restore()
+
+            // 4) 두꺼운 유광 하우징 프레임 + 듀얼 CNC 상단 스페큘러 + 7개 발광 격벽 + 중앙 티타늄 브릿지(M4|M5)
             if (isFrameOn) {
-                val bezelW = (2.8f * d * glowFactor.coerceAtMost(1.22f)).coerceIn(2.0f * d, 3.8f * d)
+                val bezelW = (2.6f * d * glowFactor.coerceAtMost(1.22f)).coerceIn(2.0f * d, 3.6f * d)
                 rectF.set(barLeft + bezelW * 0.5f, barTop + bezelW * 0.5f, barRight - bezelW * 0.5f, barBottom - bezelW * 0.5f)
                 bezelPaint.strokeWidth = bezelW
                 bezelPaint.shader = LinearGradient(barLeft, 0f, barRight, 0f, fcL, fcR, Shader.TileMode.CLAMP)
                 canvas.drawRoundRect(rectF, radius, radius, bezelPaint)
                 bezelPaint.shader = null
 
-                // 프레임 상단 스페큘러 광택선 & 하단 다크 베벨선 (CSS inset highlight 1:1)
-                bezelTopSpecPaint.strokeWidth = (1.0f * d).coerceAtLeast(1f)
-                canvas.drawLine(barLeft + radius, barTop + 1.0f * d, barRight - radius, barTop + 1.0f * d, bezelTopSpecPaint)
+                // 중앙 수평 집중 사파이어 캐치라이트 (가장자리로 부드럽게 사라짐)
+                chamferCatchPaint.strokeWidth = (1.05f * d).coerceAtLeast(1f)
+                chamferCatchPaint.shader = LinearGradient(
+                    barLeft + radius, 0f, barRight - radius, 0f,
+                    intArrayOf(Color.TRANSPARENT, 0xCCFFFFFF.toInt(), 0xFFFFFFFF.toInt(), 0xCCFFFFFF.toInt(), Color.TRANSPARENT),
+                    floatArrayOf(0f, 0.25f, 0.5f, 0.75f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                canvas.drawLine(barLeft + radius, barTop + 0.9f * d, barRight - radius, barTop + 0.9f * d, chamferCatchPaint)
+                chamferCatchPaint.shader = null
+
                 bezelBotShadePaint.strokeWidth = (1.1f * d).coerceAtLeast(1f)
-                canvas.drawLine(barLeft + radius, barBottom - 1.0f * d, barRight - radius, barBottom - 1.0f * d, bezelBotShadePaint)
+                canvas.drawLine(barLeft + radius, barBottom - 0.9f * d, barRight - radius, barBottom - 0.9f * d, bezelBotShadePaint)
 
-                // 모듈 M1~M8 사이 두꺼운 발광 수직 격벽 7개
+                // 모듈 격벽 7개 (중앙 sep==3은 가공 티타늄 센터 브릿지)
                 for (sep in 0 until 7) {
-                    val sepX = barLeft + padX + (sep + 1) * modW + sep * gap + gap * 0.5f
-                    val sepBase = if (sep >= 4) fcR else fcL
-                    val glowAlpha = (115f * glowFactor).roundToInt().coerceIn(40, 175)
-                    addStrokeGlowPaint.strokeWidth = (3.8f * d).coerceAtLeast(2.5f)
-                    addStrokeGlowPaint.color = Color.argb(glowAlpha, Color.red(sepBase), Color.green(sepBase), Color.blue(sepBase))
-                    canvas.drawLine(sepX, barTop + 2.5f * d, sepX, barBottom - 2.5f * d, addStrokeGlowPaint)
+                    val leftEnd = modLeftAt(sep) + modW
+                    val rightStart = modLeftAt(sep + 1)
+                    val sepX = (leftEnd + rightStart) * 0.5f
+                    if (sep == 3) {
+                        val bw = (rightStart - leftEnd).coerceAtLeast(4f * d) * 0.78f
+                        bridgeFillPaint.shader = LinearGradient(
+                            sepX - bw * 0.5f, 0f, sepX + bw * 0.5f, 0f,
+                            intArrayOf(0xFF0A0F18.toInt(), 0xFF334155.toInt(), 0xFF0A0F18.toInt()),
+                            floatArrayOf(0f, 0.5f, 1f),
+                            Shader.TileMode.CLAMP
+                        )
+                        rectF.set(sepX - bw * 0.5f, barTop + 1.8f * d, sepX + bw * 0.5f, barBottom - 1.8f * d)
+                        canvas.drawRoundRect(rectF, 1.5f * d, 1.5f * d, bridgeFillPaint)
+                        bridgeFillPaint.shader = null
 
-                    septumPaint.strokeWidth = (1.7f * d).coerceAtLeast(1.4f)
-                    septumPaint.color = Color.argb(235, Color.red(sepBase), Color.green(sepBase), Color.blue(sepBase))
-                    canvas.drawLine(sepX, barTop + 2.2f * d, sepX, barBottom - 2.2f * d, septumPaint)
+                        // 센터 브릿지 중앙 백색 마이크로 핀 2점
+                        canvas.drawCircle(sepX, barTop + barH * 0.28f, 0.85f * d, boltPaint)
+                        canvas.drawCircle(sepX, barTop + barH * 0.72f, 0.85f * d, boltPaint)
+                    } else {
+                        val sepBase = if (sep >= 4) fcR else fcL
+                        val glowAlpha = (108f * glowFactor).roundToInt().coerceIn(36, 170)
+                        addStrokeGlowPaint.strokeWidth = (3.4f * d).coerceAtLeast(2.2f)
+                        addStrokeGlowPaint.color = Color.argb(glowAlpha, Color.red(sepBase), Color.green(sepBase), Color.blue(sepBase))
+                        canvas.drawLine(sepX, barTop + 2.5f * d, sepX, barBottom - 2.5f * d, addStrokeGlowPaint)
+
+                        septumPaint.strokeWidth = (1.5f * d).coerceAtLeast(1.2f)
+                        septumPaint.color = Color.argb(230, Color.red(sepBase), Color.green(sepBase), Color.blue(sepBase))
+                        canvas.drawLine(sepX, barTop + 2.2f * d, sepX, barBottom - 2.2f * d, septumPaint)
+                    }
                 }
             } else {
-                housingTopRimPaint.strokeWidth = (0.9f * d).coerceAtLeast(1f)
+                housingTopRimPaint.strokeWidth = (0.95f * d).coerceAtLeast(1f)
                 rectF.set(barLeft + 0.5f * d, barTop + 0.5f * d, barRight - 0.5f * d, barBottom - 0.5f * d)
                 canvas.drawRoundRect(rectF, radius, radius, housingTopRimPaint)
+
+                // 프레임 OFF 시에도 상단 사파이어 캐치라이트 유지
+                chamferCatchPaint.strokeWidth = (0.9f * d).coerceAtLeast(1f)
+                chamferCatchPaint.shader = LinearGradient(
+                    barLeft + radius, 0f, barRight - radius, 0f,
+                    intArrayOf(Color.TRANSPARENT, 0x66FFFFFF, Color.TRANSPARENT),
+                    null,
+                    Shader.TileMode.CLAMP
+                )
+                canvas.drawLine(barLeft + radius, barTop + 0.9f * d, barRight - radius, barTop + 0.9f * d, chamferCatchPaint)
+                chamferCatchPaint.shader = null
             }
 
-            // 모서리 육각 리벳 볼트 4개
-            val bOffX = barLeft + 3.6f * d
-            val bOffR = barRight - 3.6f * d
-            val bOffT = barTop + 3.6f * d
-            val bOffB = barBottom - 3.6f * d
-            val bRim = 1.65f * d
-            val bRad = 1.0f * d
+            // 모서리 카운터성크 톡스(Torx)/육각 패스너 4개 (홈 + 금속 플랜지 + 상단 반사)
+            val bOffX = barLeft + 4.1f * d
+            val bOffR = barRight - 4.1f * d
+            val bOffT = barTop + 3.9f * d
+            val bOffB = barBottom - 3.9f * d
+            val bWell = 2.15f * d
+            val bRad = 1.25f * d
+            boltRimPaint.strokeWidth = (0.7f * d).coerceAtLeast(0.8f)
+            boltSlotPaint.strokeWidth = (0.65f * d).coerceAtLeast(0.75f)
             for ((bx, by) in arrayOf(bOffX to bOffT, bOffR to bOffT, bOffX to bOffB, bOffR to bOffB)) {
-                canvas.drawCircle(bx, by, bRim, boltRimPaint)
+                canvas.drawCircle(bx, by, bWell, boltWellPaint)
+                canvas.drawCircle(bx, by, bWell, boltRimPaint)
                 canvas.drawCircle(bx, by, bRad, boltPaint)
+                canvas.drawLine(bx - bRad * 0.55f, by - bRad * 0.55f, bx + bRad * 0.55f, by + bRad * 0.55f, boltSlotPaint)
             }
 
-            // 5) HDR 고대비 M1~M8 광학 모듈 8개
+            // 5) HDR 고대비 M1~M8 광학 모듈 8개 + 프레넬 마이크로 홈 + 인접 모듈 물리적 빛 번짐
             for (idx in 0 until 8) {
-                val enabled = !isFrameOnly && ((config.opticalModuleMask shr idx) and 1) == 1
-                val left = barLeft + padX + idx * (modW + gap)
+                val enabled = modEnabledCache[idx]
+                val left = modLeftAt(idx)
                 modRect.set(left, barTop + padY, left + modW, barTop + padY + modH)
 
-                val baseColor = when (config.opticalCellFillMode) {
-                    "cycle" -> cycleColor(phase * 0.5f + idx * 0.12f)
-                    else -> moduleBaseColor(idx)
-                }
-                val rawLevel = if (enabled) (moduleIntensity(idx) * brightFactor).coerceIn(0.08f, 1.45f) else 0.04f
+                val baseColor = modColorsCache[idx]
+                val rawLevel = modRawCache[idx]
                 val levelClamped = rawLevel.coerceIn(0.04f, 1.0f)
 
                 // 깊은 옵시디언 소켓 베이스 (OFF 시 HDR 완전 암전 대비)
                 cellPaint.shader = null
-                cellPaint.color = 0xFF04060B.toInt()
+                cellPaint.color = 0xFF030509.toInt()
                 canvas.drawRoundRect(modRect, modRadius, modRadius, cellPaint)
 
-                // 네모칸 내부 발광 모드 (순수 고채도 원색 + 가산 중앙 핫스팟)
+                canvas.save()
+                stripePath.reset()
+                stripePath.addRoundRect(modRect, modRadius, modRadius, Path.Direction.CW)
+                canvas.clipPath(stripePath)
+
+                // 네모칸 내부 발광 모드 (색온도 전이 HDR 코어: 순백 → 고휘도 틴트 → 순수 고채도 원색 → 딥 옵시디언 림)
                 if (enabled && config.opticalCellFillMode != "border_only" && config.opticalCellFillMode != "off") {
-                    val topA = (levelClamped * 225f * glowFactor.coerceAtMost(1.22f)).roundToInt().coerceIn(18, 245)
-                    val botA = (topA * 0.62f).roundToInt().coerceIn(12, 195)
-                    val cTop = Color.argb(topA, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor))
-                    val cBot = Color.argb(botA, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor))
-                    cellPaint.shader = LinearGradient(modRect.left, modRect.top, modRect.left, modRect.bottom, cTop, cBot, Shader.TileMode.CLAMP)
-                    canvas.drawRoundRect(modRect, modRadius, modRadius, cellPaint)
+                    val hotCore = mixTowardWhite(baseColor, if (rawLevel > 0.65f) 0.42f else 0.14f)
+                    val topA = (levelClamped * 230f * glowFactor.coerceAtMost(1.22f)).roundToInt().coerceIn(20, 248)
+                    val botA = (topA * 0.66f).roundToInt().coerceIn(14, 200)
+                    cellPaint.shader = LinearGradient(
+                        modRect.left, modRect.top, modRect.left, modRect.bottom,
+                        intArrayOf(
+                            Color.argb(topA, Color.red(hotCore), Color.green(hotCore), Color.blue(hotCore)),
+                            Color.argb(topA, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor)),
+                            Color.argb(botA, (Color.red(baseColor) * 0.68f).roundToInt(), (Color.green(baseColor) * 0.68f).roundToInt(), (Color.blue(baseColor) * 0.68f).roundToInt())
+                        ),
+                        floatArrayOf(0f, 0.34f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                    canvas.drawRect(modRect, cellPaint)
                     cellPaint.shader = null
 
-                    // 내부 방사형 가산 핫스팟 (시뮬레이터 렌즈 깊이감)
                     if (rawLevel > 0.28f) {
-                        val spotR = max(modW, modH) * 0.68f
-                        val spotA = (levelClamped * 115f * glowFactor.coerceAtMost(1.3f)).roundToInt().coerceIn(15, 165)
+                        val spotR = max(modW, modH) * 0.72f
+                        val spotA = (levelClamped * 120f * glowFactor.coerceAtMost(1.3f)).roundToInt().coerceIn(16, 175)
                         addBloomPaint.shader = RadialGradient(
                             modRect.centerX(), modRect.centerY(), spotR,
                             intArrayOf(
                                 Color.argb(spotA, 255, 255, 255),
-                                Color.argb(spotA, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor)),
+                                Color.argb((spotA * 0.9f).roundToInt(), Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor)),
                                 Color.TRANSPARENT
                             ),
-                            floatArrayOf(0f, 0.36f, 1f),
+                            floatArrayOf(0f, 0.34f, 1f),
                             Shader.TileMode.CLAMP
                         )
-                        canvas.save()
-                        stripePath.reset()
-                        stripePath.addRoundRect(modRect, modRadius, modRadius, Path.Direction.CW)
-                        canvas.clipPath(stripePath)
                         canvas.drawCircle(modRect.centerX(), modRect.centerY(), spotR, addBloomPaint)
-                        canvas.restore()
                         addBloomPaint.shader = null
                     }
                 }
 
-                // 황색 자동 빗금 또는 4색 빗금 경고무늬 (LED 알갱이 아래에 배치하여 발광 유지)
+                // 인접 모듈 물리적 빛 번짐 (좌/우 이웃 모듈이 강하게 발광하면 안쪽 베벨 벽면에 반사광 형성)
+                if (idx > 0 && modEnabledCache[idx - 1] && modRawCache[idx - 1] > 0.45f) {
+                    val nbCol = modColorsCache[idx - 1]
+                    val bleedA = ((modRawCache[idx - 1] - 0.35f) * 95f * glowFactor.coerceAtMost(1.3f)).roundToInt().coerceIn(14, 115)
+                    bleedPaint.shader = LinearGradient(
+                        modRect.left, 0f, modRect.left + modW * 0.42f, 0f,
+                        Color.argb(bleedA, Color.red(nbCol), Color.green(nbCol), Color.blue(nbCol)),
+                        Color.TRANSPARENT,
+                        Shader.TileMode.CLAMP
+                    )
+                    canvas.drawRect(modRect.left, modRect.top, modRect.left + modW * 0.42f, modRect.bottom, bleedPaint)
+                    bleedPaint.shader = null
+                }
+                if (idx < 7 && modEnabledCache[idx + 1] && modRawCache[idx + 1] > 0.45f) {
+                    val nbCol = modColorsCache[idx + 1]
+                    val bleedA = ((modRawCache[idx + 1] - 0.35f) * 95f * glowFactor.coerceAtMost(1.3f)).roundToInt().coerceIn(14, 115)
+                    bleedPaint.shader = LinearGradient(
+                        modRect.right, 0f, modRect.right - modW * 0.42f, 0f,
+                        Color.argb(bleedA, Color.red(nbCol), Color.green(nbCol), Color.blue(nbCol)),
+                        Color.TRANSPARENT,
+                        Shader.TileMode.CLAMP
+                    )
+                    canvas.drawRect(modRect.right - modW * 0.42f, modRect.top, modRect.right, modRect.bottom, bleedPaint)
+                    bleedPaint.shader = null
+                }
+
+                // 황색 자동 빗금 또는 4색 빗금 경고무늬 (LED 알갱이 아래)
                 val showStripe = enabled && rawLevel > 0.22f &&
                     (config.opticalPreset == "four_hazard" || (config.opticalHazardStripe && isYellowColor(baseColor)))
                 if (showStripe) {
-                    canvas.save()
-                    stripePath.reset()
-                    stripePath.addRoundRect(modRect, modRadius, modRadius, Path.Direction.CW)
-                    canvas.clipPath(stripePath)
                     stripePaint.color = 0xB804060A.toInt()
                     stripePaint.strokeWidth = 2.0f * d
                     var sx = modRect.left - modH
@@ -4400,10 +4770,20 @@ object BannerSpecRenderer {
                         canvas.drawLine(sx, modRect.bottom, sx + modH * 0.72f, modRect.top, stripePaint)
                         sx += 5.0f * d
                     }
-                    canvas.restore()
                 }
 
-                // 4x3 원형 LED 알갱이 매트릭스 (깊은 반사컵 소켓 + 가산 코로나 + 고채도 돔 + 초정밀 백색 필라멘트)
+                // 수평 프레넬 광학 마이크로 리브 (실제 폴리카보네이트 렌즈 굴절 질감)
+                fresnelRibPaint.strokeWidth = (0.65f * d).coerceAtLeast(0.75f)
+                val ribCount = 5
+                for (r in 1 until ribCount) {
+                    val ry = modRect.top + (modH * r / ribCount)
+                    fresnelRibPaint.color = if (r == 1) 0x22FFFFFF else 0x10FFFFFF
+                    canvas.drawLine(modRect.left, ry, modRect.right, ry, fresnelRibPaint)
+                }
+
+                canvas.restore()
+
+                // 4x3 원형 LED 알갱이 매트릭스 (깊은 반사컵 소켓 + 가산 코로나 + 고채도 돔 + 백색 필라멘트)
                 val dotGain = when (config.opticalDotMatrix) {
                     "off" -> 0f
                     "subtle" -> 0.48f
@@ -4429,7 +4809,7 @@ object BannerSpecRenderer {
                 }
 
                 if (enabled && dotGain > 0f) {
-                    val coronaAlpha = (levelClamped * dotGain * 115f * glowFactor.coerceAtMost(1.35f)).roundToInt().coerceIn(12, 185)
+                    val coronaAlpha = (levelClamped * dotGain * 118f * glowFactor.coerceAtMost(1.35f)).roundToInt().coerceIn(12, 188)
                     dotCoronaPaint.color = Color.argb(
                         coronaAlpha,
                         Color.red(baseColor),
@@ -4443,8 +4823,8 @@ object BannerSpecRenderer {
                         Color.green(baseColor),
                         Color.blue(baseColor)
                     )
-                    val innerAlpha = ((rawLevel * dotGain * 140f).roundToInt()).coerceIn(0, 195)
-                    dotInnerHaloPaint.color = Color.argb(innerAlpha, 255, 240, 240)
+                    val innerAlpha = ((rawLevel * dotGain * 145f).roundToInt()).coerceIn(0, 200)
+                    dotInnerHaloPaint.color = Color.argb(innerAlpha, 255, 244, 244)
                     val coreAlpha = ((rawLevel * dotGain * 255f).roundToInt()).coerceIn(0, 255)
                     dotCorePaint.color = Color.argb(coreAlpha, 255, 255, 255)
 
@@ -4452,7 +4832,7 @@ object BannerSpecRenderer {
                         val cy = modRect.top + row * dotStepY
                         for (col in 1..4) {
                             val cx = modRect.left + col * dotStepX
-                            canvas.drawCircle(cx, cy, dotRadius * 1.78f, dotCoronaPaint)
+                            canvas.drawCircle(cx, cy, dotRadius * 1.80f, dotCoronaPaint)
                             canvas.drawCircle(cx, cy, dotRadius * 0.92f, dotPaint)
                             if (rawLevel > 0.30f && dotGain > 0.34f) {
                                 canvas.drawCircle(cx, cy, dotRadius * 0.56f, dotInnerHaloPaint)
@@ -4462,26 +4842,31 @@ object BannerSpecRenderer {
                     }
                 }
 
-                // 상단 볼록 폴리카보네이트 유리 렌즈 반사광 (Gloss Sweep)
+                // 상단 볼록 폴리카보네이트 유리 렌즈 반사광 (Gloss Sweep) + 안티글레어 내부 배플 림
                 canvas.save()
                 stripePath.reset()
                 stripePath.addRoundRect(modRect, modRadius, modRadius, Path.Direction.CW)
                 canvas.clipPath(stripePath)
                 glossPaint.shader = LinearGradient(
-                    0f, modRect.top, 0f, modRect.top + modH * 0.46f,
+                    0f, modRect.top, 0f, modRect.top + modH * 0.44f,
                     intArrayOf(
-                        if (enabled && rawLevel > 0.3f) 0x48FFFFFF.toInt() else 0x1EFFFFFF.toInt(),
+                        if (enabled && rawLevel > 0.3f) 0x52FFFFFF.toInt() else 0x22FFFFFF.toInt(),
                         0x10FFFFFF.toInt(),
                         Color.TRANSPARENT
                     ),
-                    floatArrayOf(0f, 0.5f, 1f),
+                    floatArrayOf(0f, 0.48f, 1f),
                     Shader.TileMode.CLAMP
                 )
-                canvas.drawRect(modRect.left, modRect.top, modRect.right, modRect.top + modH * 0.46f, glossPaint)
+                canvas.drawRect(modRect.left, modRect.top, modRect.right, modRect.top + modH * 0.44f, glossPaint)
                 canvas.restore()
                 glossPaint.shader = null
 
-                // 16종 광학 모듈 단색 경보 렌즈 (다크 실루엣 + ADD 후광 + 선명한 본체)
+                // 안티글레어 내부 딥 다크 배플 링 (모듈 우물 깊이감)
+                bafflePaint.strokeWidth = (1.1f * d).coerceAtLeast(1f)
+                rectF.set(modRect.left + 0.8f * d, modRect.top + 0.8f * d, modRect.right - 0.8f * d, modRect.bottom - 0.8f * d)
+                canvas.drawRoundRect(rectF, modRadius * 0.85f, modRadius * 0.85f, bafflePaint)
+
+                // 16종 광학 모듈 단색 경보 렌즈
                 val lensPulse = when (config.opticalLensStrobe) {
                     "indep" -> if (((phase * 10f).toInt() + idx) % 2 == 0) 1f else 0.2f
                     "breath" -> 0.35f + 0.65f * abs(sin(phase * 2.5f))
@@ -4533,7 +4918,7 @@ object BannerSpecRenderer {
                 val borderAlpha = when {
                     config.opticalCellFillMode == "border_only" && enabled -> (levelClamped * 255f).roundToInt().coerceIn(145, 255)
                     enabled && rawLevel > 0.30f -> 240
-                    else -> 58
+                    else -> 64
                 }
                 if (enabled && (config.opticalCellFillMode == "border_only" || rawLevel > 0.55f)) {
                     addStrokeGlowPaint.strokeWidth = (if (config.opticalCellFillMode == "border_only") 3.2f else 2.2f) * d
@@ -4543,7 +4928,7 @@ object BannerSpecRenderer {
                     )
                     canvas.drawRoundRect(modRect, modRadius, modRadius, addStrokeGlowPaint)
                 }
-                cellStrokePaint.strokeWidth = (if (config.opticalCellFillMode == "border_only") 1.7f else 1.05f) * d
+                cellStrokePaint.strokeWidth = (if (config.opticalCellFillMode == "border_only") 1.7f else 1.0f) * d
                 cellStrokePaint.color = Color.argb(
                     borderAlpha,
                     Color.red(if (enabled) baseColor else 0xFF334155.toInt()),
@@ -4553,35 +4938,47 @@ object BannerSpecRenderer {
                 canvas.drawRoundRect(modRect, modRadius, modRadius, cellStrokePaint)
             }
 
+            // 5-B) 전체 바 전면 사파이어 글래스 대각 반사 스윕 (실제 고급 광학 유리 질감)
+            if (!calm && !settled) {
+                canvas.save()
+                canvas.clipPath(barClipPath)
+                val sweepPos = (phase * 0.55f).mod(1.4f) - 0.2f
+                val sx = barLeft + barW * sweepPos
+                glossPaint.shader = LinearGradient(
+                    sx - barW * 0.14f, barTop, sx + barW * 0.08f, barBottom,
+                    intArrayOf(Color.TRANSPARENT, 0x16FFFFFF, 0x26FFFFFF, Color.TRANSPARENT),
+                    floatArrayOf(0f, 0.42f, 0.55f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(barLeft, barTop, barRight, barBottom, glossPaint)
+                canvas.restore()
+                glossPaint.shader = null
+            }
+
             // 6) 아나모픽 십자가 레이저 플레어 스파이크 (.qac-flare-h / .qac-flare-v — Unclipped ADD!)
             val flareGain = ((config.opticalGlowPct - 40) / 100f).coerceIn(0.35f, 1.45f) * (if (calm || settled) 0.40f else 1.0f)
             val isLocalizer = config.opticalPreset == "localizer" || config.opticalPattern == "localizer"
             for (idx in 0 until 8) {
-                val enabled = !isFrameOnly && ((config.opticalModuleMask shr idx) and 1) == 1
-                if (!enabled) continue
-                val left = barLeft + padX + idx * (modW + gap)
+                if (!modEnabledCache[idx]) continue
+                val rawLevel = modRawCache[idx]
+                if (rawLevel < 0.36f) continue
+                val left = modLeftAt(idx)
                 val cx = left + modW * 0.5f
                 val cy = barTop + padY + modH * 0.5f
-                val baseColor = when (config.opticalCellFillMode) {
-                    "cycle" -> cycleColor(phase * 0.5f + idx * 0.12f)
-                    else -> moduleBaseColor(idx)
-                }
-                val rawLevel = (moduleIntensity(idx) * brightFactor).coerceIn(0f, 1.45f)
-                if (rawLevel < 0.36f) continue
+                val baseColor = modColorsCache[idx]
 
                 val strength = ((rawLevel - 0.25f) * 1.15f * flareGain).coerceIn(0.18f, 1.25f)
                 val rC = Color.red(baseColor)
                 val gC = Color.green(baseColor)
                 val bC = Color.blue(baseColor)
-                val coreA = (strength * 235f).roundToInt().coerceIn(45, 255)
-                val beamA = (strength * 145f).roundToInt().coerceIn(28, 195)
+                val coreA = (strength * 238f).roundToInt().coerceIn(45, 255)
+                val beamA = (strength * 142f).roundToInt().coerceIn(28, 192)
                 val beamCol = Color.argb(beamA, rC, gC, bC)
                 val whiteCol = Color.argb(coreA, 255, 255, 255)
 
-                // 수평 레이저 스파이크 (.qac-flare-h) — 인접 모듈로 자연스럽게 침투
-                val hHalf = modW * (if (isLocalizer) 0.92f else 0.72f)
-                val hGlowThick = (if (isLocalizer) 3.8f else 2.8f) * d * strength.coerceIn(0.7f, 1.35f)
-                val hCoreThick = (if (isLocalizer) 1.55f else 1.2f) * d
+                val hHalf = modW * (if (isLocalizer) 0.94f else 0.74f)
+                val hGlowThick = (if (isLocalizer) 3.6f else 2.6f) * d * strength.coerceIn(0.7f, 1.35f)
+                val hCoreThick = (if (isLocalizer) 1.45f else 1.1f) * d
                 addFlarePaint.shader = LinearGradient(
                     cx - hHalf, cy, cx + hHalf, cy,
                     intArrayOf(Color.TRANSPARENT, beamCol, whiteCol, beamCol, Color.TRANSPARENT),
@@ -4593,10 +4990,9 @@ object BannerSpecRenderer {
                 flareRect.set(cx - hHalf * 0.78f, cy - hCoreThick, cx + hHalf * 0.78f, cy + hCoreThick)
                 canvas.drawOval(flareRect, addFlarePaint)
 
-                // 수직 레이저 스파이크 (.qac-flare-v) — 베젤 상하 바깥 헤드룸까지 뻗어 시뮬레이터와 1:1 입체감!
-                val vHalf = modH * (if (isLocalizer) 0.88f else 0.68f)
-                val vGlowThick = (if (isLocalizer) 3.2f else 2.3f) * d * strength.coerceIn(0.7f, 1.35f)
-                val vCoreThick = (if (isLocalizer) 1.4f else 1.05f) * d
+                val vHalf = modH * (if (isLocalizer) 0.90f else 0.70f)
+                val vGlowThick = (if (isLocalizer) 3.0f else 2.1f) * d * strength.coerceIn(0.7f, 1.35f)
+                val vCoreThick = (if (isLocalizer) 1.3f else 0.95f) * d
                 addFlarePaint.shader = LinearGradient(
                     cx, cy - vHalf, cx, cy + vHalf,
                     intArrayOf(Color.TRANSPARENT, beamCol, whiteCol, beamCol, Color.TRANSPARENT),
@@ -4609,14 +5005,13 @@ object BannerSpecRenderer {
                 canvas.drawOval(flareRect, addFlarePaint)
                 addFlarePaint.shader = null
 
-                // 중심 고휘도 스타버스트 플래시
                 if (rawLevel > 0.62f) {
-                    val burstR = min(modW, modH) * (0.34f * strength.coerceIn(0.7f, 1.25f))
+                    val burstR = min(modW, modH) * (0.32f * strength.coerceIn(0.7f, 1.25f))
                     addBloomPaint.shader = RadialGradient(
                         cx, cy, burstR,
                         intArrayOf(
                             Color.argb((strength * 215f).roundToInt().coerceIn(60, 245), 255, 255, 255),
-                            Color.argb((strength * 120f).roundToInt().coerceIn(30, 175), rC, gC, bC),
+                            Color.argb((strength * 118f).roundToInt().coerceIn(30, 175), rC, gC, bC),
                             Color.TRANSPARENT
                         ),
                         floatArrayOf(0f, 0.35f, 1f),
@@ -4625,11 +5020,10 @@ object BannerSpecRenderer {
                     canvas.drawCircle(cx, cy, burstR, addBloomPaint)
                     addBloomPaint.shader = null
 
-                    // 렌즈 상단 코너 초정밀 별빛 글린트 (카메라 광학 하이라이트)
                     val gx = cx + modW * 0.24f
                     val gy = cy - modH * 0.24f
                     val gs = (2.6f * d * strength).coerceIn(1.8f * d, 4.2f * d)
-                    glintPaint.strokeWidth = (0.95f * d).coerceAtLeast(1f)
+                    glintPaint.strokeWidth = (0.9f * d).coerceAtLeast(1f)
                     glintPaint.color = Color.argb((strength * 210f).roundToInt().coerceIn(60, 235), 255, 255, 255)
                     canvas.drawLine(gx - gs, gy, gx + gs, gy, glintPaint)
                     canvas.drawLine(gx, gy - gs, gx, gy + gs, glintPaint)
@@ -4689,12 +5083,28 @@ object BannerSpecRenderer {
         private var phase = 0f
         private var settled = calm
         private val path = Path()
+        private val axisPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0x26CBD5E1
+            strokeWidth = 1f
+        }
+        private val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0x45FF4A5C
+            strokeWidth = 1.2f
+        }
         private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            color = 0x55FF2A3D.toInt()
+            color = 0x62FF2A3D
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
         }
         private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        private val corePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = 0xB8FFFFFF.toInt()
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
         }
@@ -4715,33 +5125,51 @@ object BannerSpecRenderer {
             val h = height.toFloat()
             if (w <= 8f || h <= 4f) return
             val d = resources.displayMetrics.density
-            val amp = if (settled) h * 0.06f else h * 0.36f
+            val amp = if (settled) h * 0.06f else h * 0.37f
             val midY = h / 2f
             val cyc = 5.5f
             val sp = phase * Math.PI.toFloat() * 4f
 
+            // 미세 기준선(0dB) 점선 가이드
+            axisPaint.strokeWidth = (0.7f * d).coerceAtLeast(1f)
+            var gx = 0f
+            while (gx < w) {
+                canvas.drawLine(gx, midY, (gx + 3f * d).coerceAtMost(w), midY, axisPaint)
+                gx += 6f * d
+            }
+
             path.reset()
-            val steps = 36
+            val steps = 40
+            tickPaint.strokeWidth = (0.9f * d).coerceAtLeast(1f)
             for (i in 0..steps) {
                 val frac = i.toFloat() / steps.toFloat()
                 val x = frac * w
                 val wave = tanh(2.4f * sin(frac * cyc * 6.283f + sp))
                 val y = midY - wave * amp
                 if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                if (!settled && i % 4 == 0) {
+                    canvas.drawLine(x, midY, x, midY - wave * amp * 0.55f, tickPaint)
+                }
             }
 
             if (!settled) {
                 glowPaint.strokeWidth = 3.8f * d
                 canvas.drawPath(path, glowPaint)
             }
-            strokePaint.color = if (settled) 0xFF552028.toInt() else 0xFFFF4A5C.toInt()
-            strokePaint.strokeWidth = 1.6f * d
+            strokePaint.color = if (settled) 0xFF552028.toInt() else 0xFFFF3B50.toInt()
+            strokePaint.strokeWidth = 1.65f * d
             canvas.drawPath(path, strokePaint)
+
+            if (!settled) {
+                corePaint.strokeWidth = (0.65f * d).coerceAtLeast(0.8f)
+                canvas.drawPath(path, corePaint)
+            }
         }
     }
 
     /**
-     * 잠금화면(ScreenOffAlertActivity) 전술 경보 카드용 챔퍼 + 스캔라인 + 앰버 코너 브래킷 + 회전 보더 드로어블
+     * 잠금화면(ScreenOffAlertActivity) 전술 경보 카드용 플래그십 v2.4.0 드로어블
+     * (브러시드 옵시디언 + 사파이어 상단 캐치라이트 + 크로노그래프 눈금 + 리벳 코너 브래킷 + 슬림 머시닝 해저드 띠)
      */
     internal class TacticalLockScreenCardDrawable(
         private val density: Float,
@@ -4752,20 +5180,37 @@ object BannerSpecRenderer {
     ) : Drawable() {
         private var phase = 0f
         private val path = Path()
+        private val innerPath = Path()
         private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val scanPaint = Paint().apply {
-            color = 0x0CFFFFFF
-            strokeWidth = (1f * density).coerceAtLeast(1f)
+            color = 0x09FFFFFF
+            strokeWidth = (0.8f * density).coerceAtLeast(1f)
+        }
+        private val tickPaint = Paint().apply {
+            color = 0x2EFFFFFF
+            strokeWidth = (0.8f * density).coerceAtLeast(1f)
+        }
+        private val catchPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = (1.15f * density).coerceAtLeast(1f)
         }
         private val bracketPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = (2.2f * density).coerceAtLeast(2.2f)
-            color = 0xE6FFC22E.toInt()
+            strokeWidth = (1.6f * density).coerceAtLeast(1.6f)
             strokeCap = Paint.Cap.SQUARE
+        }
+        private val rivetPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = 0xE6FFE59E.toInt()
+        }
+        private val innerRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = 0x26FFFFFF
+            strokeWidth = (0.9f * density).coerceAtLeast(1f)
         }
         private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = (2.6f * density).coerceAtLeast(3f)
+            strokeWidth = (2.4f * density).coerceAtLeast(2.8f)
         }
         private val hazardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         private val rotMatrix = Matrix()
@@ -4776,63 +5221,101 @@ object BannerSpecRenderer {
             invalidateSelf()
         }
 
+        private fun buildChamferPath(target: Path, w: Float, h: Float, ch: Float, ins: Float) {
+            target.reset()
+            target.moveTo(ch + ins * 0.4f, ins)
+            target.lineTo(w - ins, ins)
+            target.lineTo(w - ins, h - ch - ins * 0.4f)
+            target.lineTo(w - ch - ins * 0.4f, h - ins)
+            target.lineTo(ins, h - ins)
+            target.lineTo(ins, ch + ins * 0.4f)
+            target.close()
+        }
+
         override fun draw(canvas: Canvas) {
             val w = bounds.width().toFloat()
             val h = bounds.height().toFloat()
             if (w <= 0f || h <= 0f) return
             val ch = (chamferDp * density).coerceAtMost(min(w, h) * 0.2f)
 
-            path.reset()
-            path.moveTo(ch, 0f)
-            path.lineTo(w, 0f)
-            path.lineTo(w, h - ch)
-            path.lineTo(w - ch, h)
-            path.lineTo(0f, h)
-            path.lineTo(0f, ch)
-            path.close()
+            buildChamferPath(path, w, h, ch, 0f)
 
             canvas.save()
             canvas.clipPath(path)
 
+            // 1) 다층 옵시디언-크림슨 유리 섀시 그라데이션
             fillPaint.shader = RadialGradient(
-                w * 0.5f, 0f, maxOf(w, h) * 0.92f,
-                radialTopColor, 0xFF05070E.toInt(), Shader.TileMode.CLAMP
+                w * 0.5f, 0f, maxOf(w, h) * 0.94f,
+                radialTopColor, 0xFF04060C.toInt(), Shader.TileMode.CLAMP
             )
             canvas.drawRect(0f, 0f, w, h, fillPaint)
+            fillPaint.shader = null
 
-            // 수평 CRT 스캔라인 질감
-            val step = (3f * density).coerceAtLeast(2.5f)
+            // 2) 초미세 브러시드 카본/스캔라인 텍스처
+            val step = (3.5f * density).coerceAtLeast(3f)
             var sy = 0f
             while (sy < h) {
                 canvas.drawLine(0f, sy, w, sy, scanPaint)
                 sy += step
             }
 
-            // 하단 5dp 해저드 경고 띠
-            val tapeH = 5f * density
-            val stripeW = 12f * density
+            // 3) 상단 사파이어 글래스 수평 캐치라이트 (중앙 밝음 → 양 끝 페이드)
+            catchPaint.shader = LinearGradient(
+                ch, 0f, w - ch, 0f,
+                intArrayOf(Color.TRANSPARENT, 0x66FFFFFF, 0xCCFFFFFF.toInt(), 0x66FFFFFF, Color.TRANSPARENT),
+                floatArrayOf(0f, 0.22f, 0.5f, 0.78f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawLine(ch, 1.4f * density, w - 4f * density, 1.4f * density, catchPaint)
+            catchPaint.shader = null
+
+            // 4) 크로노그래프 마이크로 레인지파인더 눈금 (상단·하단 엣지)
+            val tickStep = 9f * density
+            var tx = ch + 12f * density
+            var ti = 0
+            while (tx < w - ch - 12f * density) {
+                val th = if (ti % 5 == 0) 4.2f * density else 2.2f * density
+                tickPaint.color = if (ti % 5 == 0) 0x45FFFFFF else 0x1EFFFFFF
+                canvas.drawLine(tx, 3.2f * density, tx, 3.2f * density + th, tickPaint)
+                canvas.drawLine(tx, h - 7.5f * density - th, tx, h - 7.5f * density, tickPaint)
+                tx += tickStep
+                ti++
+            }
+
+            // 5) 하단 슬림 머시닝 해저드 바 (4dp + 상단 글래스 림)
+            val tapeH = 4f * density
+            val stripeW = 11f * density
             val shift = if (calm) 0f else (phase * stripeW * 2f)
-            hazardPaint.color = 0xFF140C00.toInt()
+            hazardPaint.color = 0xFF0E0B07.toInt()
             canvas.drawRect(0f, h - tapeH, w, h, hazardPaint)
-            hazardPaint.color = accentColor
+            hazardPaint.color = Color.argb(215, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
             var x = -stripeW * 2f + shift
             while (x < w + stripeW * 2f) {
                 val sp = Path().apply {
                     moveTo(x, h)
-                    lineTo(x + stripeW * 0.52f, h)
-                    lineTo(x + stripeW * 0.52f + tapeH, h - tapeH)
+                    lineTo(x + stripeW * 0.46f, h)
+                    lineTo(x + stripeW * 0.46f + tapeH, h - tapeH)
                     lineTo(x + tapeH, h - tapeH)
                     close()
                 }
                 canvas.drawPath(sp, hazardPaint)
                 x += stripeW
             }
+            catchPaint.shader = null
+            catchPaint.color = 0x44FFFFFF
+            canvas.drawLine(0f, h - tapeH, w, h - tapeH, catchPaint)
 
-            // 4개 코너 L-브래킷
-            val brLen = 14f * density
-            val bx = 7f * density
-            val bt = 7f * density
-            val bb = h - 12f * density
+            // 6) 4개 머시닝 메탈릭 L-브래킷 + 코너 마이크로 리벳
+            bracketPaint.shader = LinearGradient(
+                0f, 0f, w, h,
+                intArrayOf(0xE6FFE59E.toInt(), 0xE6FFC22E.toInt(), 0xE6D99A14.toInt()),
+                null,
+                Shader.TileMode.CLAMP
+            )
+            val brLen = 13f * density
+            val bx = 6.5f * density
+            val bt = 6.5f * density
+            val bb = h - 10.5f * density
             canvas.drawLine(bx, bt, bx + brLen, bt, bracketPaint)
             canvas.drawLine(bx, bt, bx, bt + brLen, bracketPaint)
             canvas.drawLine(w - bx, bt, w - bx - brLen, bt, bracketPaint)
@@ -4841,10 +5324,20 @@ object BannerSpecRenderer {
             canvas.drawLine(bx, bb, bx, bb - brLen, bracketPaint)
             canvas.drawLine(w - bx, bb, w - bx - brLen, bb, bracketPaint)
             canvas.drawLine(w - bx, bb, w - bx, bb - brLen, bracketPaint)
+            bracketPaint.shader = null
+
+            val rRad = 1.15f * density
+            canvas.drawCircle(bx + 2.5f * density, bt + 2.5f * density, rRad, rivetPaint)
+            canvas.drawCircle(w - bx - 2.5f * density, bt + 2.5f * density, rRad, rivetPaint)
+            canvas.drawCircle(bx + 2.5f * density, bb - 2.5f * density, rRad, rivetPaint)
+            canvas.drawCircle(w - bx - 2.5f * density, bb - 2.5f * density, rRad, rivetPaint)
 
             canvas.restore()
 
-            // 회전 코닉 네온 테두리
+            // 7) 이중 머시닝 베벨 테두리 (내부 얇은 글래스 림 + 외곽 회전 코닉 레이저 보더)
+            buildChamferPath(innerPath, w, h, ch, 3.2f * density)
+            canvas.drawPath(innerPath, innerRimPaint)
+
             if (calm) {
                 borderPaint.shader = null
                 borderPaint.color = accentColor

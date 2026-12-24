@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/rootScreenOffAmbient"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#03050B"
+    android:background="#020409"
     android:clipChildren="false"
     android:clipToPadding="false"
     android:padding="16dp">
@@ -57,7 +58,7 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- 메인 잠금화면 전술 경보 카드 (챔퍼 + CRT 스캔라인 + 앰버 코너 브래킷 + 회전 코닉 보더) -->
+        <!-- 메인 잠금화면 전술 경보 카드 (챔퍼 + 브러시드 옵시디언 + 사파이어 캐치라이트 + 크로노그래프 눈금 + 리벳 브래킷) -->
         <LinearLayout
             android:id="@+id/cardScreenOffHud"
             android:layout_width="match_parent"
@@ -67,7 +68,7 @@
             android:clipToPadding="false"
             android:orientation="vertical"
             android:paddingHorizontal="16dp"
-            android:paddingTop="12dp"
+            android:paddingTop="13dp"
             android:paddingBottom="18dp">
 
             <!-- 상단 실시간 카운트다운 프로그레스 바 -->
@@ -105,12 +106,12 @@
                     android:id="@+id/tvCategoryBadge"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:letterSpacing="0.04"
+                    android:letterSpacing="0.06"
                     android:paddingHorizontal="10dp"
                     android:paddingVertical="4dp"
                     android:text="긴급 오더"
                     android:textColor="#FF3B4E"
-                    android:textSize="11.5sp"
+                    android:textSize="11sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -119,9 +120,10 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
                     android:fontFamily="monospace"
+                    android:letterSpacing="0.04"
                     android:text="신뢰도 96%"
                     android:textColor="#CBD5E1"
-                    android:textSize="11.5sp"
+                    android:textSize="11sp"
                     android:textStyle="bold" />
 
                 <View
@@ -134,13 +136,21 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:fontFamily="monospace"
+                    android:letterSpacing="0.04"
                     android:text="60초 후 자동 닫힘"
                     android:textColor="#FFC22E"
-                    android:textSize="11sp"
+                    android:textSize="10.8sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
-            <!-- 대형 발광 단가 표시 -->
+            <View
+                android:id="@+id/dividerPriceTop"
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="12dp"
+                android:background="#28FFFFFF" />
+
+            <!-- 대형 메탈릭 발광 단가 표시 -->
             <TextView
                 android:id="@+id/tvPriceWon"
                 android:layout_width="match_parent"
@@ -149,10 +159,10 @@
                 android:fontFamily="sans-serif-condensed"
                 android:gravity="center"
                 android:includeFontPadding="false"
-                android:letterSpacing="0.01"
+                android:letterSpacing="-0.015"
                 android:text="8,700원"
                 android:textColor="#FFFFFF"
-                android:textSize="46sp"
+                android:textSize="48sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -161,11 +171,18 @@
                 android:layout_marginTop="6dp"
                 android:fontFamily="monospace"
                 android:gravity="center"
-                android:letterSpacing="0.03"
-                android:text="PRIORITY WAKE · AOD 화면 꺼짐 감지 즉시 점등됨"
+                android:letterSpacing="0.07"
+                android:text="PRIORITY WAKE · AOD 화면 꺼짐 감지 즉시 점등"
                 android:textColor="#94A3B8"
-                android:textSize="10.5sp"
+                android:textSize="10sp"
                 android:textStyle="bold" />
+
+            <View
+                android:id="@+id/dividerPriceBottom"
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="12dp"
+                android:background="#28FFFFFF" />
 
             <!-- 자동 수락 성공 알림 배너 -->
             <TextView

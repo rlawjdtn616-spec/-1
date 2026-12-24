@@ -57,7 +57,7 @@
                         android:background="@drawable/bg_version_badge"
                         android:paddingHorizontal="10dp"
                         android:paddingVertical="4dp"
-                        android:text="v2.3.0"
+                        android:text="v2.4.0"
                         android:textColor="@color/qc_header_accent"
                         android:textSize="12sp"
                         android:textStyle="bold" />
@@ -69,7 +69,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:lineSpacingExtra="2dp"
-                    android:text="v2.3.0 기록: 시뮬레이터 1:1 고급 전술 UI(16종 벡터 컷아웃·미러링·4상 삼각 섬광·앰버 브래킷·회전 프레넬 코너 비콘·스캔라인·드롭 글로우·크로매틱 적색경보·사선 칩·잠금화면 전술 HUD)"
+                    android:text="v2.4.0 기록: 플래그십 콕핏 UI(브러시드 티타늄 광학바·M4|M5 브릿지·Torx 패스너·프레넬 리브·빛 번짐·사파이어 스윕·크로노그래프 눈금·리벳 브래킷·메탈릭 단가 시어·OLED 잠금화면 HUD)"
                     android:textColor="#BAE6FD"
                     android:textSize="12sp" />
 
