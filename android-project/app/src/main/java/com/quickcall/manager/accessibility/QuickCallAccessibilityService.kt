@@ -141,6 +141,7 @@ class QuickCallAccessibilityService : AccessibilityService() {
 
     private var overlayView: View? = null
     private var topHudAndAlertRoot: LinearLayout? = null
+    private var topHudLayoutParams: WindowManager.LayoutParams? = null
     private var hudSlotContainer: LinearLayout? = null
     private var bannerStackContainer: LinearLayout? = null
     private var statusBarHudView: View? = null
@@ -2419,6 +2420,7 @@ class QuickCallAccessibilityService : AccessibilityService() {
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED,
@@ -2435,11 +2437,53 @@ class QuickCallAccessibilityService : AccessibilityService() {
         return try {
             windowManager?.addView(stack, params)
             topHudAndAlertRoot = stack
+            topHudLayoutParams = params
             hudSlotContainer = hudSlot
             bannerStackContainer = bannerSlot
             true
         } catch (_: Exception) {
             false
+        }
+    }
+
+    /**
+     * 알림보다 자동터치(및 실제 화면 터치)가 항상 최우선.
+     * - 소액(MICRO), 확인(CONFIRM), 불확실(UNVERIFIED) 배너는 무조건 FLAG_NOT_TOUCHABLE (100% 터치 통과)
+     * - 자동터치 세션 진행 중이거나 제스처 실행 직전에는 긴급(URGENT) 배너·캐러셀까지 즉시 터치 통과로 전환
+     */
+    private fun syncTopHudTouchability(forcePassThrough: Boolean = false) {
+        val root = topHudAndAlertRoot ?: return
+        val params = topHudLayoutParams ?: return
+        val applyBlock = {
+            val uiState = QuickCallStateRepository.uiState.value
+            val hasUrgent = activeSpecBanners.any { it.data.kind == BannerSpecRenderer.BannerKind.URGENT }
+            val distinctOrders = activeSpecBanners.map { it.data.orderId.ifBlank { it.data.id } }.toSet().size
+            val hasCarousel = distinctOrders >= 2 && hasUrgent
+            val hasExpandedHud = hudSlotContainer?.visibility == View.VISIBLE &&
+                uiState.autoTouchBannerMode == AutoTouchBannerMode.EXPANDED
+            val autoTouchActive = activeAutoTouchSession != null || isTapGestureInFlight
+
+            val shouldPassThrough = forcePassThrough ||
+                autoTouchActive ||
+                (!hasUrgent && !hasCarousel && !hasExpandedHud)
+
+            val desiredFlags = if (shouldPassThrough) {
+                params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            } else {
+                params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+            }
+            if (desiredFlags != params.flags) {
+                params.flags = desiredFlags
+                try {
+                    windowManager?.updateViewLayout(root, params)
+                } catch (_: Exception) {
+                }
+            }
+        }
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            applyBlock()
+        } else {
+            mainHandler.post { applyBlock() }
         }
     }
 
@@ -2605,7 +2649,8 @@ class QuickCallAccessibilityService : AccessibilityService() {
             }
         }
         topHudAndAlertRoot?.visibility =
-            if ((hudVisible || activeSpecBanners.isNotEmpty()) && introOverlayView == null) View.VISIBLE else View.GONE
+            if (hudVisible || activeSpecBanners.isNotEmpty()) View.VISIBLE else View.GONE
+        syncTopHudTouchability()
     }
 
     fun showSpecBanner(
@@ -2711,7 +2756,7 @@ class QuickCallAccessibilityService : AccessibilityService() {
                 context = this,
                 data = data,
                 urgentConfig = urgentCfg,
-                onTapDismiss = dismissAction
+                onTapDismiss = if (isUrgent) dismissAction else null
             )
 
             val settleRunnable = if (isUrgent) {
@@ -2777,11 +2822,10 @@ class QuickCallAccessibilityService : AccessibilityService() {
             windowManager?.addView(view, params)
             introOverlayView = view
             introOverlayCleanup = cleanup
-            topHudAndAlertRoot?.visibility = View.GONE
-            hideStatusBarHudOverlay()
+            syncTopHudTouchability()
             val removeRun = Runnable { removeIntroOverlay() }
             introRemoveRunnable = removeRun
-            mainHandler.postDelayed(removeRun, if (style == UrgentAlertStyle.RED_ALERT_CARD) 1_250L else 1_150L)
+            mainHandler.postDelayed(removeRun, if (style == UrgentAlertStyle.RED_ALERT_CARD) 900L else 850L)
         } catch (_: Exception) {
             cleanup()
         }
@@ -3232,6 +3276,7 @@ class QuickCallAccessibilityService : AccessibilityService() {
                 }
             }
             topHudAndAlertRoot = null
+            topHudLayoutParams = null
             hudSlotContainer = null
             bannerStackContainer = null
             tapCircleView = null
@@ -3398,6 +3443,11 @@ class QuickCallAccessibilityService : AccessibilityService() {
         val path = Path().apply { moveTo(tapPoint.x, tapPoint.y) }
         val stroke = GestureDescription.StrokeDescription(path, 0L, durationMs)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
+
+        // 최우선 원칙: 자동터치 제스처 발사 직전 모든 오버레이 배너를 즉시 터치 통과로 전환
+        if (isAutoTouch) {
+            syncTopHudTouchability(forcePassThrough = true)
+        }
 
         val actionPrefix = if (isAutoTouch) "오더카드 자동 터치" else "좌표"
         val acceptedBySystem = dispatchGesture(

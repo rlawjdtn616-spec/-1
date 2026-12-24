@@ -1419,75 +1419,13 @@ export const UrgentFullscreenOverlays: React.FC<{
         </div>
       )}
 
-      {/* 가격 위치 이중 위상 섬광 */}
-      {options.flashLevel !== 'off' && <div className="qac-flash" aria-hidden="true" />}
-
-      {/* 충격파 링 */}
-      {!calm && !settling && (
-        <div key={`rings-${triggerKey}`} className="qac-rings" aria-hidden="true">
-          <i />
-          <i />
-          <i />
-        </div>
-      )}
-
-      {/* 전체화면 인트로 컷인 */}
+      {/* 화면 가리는 경고색·섬광 완전 제거 — 최외곽 슬림 화면띠(qac-rim)만 표시 */}
       {showIntro && options.introEnabled && !calm && (
         options.style === 'PREMIUM_HUD' ? (
-          <div key={`boot-p-${triggerKey}`} className="qac-boot" aria-hidden="true">
-            <div className="qac-hz-line" />
-            <svg
-              className="qac-ret w-[136px] h-[136px]"
-              viewBox="0 0 200 200"
-              fill="none"
-              stroke="#ff2a3d"
-            >
-              <g className="qac-o" strokeWidth="3" strokeDasharray="26 12">
-                <circle cx="100" cy="100" r="92" />
-              </g>
-              <g className="qac-i" stroke="#ffb020" strokeWidth="1.5" strokeDasharray="3 9">
-                <circle cx="100" cy="100" r="72" />
-              </g>
-              <circle cx="100" cy="100" r="52" strokeWidth="1.5" stroke="rgba(255,255,255,0.4)" />
-              <path d="M100 4v34M100 162v34M4 100h34M162 100h34" stroke="#fff" strokeWidth="2" />
-              <path
-                d="M100 66l32 56H68z"
-                stroke="#fff"
-                strokeWidth="3"
-                fill="rgba(255,42,61,0.34)"
-              />
-              <path d="M100 85v18M100 111v4" stroke="#fff" strokeWidth="5" strokeLinecap="round" />
-            </svg>
-            <div
-              className="font-hud-num text-[21px] font-bold tracking-[0.14em] text-white min-h-[28px] text-center"
-              style={{ textShadow: '0 0 16px #ff2a3d' }}
-            >
-              <DecodeText text="긴급 오더 감지" durationMs={920} triggerKey={triggerKey} />
-            </div>
-            <div className="text-[10px] font-bold tracking-[0.18em] text-[#ff8a95]">
-              PRIORITY ALPHA · 긴급 퀵 오더 수신
-            </div>
-            {priceWon && priceWon > 0 && (
-              <div
-                className="font-hud-num text-[24px] font-bold text-white leading-tight mt-0.5"
-                style={{ textShadow: '0 0 12px #ff2a3d' }}
-              >
-                {priceWon.toLocaleString('ko-KR')}
-                <em className="not-italic text-[13px] ml-0.5">원</em>
-              </div>
-            )}
-          </div>
+          <div key={`boot-p-${triggerKey}`} className="qac-boot" aria-hidden="true" />
         ) : (
           <div key={`boot-r-${triggerKey}`} className="qc-boot-red" aria-hidden="true">
             <div className="qc-hazard-bar w-full" />
-            <span className="font-black tracking-[0.28em] text-[#ff9aa3] text-[12px] my-2">적색 경보</span>
-            <strong
-              className="text-[56px] font-black leading-none text-[#ff2d46]"
-              style={{ textShadow: '0 0 28px #ff2d46, 3px 0 #38e1ff' }}
-            >
-              긴급
-            </strong>
-            <span className="font-black tracking-[0.22em] text-white text-[12px] my-2">고단가 오더 포착</span>
             <div className="qc-hazard-bar w-full" />
           </div>
         )
@@ -1690,18 +1628,22 @@ export const PremiumUrgentBannerCard: React.FC<{
             {/* 8모듈 광학 LED 라이트 바 자리 확보 스페이서 */}
             <div className={isNarrow ? 'h-[50px]' : 'h-[58px]'} aria-hidden="true" />
 
-            {/* 상단 헤드라인 + 경과 타이머 */}
-            <div className="relative flex items-center justify-center px-3">
-              <span className={`qac-hl ${isNarrow ? 'text-[11.5px]' : 'text-[13px]'}`}>
+            {/* 럭셔리 인스트루먼트 헤더 */}
+            <div className="relative flex items-center justify-between px-2.5 pt-0.5">
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="w-[5.5px] h-[5.5px] rounded-full bg-[#ff3b50] animate-pulse" />
+                <span className="text-[9.5px] font-bold tracking-[0.14em] text-[#ff6b7a]">LIVE</span>
+              </div>
+              <span className={`font-semibold tracking-[0.04em] text-[#f1f5f9] truncate px-2 ${isNarrow ? 'text-[11px]' : 'text-[12px]'}`}>
                 긴급 오더 · 즉시 확인{isReAlert ? ' (재알림)' : ''}
               </span>
-              <span className="font-hud-num text-[10.5px] text-[#cbd5e1] absolute right-2 tabular-nums">
+              <span className="font-hud-num text-[10px] text-[#94a3b8] tabular-nums shrink-0">
                 {formatMmSs(elapsedSec)}
               </span>
             </div>
 
-            {/* 중앙 단가 (흰색 ↔ 적색 고휘도 교차 섬광 + 오도미터 롤링) */}
-            <div className="qac-core text-center my-1.5">
+            {/* 중앙 히어로 단가 + 프로스티드 옵시디언 캡슐 */}
+            <div className="qac-core text-center my-2">
               <div className="relative z-10 flex flex-col items-center">
                 <div
                   className="qac-price-pulse font-hud-num inline-flex items-baseline justify-center font-bold leading-none"
@@ -1710,7 +1652,7 @@ export const PremiumUrgentBannerCard: React.FC<{
                   {priceWon !== null && priceWon > 0 ? (
                     <>
                       <RollingOdometer value={priceWon} calm={calm} triggerKey={triggerKey} />
-                      <em className="not-italic ml-1" style={{ fontSize: `${wonFontPx}px` }}>
+                      <em className="not-italic ml-1 font-medium text-[#dce3ee]" style={{ fontSize: `${wonFontPx}px` }}>
                         원
                       </em>
                     </>
@@ -1719,8 +1661,8 @@ export const PremiumUrgentBannerCard: React.FC<{
                   )}
                 </div>
                 <div
-                  className={`mt-1.5 inline-block px-2.5 py-0.5 bg-black/75 border border-[#ff2a3d]/55 font-bold text-[#ffe8eb] tracking-[0.04em] leading-snug text-center break-keep ${
-                    isNarrow ? 'text-[11.5px]' : 'text-[13px]'
+                  className={`mt-2 inline-block px-3 py-1 rounded-full bg-[#0e1420]/80 border border-white/25 font-semibold text-[#e8eef7] tracking-[0.04em] leading-snug text-center break-keep ${
+                    isNarrow ? 'text-[11px]' : 'text-[12px]'
                   }`}
                 >
                   {typeCargoLine}
@@ -2018,8 +1960,8 @@ export const RedAlertBreakingCard: React.FC<{
               </b>
             </div>
 
-            <div className="flex items-center bg-white text-[#0a0a0a] font-black text-[11.5px] overflow-hidden whitespace-nowrap">
-              <b className="bg-[#ff2d46] text-white px-2 py-1 relative z-10 shrink-0">속보</b>
+            <div className="flex items-center bg-[#14090d] text-[#f1e5e8] font-semibold text-[11px] overflow-hidden whitespace-nowrap border-t border-white/10">
+              <b className="bg-[#c81e32] text-white px-2.5 py-1 relative z-10 shrink-0 tracking-[0.08em]">속보</b>
               <div className="overflow-hidden flex-1">
                 <p className="qc-news-track py-1">
                   {typeCargoLine} {priceWon ? `${priceWon.toLocaleString('ko-KR')}원` : ''} 오더 포착 ({metaText}).

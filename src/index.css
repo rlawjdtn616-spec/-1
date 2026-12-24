@@ -388,20 +388,18 @@
   position: absolute;
   inset: 0;
   z-index: 45;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  text-align: center;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
   pointer-events: none;
-  background: rgba(28, 2, 7, 0.94);
-  animation: qcBootRedAlert 1.25s both;
+  background: transparent;
+  animation: qcBootRedAlert 0.9s both;
 }
 
 .qc-hazard-bar {
-  height: 12px;
+  height: 2.5px;
   width: 100%;
-  background: repeating-linear-gradient(-45deg, #ffc22e 0 10px, #140c00 10px 20px);
-  animation: qcHazardRunWide 1s linear infinite;
+  background: linear-gradient(90deg, rgba(255, 45, 70, 0.25), #ff2d46 28%, #ffc22e 50%, #ff2d46 72%, rgba(255, 45, 70, 0.25));
 }
 
 .qc-radar {
@@ -439,28 +437,27 @@
 }
 
 .qc-red-frame {
-  padding: 2.5px;
+  padding: 1.5px;
   background: conic-gradient(
     from var(--qc-a),
-    #ff2d46,
-    #330000 60deg,
-    #ff2d46 120deg,
-    #ffffff 140deg,
-    #ff2d46 160deg,
-    #330000 240deg,
-    #ffc22e 320deg,
-    #ff2d46
+    #2e1018,
+    #7d1f30 16%,
+    #ff8f9b 24%,
+    #ffffff 28%,
+    #ff2d46 34%,
+    #2e1018 50%,
+    #475569 78%,
+    #2e1018
   );
-  animation: qcSpin 1.6s linear infinite;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 12px 32px rgba(0, 0, 0, 0.72);
+  animation: qcSpin 1.8s linear infinite;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
 }
 
 .qc-red-core {
   background:
-    linear-gradient(90deg, transparent 8%, rgba(255, 255, 255, 0.36) 50%, transparent 92%) top / 100% 1px no-repeat,
-    linear-gradient(rgba(255, 255, 255, 0.032) 1px, transparent 1px) 0 0 / 100% 3.5px,
-    linear-gradient(165deg, #320613, #050811 58%);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+    linear-gradient(90deg, transparent 10%, rgba(255, 255, 255, 0.34) 50%, transparent 90%) top / 100% 1px no-repeat,
+    linear-gradient(165deg, #200811, #060910 62%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
 }
 
 .qc-lamp {
@@ -770,18 +767,14 @@
 .qac-rings i:nth-child(2) { animation-delay: 0.3s; }
 .qac-rings i:nth-child(3) { animation-delay: 0.55s; }
 
-/* 전체 화면 인트로 컷인 */
+/* 전체 화면 인트로 컷인 — 화면 가리는 경고색 완전 제거, 상하 3px 슬림 엣지 띠만 표시 */
 .qac-boot {
   position: absolute;
   inset: 0;
   z-index: 45;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 10px;
   pointer-events: none;
-  background: radial-gradient(circle, rgba(42, 3, 12, 0.95), rgba(1, 1, 3, 0.98));
-  animation: qac-boot 2.0s both;
+  background: transparent;
+  animation: qac-boot 0.9s both;
 }
 
 .qac-boot::before,
@@ -790,9 +783,8 @@
   position: absolute;
   left: 0;
   right: 0;
-  height: 16px;
-  background: repeating-linear-gradient(-45deg, var(--qac-amb) 0 12px, #140c00 12px 24px);
-  animation: qac-run 0.8s linear infinite;
+  height: 3.5px;
+  background: linear-gradient(90deg, transparent, var(--qac-red) 28%, #ffffff 50%, var(--qac-red) 72%, transparent);
 }
 
 .qac-boot::before { top: 0; }
@@ -842,40 +834,34 @@
 .qac-rim i {
   position: absolute;
   inset: 0;
-  padding: 4px;
+  padding: 3px;
   background: conic-gradient(
     from var(--qac-ea),
-    transparent 0 8%,
-    rgba(255, 42, 61, 0.48) 14%,
-    #ff2a3d 22%,
-    #ffffff 27%,
-    transparent 32%,
-    transparent 58%,
-    rgba(255, 255, 255, 0.48) 64%,
-    #ffffff 72%,
-    #ff2a3d 77%,
-    transparent 82%,
-    transparent 100%
+    rgba(255, 42, 61, 0.28) 0%,
+    #ff2a3d 19%,
+    #ffffff 25%,
+    #ff2a3d 31%,
+    rgba(255, 42, 61, 0.22) 50%,
+    #ff2a3d 69%,
+    #ffffff 75%,
+    #ff2a3d 81%,
+    rgba(255, 42, 61, 0.28) 100%
   );
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   mask-composite: exclude;
-  animation: qac-rimin 0.5s both, qac-spin-ea 1.1s linear infinite;
+  animation: qac-rimin 0.45s both, qac-spin-ea 1.6s linear infinite;
 }
 
 .qac-rim i:nth-child(2) {
-  padding: 14px;
-  filter: blur(11px);
-  --qac-ro: 0.78;
+  padding: 7px;
+  filter: blur(6px);
+  opacity: 0.55;
 }
 
 .qac-rim::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  box-shadow: inset 0 0 calc(90px * var(--qac-g, 1)) 6px var(--qac-bla);
-  animation: qac-vg 1.1s ease-in-out infinite;
+  display: none;
 }
 
 /* 가격 위치 이중 위상 섬광 */
@@ -935,32 +921,28 @@
 }
 
 .qac-bn {
-  padding: 2px;
+  padding: 1.5px;
   background: conic-gradient(
     from var(--qc-a),
-    transparent 0 6%,
-    var(--qac-hot) 16%,
-    #fff 22%,
-    var(--qac-red) 28%,
-    transparent 40%,
-    transparent 56%,
-    var(--qac-hot) 66%,
-    #fff 72%,
-    var(--qac-red) 78%,
-    transparent 90%
-  ), #4a0d16;
-  animation: qcSpin 1.1s linear infinite;
+    #281219,
+    #6b2030 14%,
+    #ff8a98 22%,
+    #ffffff 25%,
+    #ff3b50 30%,
+    #281219 45%,
+    #334155 75%,
+    #281219
+  );
+  animation: qcSpin 1.8s linear infinite;
 }
 
 .qac-in {
   position: relative;
   overflow: hidden;
   background:
-    linear-gradient(90deg, transparent 6%, rgba(255, 255, 255, 0.45) 50%, transparent 94%) top / 100% 1px no-repeat,
-    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.14) 0 1px, transparent 1px 9px) center calc(100% - 6px) / calc(100% - 36px) 3px no-repeat,
-    repeating-linear-gradient(rgba(255, 255, 255, 0) 0 2.5px, rgba(255, 255, 255, 0.026) 2.5px 3.5px),
-    radial-gradient(130% 120% at 50% 0, #340712, #04060c 72%);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.13);
+    linear-gradient(90deg, transparent 10%, rgba(255, 255, 255, 0.42) 50%, transparent 90%) top / 100% 1px no-repeat,
+    radial-gradient(125% 115% at 50% 0, #210912, #070a11 72%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
 }
 
 .qac-in > * {
@@ -974,19 +956,12 @@
   inset: 0;
   z-index: 1;
   pointer-events: none;
-  background: linear-gradient(105deg, transparent 40%, rgba(255, 42, 61, 0.22) 48%, rgba(255, 255, 255, 0.18) 50%, rgba(255, 42, 61, 0.22) 52%, transparent 60%) 0 0 / 260% 100%;
-  animation: qac-sweep 1.9s linear infinite;
+  background: linear-gradient(108deg, transparent 42%, rgba(255, 59, 80, 0.09) 48%, rgba(255, 255, 255, 0.1) 50%, rgba(255, 59, 80, 0.09) 52%, transparent 58%) 0 0 / 260% 100%;
+  animation: qac-sweep 2.2s linear infinite;
 }
 
 .qac-br {
-  position: absolute;
-  width: 12px;
-  height: 12px;
-  z-index: 4;
-  border: 1.5px solid #ffd56b;
-  opacity: 0.92;
-  pointer-events: none;
-  filter: drop-shadow(0 0 3px rgba(255, 194, 46, 0.45));
+  display: none;
 }
 
 .qac-br::after {
@@ -2028,51 +2003,30 @@
 }
 
 .qac-mx .qac-flare-h {
-  left: 0%;
-  right: 0%;
+  left: -12%;
+  right: -12%;
   top: 50%;
-  height: calc(2.4px * (0.6 + var(--qac-flare, 1) * 0.4));
-  margin-top: calc(-1.2px * (0.6 + var(--qac-flare, 1) * 0.4));
-  background: linear-gradient(90deg, transparent, var(--qac-lc) 22%, #ffffff 50%, var(--qac-lc) 78%, transparent);
-  box-shadow: 0 0 calc(6px * var(--qac-flare, 1)) var(--qac-lc);
-  filter: blur(0.2px);
+  height: calc(10px * (0.65 + var(--qac-flare, 1) * 0.35));
+  margin-top: calc(-5px * (0.65 + var(--qac-flare, 1) * 0.35));
+  border-radius: 9999px;
+  background: linear-gradient(90deg, transparent, var(--qac-lc) 28%, rgba(255, 255, 255, 0.72) 50%, var(--qac-lc) 72%, transparent);
+  filter: blur(4px);
+  opacity: calc(var(--qac-o) * 0.62 * var(--qac-flare, 1));
 }
 
 .qac-mx .qac-flare-v {
-  top: -55%;
-  bottom: -55%;
-  left: 50%;
-  width: calc(2.2px * (0.6 + var(--qac-flare, 1) * 0.4));
-  margin-left: calc(-1.1px * (0.6 + var(--qac-flare, 1) * 0.4));
-  background: linear-gradient(180deg, transparent, var(--qac-lc) 26%, #ffffff 50%, var(--qac-lc) 74%, transparent);
-  box-shadow: 0 0 calc(7px * var(--qac-flare, 1)) var(--qac-lc);
-  filter: blur(0.3px);
-}
-
-.qac-bar-stage.em-standard .qac-flare-v {
-  opacity: calc(var(--qac-o) * 0.28 * var(--qac-flare, 1));
+  display: none !important;
 }
 
 .qac-bar-stage.em-standard .qac-flare-h {
-  opacity: calc(var(--qac-o) * 0.58 * var(--qac-flare, 1));
-}
-
-.qac-bar-stage.em-bloom .qac-flare-v {
-  opacity: calc(var(--qac-o) * 0.65 * var(--qac-flare, 1));
+  opacity: calc(var(--qac-o) * 0.42 * var(--qac-flare, 1));
 }
 
 .qac-bar-stage.em-localizer .qac-flare-h {
-  left: 0%;
-  right: 0%;
-  height: calc(3.0px * (0.6 + var(--qac-flare, 1) * 0.4));
-  margin-top: calc(-1.5px * (0.6 + var(--qac-flare, 1) * 0.4));
-}
-
-.qac-bar-stage.em-localizer .qac-flare-v {
-  top: -85%;
-  bottom: -95%;
-  width: calc(2.6px * (0.6 + var(--qac-flare, 1) * 0.4));
-  margin-left: calc(-1.3px * (0.6 + var(--qac-flare, 1) * 0.4));
+  left: -16%;
+  right: -16%;
+  height: calc(12px * (0.65 + var(--qac-flare, 1) * 0.35));
+  margin-top: calc(-6px * (0.65 + var(--qac-flare, 1) * 0.35));
 }
 
 /* 16종 경보·재난·안전·최후프로토콜 단색 광학 모듈 렌즈 구동 규칙 */
@@ -2542,53 +2496,16 @@
 
 /* 모서리 프레넬 렌즈 비콘 v2 (4곳) */
 .qac-bkc {
-  position: absolute;
-  inset: 0;
-  z-index: 16;
-  pointer-events: none;
-  filter: brightness(calc(0.68 + var(--qac-k, 0.5) * 1.25));
+  display: none;
 }
 
 .qac-bk {
-  --qac-bl: #ff2a3d;
-  --qac-bla: rgba(255, 42, 61, 0.42);
-  position: absolute;
-  width: 0;
-  height: 0;
-  animation: qac-domec 0.55s step-end infinite;
+  display: none;
 }
 
-.qac-bk.tr,
-.qac-bk.bl { animation-delay: -0.275s; }
-
-.qac-bk.tl { left: 7px; top: 7px; }
-.qac-bk.tr { right: 7px; top: 7px; }
-.qac-bk.bl { left: 7px; bottom: 7px; }
-.qac-bk.br { right: 7px; bottom: 7px; }
-
-.qac-bk::before {
-  content: "";
-  position: absolute;
-  left: -44px;
-  top: -1.5px;
-  width: 88px;
-  height: 3px;
-  z-index: 3;
-  background: linear-gradient(90deg, transparent, var(--qac-bl) 24%, #fff 50%, var(--qac-bl) 76%, transparent);
-  filter: blur(0.6px);
-}
-
-/* 원본 누락 복원: 모서리 비콘 방사형 돔 글로우 */
+.qac-bk::before,
 .qac-bk::after {
-  content: "";
-  position: absolute;
-  left: -62px;
-  top: -62px;
-  width: 124px;
-  height: 124px;
-  border-radius: 50%;
-  z-index: -1;
-  background: radial-gradient(circle, var(--qac-bla) 0%, transparent 68%);
+  display: none;
 }
 
 .qac-bz {
@@ -2700,29 +2617,27 @@
   left: 0;
   right: 0;
   bottom: 0;
-  height: 4.5px;
+  height: 2.2px;
   z-index: 4;
-  border-top: 1px solid rgba(255, 255, 255, 0.28);
-  background: repeating-linear-gradient(-45deg, rgba(255, 194, 46, 0.92) 0 5.5px, #100b06 5.5px 11.5px);
-  animation: qac-run 0.9s linear infinite;
+  background: linear-gradient(90deg, rgba(255, 42, 61, 0.14), rgba(255, 59, 80, 0.92) 28%, rgba(255, 194, 46, 0.85) 50%, rgba(255, 59, 80, 0.92) 72%, rgba(255, 42, 61, 0.14));
 }
 
-/* 확인(CONFIRM) 배너 v2.4.0 플래그십 */
+/* 확인(CONFIRM) 배너 v2.5.0 모노리식 옵시디언 */
 .qac-c-wrap {
   position: relative;
-  filter: drop-shadow(0 0 6px rgba(92, 225, 255, 0.62));
+  filter: drop-shadow(0 6px 16px rgba(0, 0, 0, 0.55));
 }
 
 .qac-c-bn {
-  padding: 1.5px;
-  background: linear-gradient(135deg, #7ee8ff, #0a1a26 52%, #5ce1ff);
+  padding: 1px;
+  background: linear-gradient(135deg, rgba(92, 225, 255, 0.72), rgba(255, 255, 255, 0.18) 50%, rgba(92, 225, 255, 0.52));
 }
 
 .qac-c-in {
   background:
-    linear-gradient(90deg, transparent 8%, rgba(255, 255, 255, 0.38) 50%, transparent 92%) top / 100% 1px no-repeat,
-    radial-gradient(120% 140% at 20% 0, #0f1d30, #04070e);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+    linear-gradient(90deg, transparent 10%, rgba(255, 255, 255, 0.28) 50%, transparent 90%) top / 100% 1px no-repeat,
+    radial-gradient(120% 140% at 18% 0, rgba(17, 24, 39, 0.94), rgba(7, 10, 18, 0.94));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
 
 .qac-leave {

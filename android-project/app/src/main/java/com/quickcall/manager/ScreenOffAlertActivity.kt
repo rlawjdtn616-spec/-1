@@ -146,15 +146,15 @@ class ScreenOffAlertActivity : AppCompatActivity() {
         }
         val d = resources.displayMetrics.density
 
-        // 전체 화면 앰비언트 OLED 방사형 백라이트 (카테고리별 깊이감)
+        // 전체 화면 배경은 과한 경고색 워시 없이 정제된 딥 옵시디언 유지
         binding.rootScreenOffAmbient.background = GradientDrawable().apply {
             gradientType = GradientDrawable.RADIAL_GRADIENT
-            gradientRadius = 460f * d
+            gradientRadius = 420f * d
             setGradientCenter(0.5f, 0.42f)
             colors = intArrayOf(
-                Color.argb(128, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)),
-                Color.argb(46, Color.red(radialTop), Color.green(radialTop), Color.blue(radialTop)),
-                Color.parseColor("#020409")
+                Color.argb(38, Color.red(radialTop), Color.green(radialTop), Color.blue(radialTop)),
+                Color.parseColor("#04060B"),
+                Color.parseColor("#020408")
             )
         }
 
@@ -163,9 +163,9 @@ class ScreenOffAlertActivity : AppCompatActivity() {
             GradientDrawable.Orientation.LEFT_RIGHT,
             intArrayOf(
                 Color.TRANSPARENT,
-                Color.argb(72, 255, 255, 255),
-                Color.argb(135, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)),
-                Color.argb(72, 255, 255, 255),
+                Color.argb(46, 255, 255, 255),
+                Color.argb(96, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)),
+                Color.argb(46, 255, 255, 255),
                 Color.TRANSPARENT
             )
         )
@@ -175,11 +175,11 @@ class ScreenOffAlertActivity : AppCompatActivity() {
         // 상단 캡슐 실시간 점멸 도트 + 프로스티드 옵시디언 글래스 테두리
         binding.capsuleSourcePreview.background = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(Color.parseColor("#F0131C2D"), Color.parseColor("#EC070C16"))
+            intArrayOf(Color.parseColor("#E6101622"), Color.parseColor("#E6070A12"))
         ).apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 14f * d
-            setStroke((1.1f * d).toInt().coerceAtLeast(1), Color.argb(145, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)))
+            setStroke((0.9f * d).toInt().coerceAtLeast(1), Color.argb(72, 255, 255, 255))
         }
         binding.viewLivePulseDot.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL

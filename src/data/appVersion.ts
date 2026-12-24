@@ -6,15 +6,27 @@ export interface VersionHistoryEntry {
   summaryInline: string;
 }
 
-export const APP_VERSION = '2.4.0';
-export const APP_VERSION_CODE = 21;
+export const APP_VERSION = '2.5.0';
+export const APP_VERSION_CODE = 22;
 export const APK_LATEST_FILENAME = `QuickCallManager-v${APP_VERSION}-debug.apk`;
 export const ZIP_LATEST_FILENAME = `QuickCallManager_v${APP_VERSION}_GalaxyZFold5.zip`;
 
 export const VERSION_CHANGELOG_INLINE =
-  '플래그십 콕핏 UI v2.4.0(실기기·시뮬레이터 100% 동기 초고도화): 브러시드 티타늄 광학바·M4|M5 센터 브릿지·Torx 패스너·프레넬 리브·인접 빛 번짐·사파이어 반사 스윕·크로노그래프 눈금·리벳 코너 브래킷·메탈릭 단가 시어·앰비언트 OLED 잠금화면 HUD';
+  'v2.5.0(실기기·시뮬레이터 상용 플래그십 재설계): 소액·확인·불확실 배너 터치 완전 통과(자동터치 최우선 보장), 화면가리는 경고색 전면 제거(외곽 슬림 화면띠만 유지), 우상단 십자가(+) 잔상 완전 삭제, 모노리식 스모크드 옵시디언 티타늄 광학바·경고센터·적색경보·잠금화면 HUD 업그레이드';
 
 export const VERSION_HISTORY: VersionHistoryEntry[] = [
+  {
+    version: '2.5.0',
+    versionCode: 22,
+    date: '2026-12-24',
+    summaryInline: VERSION_CHANGELOG_INLINE,
+    changes: [
+      '터치 통과 및 자동터치 최우선 보장(QuickCallAccessibilityService): 소액(MICRO)·확인(CONFIRM)·불확실(UNVERIFIED) 배너는 FLAG_NOT_TOUCHABLE을 유지하여 화면 터치를 절대 막지 않으며, 자동터치(dispatchGesture) 실행 직전 동기 강제 통과 처리로 모든 알림보다 항상 우선 실행',
+      '화면가리는 경고색·플래시·스캔라인 전면 제거: 풀스크린 인트로의 불투명 붉은 배경(0xEB1A0208)·52dp 내부 레드 워시·웹 스트로브(.qac-flash)·내부 빨간 비네팅(.qac-rim::before)을 완전히 제거하고, 순수 외곽 슬림 화면띠(3.2dp / 3px)와 7px 타이트 광채만 유지',
+      '거슬리던 우상단 십자가(+) 잔상 및 노이즈 삭제: OpticalLightbarView 모듈 우상단 + 글린트와 CornerFlashOverlayView 4방향 십자가 별빛, 촌스러운 노란 공사테이프·CRT 스캔라인·과한 코너 브래킷·리벳·흰색 속보 바·바늘 크로스헤어 전면 제거',
+      '상용 프로그램급 모노리식 스모크드 옵시디언 티타늄 디자인 통일: 안드로이드 광학바·긴급배너(LIVE 도트·실크 단가 셰이더·프로스티드 캡슐·화이버옵틱 라인)·적색경보 카드(다크 크림슨 콘솔 티커)·확인배너·잠금화면 OLED HUD 및 웹 시뮬레이터를 v2.5.0 기준으로 100% 일치시킴',
+    ],
+  },
   {
     version: '2.4.0',
     versionCode: 21,

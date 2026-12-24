@@ -209,10 +209,10 @@ enum class AlarmCategory {
 }
 
 object QuickCallStateRepository {
-    const val APP_VERSION = "2.4.0"
-    const val APP_VERSION_CODE = 21
+    const val APP_VERSION = "2.5.0"
+    const val APP_VERSION_CODE = 22
     const val VERSION_CHANGELOG_INLINE =
-        "플래그십 콕핏 UI v2.4.0: 브러시드 티타늄 광학바·M4|M5 센터 브릿지·Torx 패스너·프레넬 리브·인접 빛 번짐·사파이어 스윕·크로노그래프 눈금·리벳 브래킷·메탈릭 단가 시어·앰비언트 OLED 잠금화면 HUD"
+        "v2.5.0 상용 플래그십 재설계: 소액·확인·불확실 터치 완전 통과(자동터치 최우선)·화면가리는 경고색 제거(슬림 화면띠만 유지)·우상단 십자가(+) 삭제·스모크드 옵시디언 티타늄 광학바·경고센터·적색경보·OLED 잠금화면 HUD"
 
     private val _uiState = MutableStateFlow(QuickCallUiState())
     val uiState: StateFlow<QuickCallUiState> = _uiState.asStateFlow()
