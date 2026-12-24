@@ -41,9 +41,9 @@ class OpticalLensIconView @JvmOverloads constructor(
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
-        val s = min(w, h) * 0.34f
+        val s = min(w, h) * 0.40f
         fillPaint.color = tintColor
-        strokePaint.strokeWidth = (resources.displayMetrics.density * 1.1f).coerceAtLeast(1.2f)
+        strokePaint.strokeWidth = (resources.displayMetrics.density * 0.9f).coerceAtLeast(1.0f)
         BannerSpecRenderer.drawOpticalLensGlyph(
             canvas = canvas,
             style = lensStyle,
@@ -52,7 +52,10 @@ class OpticalLensIconView @JvmOverloads constructor(
             s = s,
             fillPaint = fillPaint,
             strokePaint = strokePaint,
-            path = path
+            path = path,
+            modIdx = 0,
+            cutoutColor = 0xFF070D19.toInt(),
+            triFlashPhase = -1f
         )
     }
 }

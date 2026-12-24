@@ -6,20 +6,46 @@ export interface VersionHistoryEntry {
   summaryInline: string;
 }
 
-export const APP_VERSION = '2.1.0';
-export const APP_VERSION_CODE = 18;
+export const APP_VERSION = '2.3.0';
+export const APP_VERSION_CODE = 20;
 export const APK_LATEST_FILENAME = `QuickCallManager-v${APP_VERSION}-debug.apk`;
 export const ZIP_LATEST_FILENAME = `QuickCallManager_v${APP_VERSION}_GalaxyZFold5.zip`;
 
 export const VERSION_CHANGELOG_INLINE =
-  '화면 꺼짐(AOD/잠금화면) 퀵 오더 알림 접근 감지 · WakeLock/fullScreenIntent 화면 깨우기 · 잠금화면 전술 HUD 및 알림 [수락] 즉시 실행 · 잠금해제 60초 자동터치 연동';
+  '시뮬레이터 1:1 고급 전술 UI 고도화: 16종 광학 렌즈 벡터 컷아웃·미러링·4색 삼각 섬광, 앰버 코너 L브래킷, 4모서리 회전 프레넬 비콘, CRT 스캔라인·외곽 드롭 글로우, 적색경보 크로매틱 글리치·사선 칩, 잠금화면 전술 HUD 개편';
 
 export const VERSION_HISTORY: VersionHistoryEntry[] = [
+  {
+    version: '2.3.0',
+    versionCode: 20,
+    date: '2026-12-24',
+    summaryInline: VERSION_CHANGELOG_INLINE,
+    changes: [
+      '16종 광학 모듈 렌즈 아이콘 전면 재설계(24×24 정규화 벡터 컷아웃): 삼각 경고(내부 베벨+느낌표+4상 섬광 색변환), 3단 프레넬 리니어 슬릿, 좌/우 대칭 더블 셰브론·3연 전술 화살표(M5~M8 미러링), 육각 바이오해저드·고압 번개, 트레포일 방사능 원반, 확성기 사이렌 파동, 진동 경보종, 열쇠구멍 팔각 봉인, 응급 십자 방패까지 시뮬레이터 SVG와 동일 디테일로 통일',
+      'OpticalLightbarView 시뮬레이터 패턴 1:1 정렬: 경찰 경광등 4단계 스트로브 시퀀스, 좌/우 더블 팝 교차, 부드러운 아날로그 핑퐁 테일, 블록 슬램(quad_slam) 적용',
+      '프리미엄 긴급 배너(PREMIUM_HUD) & 적색경보 카드(RED_ALERT_CARD) 고급화: 외곽 ADD 드롭 글로우 후광, 4개 앰버 코너 L-브래킷(.qac-br), 4모서리 회전 프레넬 비콘(.qac-bkc), CRT 스캔라인 질감, 가격 후광, 발광 5-bar 신뢰도, 시안/레드 크로매틱 글리치 제목, -10° 사선 호박색 칩, 듀얼 레이어 화면 테두리 광원(.qac-rim) 탑재',
+      '화면 꺼짐(AOD) 잠금화면 ScreenOffAlertActivity 플래그십 개편: 챔퍼+스캔라인+앰버 브래킷+회전 코닉 테두리(TacticalLockScreenCardDrawable), 74dp 옵시디언 쇼케이스, 실시간 점멸 도트 캡슐 및 부드러운 상단 카운트다운 진행 바 적용',
+    ],
+  },
+  {
+    version: '2.2.0',
+    versionCode: 19,
+    date: '2026-12-24',
+    summaryInline:
+      '실기기 HDR 가산(ADD) 광학 엔진 개편(외곽 하우징 네온 후광·두꺼운 유광 베젤·볼록 유리 반사광·아나모픽 십자가 레이저 플레어·별빛 글린트) · 폴드5 커버화면 탭/프리셋/렌즈 16종 잘림 완전 해소',
+    changes: [
+      'Android OpticalLightbarView HDR 가산(PorterDuff.Mode.ADD) 광학 엔진으로 전면 고도화: 시뮬레이터의 mix-blend-mode: screen급 채도·휘도를 실기기에 직접 구현하여 어두운 배경 위 탁한 발색 해소',
+      '아나모픽 십자가 레이저 플레어 스파이크(수평/수직 백색 코어 광선) 및 중심 스타버스트·렌즈 코너 별빛 글린트 추가, 상하 광학 헤드룸 자동 배정으로 발광 잘림 제거',
+      '다층 외곽 하우징 네온 후광, 2.8dp 두꺼운 유광 베젤(상단 42% 스페큘러 + 하단 그림자), 7개 발광 수직 격벽, 깊은 옵시디언 반사컵 소켓 및 볼록 유리 렌즈 반사광(Gloss Sweep) 적용',
+      '갤럭시 Z 폴드5 커버 화면 UI 정밀 개선: 쇼케이스 높이 확대(76dp→96dp, 잠금화면 44dp→64dp), 서브탭·프리셋 6종·렌즈 16종을 한 줄 자동 크기 조절(autoSizeText) 전술 필로 개편해 잘림(...)·어색한 줄바꿈 완전 해소',
+    ],
+  },
   {
     version: '2.1.0',
     versionCode: 18,
     date: '2026-12-24',
-    summaryInline: VERSION_CHANGELOG_INLINE,
+    summaryInline:
+      '화면 꺼짐(AOD/잠금화면) 퀵 오더 알림 접근 감지 · WakeLock/fullScreenIntent 화면 깨우기 · 잠금화면 전술 HUD 및 알림 [수락] 즉시 실행 · 잠금해제 60초 자동터치 연동',
     changes: [
       'Android QuickCallNotificationListenerService(알림 접근 서비스) 신규 탑재: 화면 꺼짐(AOD/잠금화면) 중 수신되는 카카오 T 픽커 짧은 푸시("8,700원 오더 수락")를 놓치지 않고 즉시 감지 및 중복 제거',
       'ScreenOffAlertActivity 잠금화면 전술 HUD 신설: WakeLock + USE_FULL_SCREEN_INTENT로 화면을 깨우고 라이브 8모듈 광학 LED 바·단가·신뢰도·3버튼(알림 [수락] 즉시 실행 / 화면 깨우고 알림 열기 / 닫기) 제공',

@@ -209,10 +209,10 @@ enum class AlarmCategory {
 }
 
 object QuickCallStateRepository {
-    const val APP_VERSION = "2.1.0"
-    const val APP_VERSION_CODE = 18
+    const val APP_VERSION = "2.3.0"
+    const val APP_VERSION_CODE = 20
     const val VERSION_CHANGELOG_INLINE =
-        "화면 꺼짐(AOD/잠금화면) 퀵 오더 알림 접근 감지 · WakeLock/fullScreenIntent 화면 깨우기 · 잠금화면 전술 HUD 및 알림 [수락] 즉시 실행 · 잠금해제 60초 자동터치 연동"
+        "시뮬레이터 1:1 고급 전술 UI 고도화: 16종 광학 렌즈 벡터 컷아웃·미러링·4상 삼각 섬광, 앰버 코너 브래킷, 회전 프레넬 비콘, CRT 스캔라인·외곽 드롭 글로우, 크로매틱 적색경보·사선 칩, 잠금화면 전술 HUD 개편"
 
     private val _uiState = MutableStateFlow(QuickCallUiState())
     val uiState: StateFlow<QuickCallUiState> = _uiState.asStateFlow()

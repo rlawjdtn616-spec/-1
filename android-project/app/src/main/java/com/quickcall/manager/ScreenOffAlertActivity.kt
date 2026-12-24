@@ -1,5 +1,7 @@
 package com.quickcall.manager
 
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
@@ -11,6 +13,7 @@ import android.os.Bundle
 import android.os.CountDownTimer
 import android.view.View
 import android.view.WindowManager
+import android.view.animation.LinearInterpolator
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.quickcall.manager.accessibility.BannerSpecRenderer
@@ -30,6 +33,8 @@ class ScreenOffAlertActivity : AppCompatActivity() {
     private lateinit var binding: ActivityScreenOffAlertBinding
     private var activePayload: ScreenOffOrderBridge.ScreenOffPayload? = null
     private var autoCloseTimer: CountDownTimer? = null
+    private var hudAnimator: ValueAnimator? = null
+    private var pulseDotAnimator: ObjectAnimator? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -132,16 +137,73 @@ class ScreenOffAlertActivity : AppCompatActivity() {
         binding.tvConfidenceBadge.text = "신뢰도 ${payload.confidenceScore}%"
         binding.tvSourceAppPill.text = payload.appLabel
         binding.tvRawPushPill.text = payload.rawText.ifBlank { "${payload.appLabel} 오더 알림" }
+        val radialTop = when (payload.category) {
+            AlarmCategory.URGENT -> Color.parseColor("#380814")
+            AlarmCategory.CHECK -> Color.parseColor("#072633")
+            AlarmCategory.SMALL_PRICE -> Color.parseColor("#072E25")
+        }
+        val d = resources.displayMetrics.density
+
+        // 상단 캡슐 실시간 점멸 도트 + 테두리 액센트
+        binding.capsuleSourcePreview.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 14f * d
+            setColor(Color.parseColor("#E6080D18"))
+            setStroke((1.2f * d).toInt().coerceAtLeast(1), Color.argb(130, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)))
+        }
+        binding.viewLivePulseDot.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(accentColor)
+        }
+        pulseDotAnimator?.cancel()
+        if (!uiState.urgentCalmMode) {
+            pulseDotAnimator = ObjectAnimator.ofFloat(binding.viewLivePulseDot, View.ALPHA, 1f, 0.25f).apply {
+                duration = 650L
+                repeatMode = ValueAnimator.REVERSE
+                repeatCount = ValueAnimator.INFINITE
+            }.also { it.start() }
+        } else {
+            binding.viewLivePulseDot.alpha = 1f
+        }
+
+        // 상단 카운트다운 진행 바 색상
+        binding.viewCountdownProgress.pivotX = 0f
+        binding.viewCountdownProgress.scaleX = 1f
+        binding.viewCountdownProgress.background = GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(accentColor, Color.WHITE)
+        )
+
         binding.tvPriceWon.text = payload.priceWon?.let { PriceParser.formatWon(it) } ?: "단가 확인"
         binding.tvPriceWon.setTextColor(
             if (payload.category == AlarmCategory.URGENT) Color.parseColor("#FFFFFF") else accentColor
         )
+        binding.tvPriceWon.setShadowLayer(18f, 0f, 0f, accentColor)
 
-        binding.cardScreenOffHud.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 42f
-            setColor(Color.parseColor("#0A101E"))
-            setStroke(3, accentColor)
+        val tacticalBg = BannerSpecRenderer.TacticalLockScreenCardDrawable(
+            density = d,
+            accentColor = accentColor,
+            radialTopColor = radialTop,
+            chamferDp = 16f,
+            calm = uiState.urgentCalmMode
+        )
+        binding.cardScreenOffHud.background = tacticalBg
+        hudAnimator?.cancel()
+        if (!uiState.urgentCalmMode) {
+            hudAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 1600L
+                repeatCount = ValueAnimator.INFINITE
+                interpolator = LinearInterpolator()
+                addUpdateListener { va ->
+                    val f = va.animatedValue as Float
+                    tacticalBg.updatePhase(f)
+                    if (payload.category == AlarmCategory.URGENT) {
+                        binding.tvPriceWon.setTextColor(
+                            if (f < 0.45f) Color.WHITE else Color.parseColor("#FF5E6E")
+                        )
+                    }
+                }
+            }.also { it.start() }
         }
 
         if (payload.autoAccepted) {
@@ -253,13 +315,18 @@ class ScreenOffAlertActivity : AppCompatActivity() {
     private fun startAutoCloseCountdown(seconds: Int) {
         autoCloseTimer?.cancel()
         val safeSec = seconds.coerceIn(5, 300)
-        autoCloseTimer = object : CountDownTimer(safeSec * 1000L, 1000L) {
+        val totalMs = safeSec * 1000L
+        binding.viewCountdownProgress.scaleX = 1f
+        autoCloseTimer = object : CountDownTimer(totalMs, 100L) {
             override fun onTick(millisUntilFinished: Long) {
                 val remain = (millisUntilFinished / 1000L).toInt() + 1
                 binding.tvCountdownTimer.text = "${remain}초 후 자동 닫힘"
+                binding.viewCountdownProgress.scaleX =
+                    (millisUntilFinished.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f)
             }
 
             override fun onFinish() {
+                binding.viewCountdownProgress.scaleX = 0f
                 closeAndCleanup()
             }
         }.start()
@@ -268,6 +335,10 @@ class ScreenOffAlertActivity : AppCompatActivity() {
     private fun closeAndCleanup() {
         autoCloseTimer?.cancel()
         autoCloseTimer = null
+        hudAnimator?.cancel()
+        hudAnimator = null
+        pulseDotAnimator?.cancel()
+        pulseDotAnimator = null
         activePayload?.id?.let { ScreenOffOrderBridge.removePayload(it) }
         ScreenOffOrderBridge.cancelWakeNotification(this)
         finish()
@@ -276,6 +347,10 @@ class ScreenOffAlertActivity : AppCompatActivity() {
     override fun onDestroy() {
         autoCloseTimer?.cancel()
         autoCloseTimer = null
+        hudAnimator?.cancel()
+        hudAnimator = null
+        pulseDotAnimator?.cancel()
+        pulseDotAnimator = null
         super.onDestroy()
     }
 }

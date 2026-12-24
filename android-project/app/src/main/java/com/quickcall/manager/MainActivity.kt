@@ -310,10 +310,10 @@ class MainActivity : AppCompatActivity() {
             button.backgroundTintList = ColorStateList.valueOf(activeBgColor)
             button.setTextColor(Color.WHITE)
             button.strokeColor = ColorStateList.valueOf(activeStrokeColor)
-            button.strokeWidth = (density * 1.4f).toInt().coerceAtLeast(1)
+            button.strokeWidth = (density * 1.5f).toInt().coerceAtLeast(2)
         } else {
-            val bg = ContextCompat.getColor(this, R.color.qc_surface_muted)
-            val border = ContextCompat.getColor(this, R.color.qc_border)
+            val bg = Color.parseColor("#080E1B")
+            val border = Color.parseColor("#1D2C44")
             val text = ContextCompat.getColor(this, R.color.qc_text_secondary)
             button.backgroundTintList = ColorStateList.valueOf(bg)
             button.setTextColor(text)
@@ -1650,10 +1650,10 @@ class MainActivity : AppCompatActivity() {
         onSelect: (String) -> Unit
     ) {
         container.removeAllViews()
-        val inactiveFill = ContextCompat.getColor(this, R.color.qc_surface_muted)
-        val inactiveStroke = ContextCompat.getColor(this, R.color.qc_border)
+        val inactiveFill = Color.parseColor("#070D19")
+        val inactiveStroke = Color.parseColor("#1D2C44")
         val inactiveText = ContextCompat.getColor(this, R.color.qc_text_secondary)
-        val gap = dp(5f)
+        val gap = dp(4f)
         val rows = options.chunked(cols)
         rows.forEachIndexed { rowIdx, rowItems ->
             val row = LinearLayout(this).apply {
@@ -1672,13 +1672,13 @@ class MainActivity : AppCompatActivity() {
                     val pill = LinearLayout(this).apply {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER
-                        minimumHeight = dp(35f)
-                        setPadding(dp(6f), dp(5f), dp(6f), dp(5f))
+                        minimumHeight = dp(33f)
+                        setPadding(dp(4f), dp(4f), dp(4f), dp(4f))
                         background = makePillBg(
                             fillColor = if (isSelected) activeFillColor else inactiveFill,
                             strokeColor = if (isSelected) activeStrokeColor else inactiveStroke,
-                            radiusDp = 8f,
-                            strokeWidthDp = if (isSelected) 1.4f else 1f
+                            radiusDp = 7.5f,
+                            strokeWidthDp = if (isSelected) 1.5f else 1f
                         )
                         layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                             if (c > 0) marginStart = gap
@@ -1693,24 +1693,39 @@ class MainActivity : AppCompatActivity() {
                                 setColor(dotColor)
                                 setStroke(dp(0.8f).coerceAtLeast(1), 0x80FFFFFF.toInt())
                             }
-                            layoutParams = LinearLayout.LayoutParams(dp(8f), dp(8f)).apply {
-                                marginEnd = dp(5f)
+                            layoutParams = LinearLayout.LayoutParams(dp(7.5f), dp(7.5f)).apply {
+                                marginEnd = dp(4f)
                             }
                         }
                         pill.addView(dot)
                     }
                     val tv = TextView(this).apply {
                         text = label
-                        textSize = 10.5f
-                        maxLines = 2
+                        textSize = 10f
+                        maxLines = 1
+                        includeFontPadding = false
+                        letterSpacing = -0.02f
                         ellipsize = TextUtils.TruncateAt.END
                         gravity = Gravity.CENTER
                         setTextColor(if (isSelected) activeTextColor else inactiveText)
                         if (isSelected) setTypeface(typeface, android.graphics.Typeface.BOLD)
-                        layoutParams = LinearLayout.LayoutParams(
-                            LinearLayout.LayoutParams.WRAP_CONTENT,
-                            LinearLayout.LayoutParams.WRAP_CONTENT
+                        setAutoSizeTextTypeUniformWithConfiguration(
+                            8,
+                            11,
+                            1,
+                            android.util.TypedValue.COMPLEX_UNIT_SP
                         )
+                        layoutParams = if (dotColor != null) {
+                            LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.WRAP_CONTENT,
+                                dp(18f)
+                            )
+                        } else {
+                            LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.MATCH_PARENT,
+                                dp(18f)
+                            )
+                        }
                     }
                     pill.addView(tv)
                     row.addView(pill)
@@ -1948,13 +1963,13 @@ class MainActivity : AppCompatActivity() {
 
         val grid = binding.layoutLensStyleGrid
         grid.removeAllViews()
-        val activeFill = ContextCompat.getColor(this, R.color.qc_danger_soft)
-        val activeStroke = ContextCompat.getColor(this, R.color.qc_urgent_red)
-        val inactiveFill = ContextCompat.getColor(this, R.color.qc_surface_muted)
-        val inactiveStroke = ContextCompat.getColor(this, R.color.qc_border)
+        val activeFill = Color.parseColor("#310B16")
+        val activeStroke = Color.parseColor("#FF3B4E")
+        val inactiveFill = Color.parseColor("#070D19")
+        val inactiveStroke = Color.parseColor("#1D2C44")
         val inactiveText = ContextCompat.getColor(this, R.color.qc_text_secondary)
         val tint = swatchColorForKey(state.opticalLensColor) ?: Color.parseColor("#FB7185")
-        val gap = dp(5f)
+        val gap = dp(4f)
 
         BannerSpecRenderer.OpticalCatalog.LENS_STYLES.chunked(4).forEachIndexed { rowIdx, rowItems ->
             val row = LinearLayout(this).apply {
@@ -1971,12 +1986,12 @@ class MainActivity : AppCompatActivity() {
                 val tile = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER
-                    setPadding(dp(3f), dp(6f), dp(3f), dp(5f))
+                    setPadding(dp(2f), dp(6f), dp(2f), dp(5f))
                     background = makePillBg(
                         fillColor = if (selected) activeFill else inactiveFill,
                         strokeColor = if (selected) activeStroke else inactiveStroke,
                         radiusDp = 8f,
-                        strokeWidthDp = if (selected) 1.5f else 1f
+                        strokeWidthDp = if (selected) 1.55f else 1f
                     )
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                         if (colIdx > 0) marginStart = gap
@@ -1988,19 +2003,27 @@ class MainActivity : AppCompatActivity() {
                 }
                 val icon = OpticalLensIconView(this).apply {
                     setLens(key, if (selected) Color.WHITE else tint)
-                    layoutParams = LinearLayout.LayoutParams(dp(24f), dp(24f))
+                    layoutParams = LinearLayout.LayoutParams(dp(22f), dp(22f))
                 }
                 val tv = TextView(this).apply {
                     text = label
-                    textSize = 9.5f
+                    textSize = 9.2f
                     maxLines = 1
+                    includeFontPadding = false
+                    letterSpacing = -0.02f
                     ellipsize = TextUtils.TruncateAt.END
                     gravity = Gravity.CENTER
                     setTextColor(if (selected) Color.WHITE else inactiveText)
                     if (selected) setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    setAutoSizeTextTypeUniformWithConfiguration(
+                        7,
+                        10,
+                        1,
+                        android.util.TypedValue.COMPLEX_UNIT_SP
+                    )
                     layoutParams = LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
+                        dp(15f)
                     ).apply {
                         topMargin = dp(3f)
                     }

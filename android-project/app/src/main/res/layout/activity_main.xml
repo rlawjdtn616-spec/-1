@@ -57,7 +57,7 @@
                         android:background="@drawable/bg_version_badge"
                         android:paddingHorizontal="10dp"
                         android:paddingVertical="4dp"
-                        android:text="v2.1.0"
+                        android:text="v2.3.0"
                         android:textColor="@color/qc_header_accent"
                         android:textSize="12sp"
                         android:textStyle="bold" />
@@ -69,7 +69,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:lineSpacingExtra="2dp"
-                    android:text="v2.1.0 기록: 화면 꺼짐(AOD/잠금화면) 퀵 오더 알림 접근 감지 · WakeLock/fullScreenIntent 화면 깨우기 · 잠금화면 전술 HUD 및 알림 [수락] 즉시 실행 · 잠금해제 60초 자동터치 연동"
+                    android:text="v2.3.0 기록: 시뮬레이터 1:1 고급 전술 UI(16종 벡터 컷아웃·미러링·4상 삼각 섬광·앰버 브래킷·회전 프레넬 코너 비콘·스캔라인·드롭 글로우·크로매틱 적색경보·사선 칩·잠금화면 전술 HUD)"
                     android:textColor="#BAE6FD"
                     android:textSize="12sp" />
 
@@ -1856,7 +1856,7 @@
                         android:textSize="11.5sp" />
                 </LinearLayout>
 
-                <!-- 실시간 임베디드 8모듈 광학 LED 쇼케이스 (상시 노출) -->
+                <!-- 실시간 임베디드 8모듈 광학 LED 쇼케이스 (상시 노출 · 아나모픽 플레어 헤드룸 확보) -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -1865,13 +1865,14 @@
                     android:clipChildren="false"
                     android:clipToPadding="false"
                     android:orientation="vertical"
-                    android:paddingHorizontal="10dp"
-                    android:paddingVertical="10dp">
+                    android:paddingHorizontal="8dp"
+                    android:paddingTop="8dp"
+                    android:paddingBottom="6dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginBottom="6dp"
+                        android:layout_marginBottom="4dp"
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
@@ -1879,10 +1880,14 @@
                             android:id="@+id/tvOpticalPreviewCaption"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
+                            android:layout_marginEnd="6dp"
                             android:layout_weight="1"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:singleLine="true"
                             android:text="LIVE OPTICAL LED · M1~M8"
                             android:textColor="@color/qc_danger"
-                            android:textSize="10.5sp"
+                            android:textSize="10sp"
                             android:textStyle="bold" />
 
                         <TextView
@@ -1890,26 +1895,27 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:fontFamily="monospace"
+                            android:maxLines="1"
                             android:text="130% · 140%"
                             android:textColor="@color/qc_primary"
-                            android:textSize="10.5sp"
+                            android:textSize="10sp"
                             android:textStyle="bold" />
                     </LinearLayout>
 
                     <com.quickcall.manager.accessibility.LiveOpticalPreviewView
                         android:id="@+id/liveOpticalPreview"
                         android:layout_width="match_parent"
-                        android:layout_height="76dp" />
+                        android:layout_height="96dp" />
                 </LinearLayout>
 
-                <!-- 4 서브탭 네비게이션 바: 배너·제어 | LED·프레임 | 렌즈·광원 | 알림음40 -->
+                <!-- 4 서브탭 네비게이션 바: 배너·제어 | LED·바 | 렌즈·빛 | 알림음40 (폴드5 커버 한 줄 보장) -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
                     android:background="@drawable/bg_kpi_tile"
                     android:orientation="horizontal"
-                    android:padding="4dp">
+                    android:padding="3dp">
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnSubBanner"
@@ -1917,50 +1923,66 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:minHeight="36dp"
-                        android:paddingHorizontal="2dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:minHeight="34dp"
+                        android:paddingHorizontal="1dp"
+                        android:singleLine="true"
                         android:text="배너·제어"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
+                        android:textSize="10.5sp"
+                        android:textStyle="bold"
+                        app:cornerRadius="7dp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnSubLedFrame"
                         style="@style/Widget.QuickCall.Button.Outlined"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="4dp"
+                        android:layout_marginStart="3dp"
                         android:layout_weight="1"
-                        android:minHeight="36dp"
-                        android:paddingHorizontal="2dp"
-                        android:text="LED·프레임"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:minHeight="34dp"
+                        android:paddingHorizontal="1dp"
+                        android:singleLine="true"
+                        android:text="LED·바"
+                        android:textSize="10.5sp"
+                        android:textStyle="bold"
+                        app:cornerRadius="7dp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnSubLensLight"
                         style="@style/Widget.QuickCall.Button.Outlined"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="4dp"
+                        android:layout_marginStart="3dp"
                         android:layout_weight="1"
-                        android:minHeight="36dp"
-                        android:paddingHorizontal="2dp"
-                        android:text="렌즈·광원"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:minHeight="34dp"
+                        android:paddingHorizontal="1dp"
+                        android:singleLine="true"
+                        android:text="렌즈·빛"
+                        android:textSize="10.5sp"
+                        android:textStyle="bold"
+                        app:cornerRadius="7dp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnSubSound40"
                         style="@style/Widget.QuickCall.Button.Outlined"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="4dp"
+                        android:layout_marginStart="3dp"
                         android:layout_weight="1"
-                        android:minHeight="36dp"
-                        android:paddingHorizontal="2dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:minHeight="34dp"
+                        android:paddingHorizontal="1dp"
+                        android:singleLine="true"
                         android:text="알림음40"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
+                        android:textSize="10.5sp"
+                        android:textStyle="bold"
+                        app:cornerRadius="7dp" />
                 </LinearLayout>
 
                 <!-- ==================== 서브페이지 1: 배너·제어 ==================== -->
@@ -2531,7 +2553,7 @@
                             android:checked="true" />
                     </LinearLayout>
 
-                    <!-- 원클릭 프리셋 6종 (3x2) -->
+                    <!-- 원클릭 프리셋 6종 (3x2 · 폴드5 커버 한 줄 정렬) -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -2544,40 +2566,52 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:minHeight="36dp"
-                            android:paddingHorizontal="2dp"
-                            android:text="전체 상시"
-                            android:textSize="11sp" />
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:minHeight="34dp"
+                            android:paddingHorizontal="1dp"
+                            android:singleLine="true"
+                            android:text="전체상시"
+                            android:textSize="10.5sp"
+                            app:cornerRadius="7dp" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnOptPoliceRb"
                             style="@style/Widget.QuickCall.Button.Outlined"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="5dp"
+                            android:layout_marginStart="4dp"
                             android:layout_weight="1"
-                            android:minHeight="36dp"
-                            android:paddingHorizontal="2dp"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:minHeight="34dp"
+                            android:paddingHorizontal="1dp"
+                            android:singleLine="true"
                             android:text="경찰 적·청"
-                            android:textSize="11sp" />
+                            android:textSize="10.5sp"
+                            app:cornerRadius="7dp" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnOptLocalizer"
                             style="@style/Widget.QuickCall.Button.Outlined"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="5dp"
+                            android:layout_marginStart="4dp"
                             android:layout_weight="1"
-                            android:minHeight="36dp"
-                            android:paddingHorizontal="2dp"
-                            android:text="로컬라이저"
-                            android:textSize="11sp" />
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:minHeight="34dp"
+                            android:paddingHorizontal="1dp"
+                            android:singleLine="true"
+                            android:text="로컬라이"
+                            android:textSize="10.5sp"
+                            app:cornerRadius="7dp" />
                     </LinearLayout>
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="5dp"
+                        android:layout_marginTop="4dp"
                         android:orientation="horizontal">
 
                         <com.google.android.material.button.MaterialButton
@@ -2586,34 +2620,46 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:minHeight="36dp"
-                            android:paddingHorizontal="2dp"
-                            android:text="단색 탐조등"
-                            android:textSize="11sp" />
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:minHeight="34dp"
+                            android:paddingHorizontal="1dp"
+                            android:singleLine="true"
+                            android:text="탐조등"
+                            android:textSize="10.5sp"
+                            app:cornerRadius="7dp" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnOptFourHazard"
                             style="@style/Widget.QuickCall.Button.Outlined"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="5dp"
+                            android:layout_marginStart="4dp"
                             android:layout_weight="1"
-                            android:minHeight="36dp"
-                            android:paddingHorizontal="2dp"
-                            android:text="4색 빗금"
-                            android:textSize="11sp" />
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:minHeight="34dp"
+                            android:paddingHorizontal="1dp"
+                            android:singleLine="true"
+                            android:text="4색빗금"
+                            android:textSize="10.5sp"
+                            app:cornerRadius="7dp" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnOptLaserScan"
                             style="@style/Widget.QuickCall.Button.Outlined"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="5dp"
+                            android:layout_marginStart="4dp"
                             android:layout_weight="1"
-                            android:minHeight="36dp"
-                            android:paddingHorizontal="2dp"
-                            android:text="레이저 스캔"
-                            android:textSize="11sp" />
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:minHeight="34dp"
+                            android:paddingHorizontal="1dp"
+                            android:singleLine="true"
+                            android:text="레이저"
+                            android:textSize="10.5sp"
+                            app:cornerRadius="7dp" />
                     </LinearLayout>
 
                     <!-- 점멸 속도 4단 & 황색 빗금 토글 -->
