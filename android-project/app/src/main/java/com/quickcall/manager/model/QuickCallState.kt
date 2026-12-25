@@ -137,7 +137,7 @@ data class QuickCallUiState(
     val smallSoundIndex: Int = 20,
     val smallSoundRepeat: Int = 1,
     val urgentAlertStyle: UrgentAlertStyle = UrgentAlertStyle.PREMIUM_HUD,
-    val urgentIntroEnabled: Boolean = true,
+    val urgentIntroEnabled: Boolean = false,
     val urgentScreenBandEnabled: Boolean = true,
     val urgentBandGlow: Float = 1.0f,
     val urgentDisplaySeconds: Int = 60,
@@ -212,7 +212,7 @@ object QuickCallStateRepository {
     const val APP_VERSION = "2.5.0"
     const val APP_VERSION_CODE = 22
     const val VERSION_CHANGELOG_INLINE =
-        "v2.5.0 상용 플래그십 재설계: 소액·확인·불확실 터치 완전 통과(자동터치 최우선)·화면가리는 경고색 제거(슬림 화면띠만 유지)·우상단 십자가(+) 삭제·스모크드 옵시디언 티타늄 광학바·경고센터·적색경보·OLED 잠금화면 HUD"
+        "v2.5.0 기준: 화면 내부 색칠만 완전 제거 · 테두리 경보 띠·사이렌 경광등·옵시디언 HUD·자동터치 최우선 유지"
 
     private val _uiState = MutableStateFlow(QuickCallUiState())
     val uiState: StateFlow<QuickCallUiState> = _uiState.asStateFlow()
@@ -931,7 +931,7 @@ object QuickCallStateRepository {
         smallPriceSoundUri: String? = null,
         smallPriceSoundTitle: String = "시스템 알림 설정 따름",
         urgentAlertStyle: UrgentAlertStyle = UrgentAlertStyle.PREMIUM_HUD,
-        urgentIntroEnabled: Boolean = true,
+        urgentIntroEnabled: Boolean = false,
         urgentScreenBandEnabled: Boolean = true,
         urgentBandGlow: Float = 1.0f,
         urgentDisplaySeconds: Int = 60,

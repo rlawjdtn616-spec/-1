@@ -246,14 +246,14 @@
     linear-gradient(#22d3ee0f 1px, transparent 1px) 0 0 / 28px 28px,
     linear-gradient(90deg, #22d3ee0f 1px, transparent 1px) 0 0 / 28px 28px,
     repeating-linear-gradient(#ffffff08 0 1px, transparent 1px 3px),
-    radial-gradient(120% 140% at 20% 0%, #2a0710, #05080d);
+    radial-gradient(120% 140% at 20% 0%, #111827, #05080d);
 }
 
 .qc-prem-in::before {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(105deg, transparent 38%, rgba(255, 59, 78, 0.34) 47%, rgba(255, 255, 255, 0.25) 50%, rgba(255, 59, 78, 0.34) 53%, transparent 62%) 0 0 / 260% 100%;
+  background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.05) 47%, rgba(255, 255, 255, 0.14) 50%, rgba(255, 255, 255, 0.05) 53%, transparent 62%) 0 0 / 260% 100%;
   animation: qcSweep 1.8s linear infinite;
   pointer-events: none;
 }
@@ -379,8 +379,8 @@
   justify-items: center;
   gap: 6px;
   pointer-events: none;
-  background: radial-gradient(circle, rgba(61, 4, 16, 0.94), rgba(8, 1, 3, 0.97));
-  box-shadow: inset 0 0 70px #ff3b4e;
+  background: transparent;
+  box-shadow: none;
   animation: qcBootPremium 1.15s both;
 }
 
@@ -456,7 +456,7 @@
 .qc-red-core {
   background:
     linear-gradient(90deg, transparent 10%, rgba(255, 255, 255, 0.34) 50%, transparent 90%) top / 100% 1px no-repeat,
-    linear-gradient(165deg, #200811, #060910 62%);
+    linear-gradient(165deg, #111827, #060910 62%);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
 }
 
@@ -941,7 +941,7 @@
   overflow: hidden;
   background:
     linear-gradient(90deg, transparent 10%, rgba(255, 255, 255, 0.42) 50%, transparent 90%) top / 100% 1px no-repeat,
-    radial-gradient(125% 115% at 50% 0, #210912, #070a11 72%);
+    radial-gradient(125% 115% at 50% 0, #111827, #070a11 72%);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
 }
 
@@ -956,7 +956,7 @@
   inset: 0;
   z-index: 1;
   pointer-events: none;
-  background: linear-gradient(108deg, transparent 42%, rgba(255, 59, 80, 0.09) 48%, rgba(255, 255, 255, 0.1) 50%, rgba(255, 59, 80, 0.09) 52%, transparent 58%) 0 0 / 260% 100%;
+  background: linear-gradient(108deg, transparent 42%, rgba(255, 255, 255, 0.05) 48%, rgba(255, 255, 255, 0.1) 50%, rgba(255, 255, 255, 0.05) 52%, transparent 58%) 0 0 / 260% 100%;
   animation: qac-sweep 2.2s linear infinite;
 }
 

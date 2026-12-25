@@ -1398,37 +1398,40 @@ export const UrgentFullscreenOverlays: React.FC<{
   priceWon: number | null;
   options: UrgentAlertOptions;
   triggerKey: number;
-}> = ({ active, settling, showIntro, priceWon, options, triggerKey }) => {
-  if (!active) return null;
+}> = ({ active, settling, showIntro, options, triggerKey }) => {
+  if (!active && !showIntro) return null;
   const calm = options.calmMode;
-  const fxClass =
-    options.flashLevel === 'high' ? 'qac-fx2' : options.flashLevel === 'low' ? 'qac-fx1' : '';
-
   return (
     <div
-      className={`absolute inset-0 pointer-events-none overflow-hidden ${settling ? 'qac-settle qc-settle' : ''} ${
-        calm ? 'qac-calm cyber-reduced-motion' : ''
-      } ${fxClass}`}
+      key={`ov-${triggerKey}`}
+      className={`pointer-events-none absolute inset-0 z-[26] overflow-hidden ${
+        settling ? 'qac-settle' : ''
+      } ${calm ? 'qac-calm' : ''}`}
       style={buildAlertCenterCssVars(options)}
+      aria-hidden="true"
     >
-      {/* 화면 테두리 회전 라이트 링 + 주변광 */}
-      {options.screenBandEnabled && (
-        <div className="qac-rim" aria-hidden="true">
-          <i />
-          <i />
-        </div>
+      {/* 화면 외곽 테두리 회전 라이트 링 (내부 색칠/비네팅 없이 베젤 테두리만 발광) */}
+      {active && options.screenBandEnabled && (
+        <>
+          <div className="qac-rim">
+            <i />
+            <i />
+          </div>
+          {!calm && !settling && (
+            <div className="qac-rings">
+              <i />
+              <i />
+              <i />
+            </div>
+          )}
+        </>
       )}
 
-      {/* 화면 가리는 경고색·섬광 완전 제거 — 최외곽 슬림 화면띠(qac-rim)만 표시 */}
+      {/* 상하 슬림 엣지 컷인 (배경 100% 투명) */}
       {showIntro && options.introEnabled && !calm && (
-        options.style === 'PREMIUM_HUD' ? (
-          <div key={`boot-p-${triggerKey}`} className="qac-boot" aria-hidden="true" />
-        ) : (
-          <div key={`boot-r-${triggerKey}`} className="qc-boot-red" aria-hidden="true">
-            <div className="qc-hazard-bar w-full" />
-            <div className="qc-hazard-bar w-full" />
-          </div>
-        )
+        <div className="qac-boot">
+          <div className="qac-hz-line" />
+        </div>
       )}
     </div>
   );
@@ -3571,7 +3574,7 @@ export const UrgentOptionsAndLearningPanel: React.FC<{
                 : 'border-[#1d3345] bg-[#0a1018] text-[#f1f6ff]'
             }`}
           >
-            화면 가장자리 {options.screenBandEnabled ? '켜짐' : '꺼짐'}
+            {options.screenBandEnabled ? '테두리 띠 켬' : '테두리 띠 끔'}
           </button>
 
           <button

@@ -286,7 +286,7 @@ export function Fold5Simulator() {
   const [reducedMotionSim, setReducedMotionSim] = useState<boolean>(false);
   const [urgentOptions, setUrgentOptions] = useState<UrgentAlertOptions>({
     style: 'PREMIUM_HUD',
-    introEnabled: true,
+    introEnabled: false,
     screenBandEnabled: true,
     bandGlow: 1.0,
     displaySeconds: 15,
@@ -1528,7 +1528,7 @@ export function Fold5Simulator() {
     if (topUrgent) {
       launchUrgentVisualLifecycle(
         urgentOptions.displaySeconds,
-        urgentOptions.introEnabled,
+        false,
         reducedMotionSim || urgentOptions.calmMode,
         {
           isMultiOrder: isMultiOrderScreen,
@@ -1542,13 +1542,7 @@ export function Fold5Simulator() {
     }
 
     cues.forEach((cue, idx) => {
-      const delayMs =
-        cue.kind === 'URGENT' &&
-        !autoTouchPriorityNow &&
-        urgentOptions.introEnabled &&
-        !(reducedMotionSim || urgentOptions.calmMode)
-          ? 1700
-          : idx * 420;
+      const delayMs = idx * 420;
       const tid = window.setTimeout(() => {
         if (cue.soundOn) {
           recordCategoryRing(cue.kind === 'CONFIRM' ? 'CHECK' : cue.kind);

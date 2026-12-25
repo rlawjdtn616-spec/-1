@@ -139,24 +139,11 @@ class ScreenOffAlertActivity : AppCompatActivity() {
         binding.tvConfidenceBadge.text = "신뢰도 ${payload.confidenceScore}%"
         binding.tvSourceAppPill.text = payload.appLabel
         binding.tvRawPushPill.text = payload.rawText.ifBlank { "${payload.appLabel} 오더 알림" }
-        val radialTop = when (payload.category) {
-            AlarmCategory.URGENT -> Color.parseColor("#380814")
-            AlarmCategory.CHECK -> Color.parseColor("#072633")
-            AlarmCategory.SMALL_PRICE -> Color.parseColor("#072E25")
-        }
+        val radialTop = Color.parseColor("#111827")
         val d = resources.displayMetrics.density
 
-        // 전체 화면 배경은 과한 경고색 워시 없이 정제된 딥 옵시디언 유지
-        binding.rootScreenOffAmbient.background = GradientDrawable().apply {
-            gradientType = GradientDrawable.RADIAL_GRADIENT
-            gradientRadius = 420f * d
-            setGradientCenter(0.5f, 0.42f)
-            colors = intArrayOf(
-                Color.argb(38, Color.red(radialTop), Color.green(radialTop), Color.blue(radialTop)),
-                Color.parseColor("#04060B"),
-                Color.parseColor("#020408")
-            )
-        }
+        // 전체 화면 배경은 순수 OLED 블랙 고정 (화면 경고색 워시 없음)
+        binding.rootScreenOffAmbient.setBackgroundColor(Color.BLACK)
 
         // 가격 상하 미세 페이딩 헤어라인 구분선
         val hairlineBg = GradientDrawable(

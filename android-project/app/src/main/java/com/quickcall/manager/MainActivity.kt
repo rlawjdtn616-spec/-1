@@ -400,7 +400,7 @@ class MainActivity : AppCompatActivity() {
         val savedSmallSoundUri = prefs.getString("small_price_sound_uri", null)
         val savedSmallSoundTitle = prefs.getString("small_price_sound_title", "시스템 알림 설정 따름") ?: "시스템 알림 설정 따름"
         val savedUrgentStyle = UrgentAlertStyle.fromPref(prefs.getString("urgent_alert_style", UrgentAlertStyle.PREMIUM_HUD.prefValue))
-        val savedUrgentIntro = prefs.getBoolean("urgent_intro_enabled", true)
+        val savedUrgentIntro = prefs.getBoolean("urgent_intro_enabled", false)
         val savedUrgentBand = prefs.getBoolean("urgent_screen_band_enabled", true)
         val savedUrgentGlow = prefs.getFloat("urgent_band_glow", 1.0f).coerceIn(0.2f, 1.0f)
         val savedUrgentDurRaw = prefs.getInt("urgent_display_seconds", 60)

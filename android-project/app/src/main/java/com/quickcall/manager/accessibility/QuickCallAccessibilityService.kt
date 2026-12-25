@@ -38,6 +38,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
@@ -151,14 +152,11 @@ class QuickCallAccessibilityService : AccessibilityService() {
     private var carouselExpiresAtMs: Long = 0L
     private var carouselBarCleanup: (() -> Unit)? = null
     private var carouselAutoAdvanceRunnable: Runnable? = null
-    private var introOverlayView: View? = null
-    private var introOverlayCleanup: (() -> Unit)? = null
-    private var introRemoveRunnable: Runnable? = null
-    private var edgeBandHandle: BannerSpecRenderer.EdgeBandHandle? = null
-    private var edgeBandRemoveRunnable: Runnable? = null
     private var tapCircleView: View? = null
     private var tapCircleLayoutParams: WindowManager.LayoutParams? = null
     private var tapCircleRadiusPx: Int = 36
+    private var screenEdgeBandHandle: BannerSpecRenderer.EdgeBandHandle? = null
+    private var screenEdgeBandState: Pair<Float, Boolean>? = null
     private var windowManager: WindowManager? = null
 
     private val isStandalonePassRunning = AtomicBoolean(false)
@@ -526,8 +524,8 @@ class QuickCallAccessibilityService : AccessibilityService() {
             val savedSmallSoundUri = prefs.getString("small_price_sound_uri", null)
             val savedSmallSoundTitle = prefs.getString("small_price_sound_title", "시스템 알림 설정 따름") ?: "시스템 알림 설정 따름"
             val savedUrgentStyle = UrgentAlertStyle.fromPref(prefs.getString("urgent_alert_style", UrgentAlertStyle.PREMIUM_HUD.prefValue))
-            val savedUrgentIntro = prefs.getBoolean("urgent_intro_enabled", true)
-            val savedUrgentBand = prefs.getBoolean("urgent_screen_band_enabled", true)
+            val savedUrgentIntro = false
+            val savedUrgentBand = false
             val savedUrgentGlow = prefs.getFloat("urgent_band_glow", 1.0f)
             val savedUrgentDurRaw = prefs.getInt("urgent_display_seconds", 60)
             val savedUrgentDur = savedUrgentDurRaw.coerceIn(5, 300)
@@ -697,6 +695,23 @@ class QuickCallAccessibilityService : AccessibilityService() {
         if (!ScreenOffOrderBridge.shouldProcessNotificationKey(pkg, joinedText, now)) {
             return
         }
+        val isScreenOff = powerManager?.isInteractive == false
+        dispatchNotificationAlertImmediate(
+            uiState = uiState,
+            pkgSet = pkgSet,
+            joinedText = joinedText,
+            now = now,
+            isScreenOff = isScreenOff
+        )
+    }
+
+    private fun dispatchNotificationAlertImmediate(
+        uiState: QuickCallUiState,
+        pkgSet: Set<String>,
+        joinedText: String,
+        now: Long,
+        isScreenOff: Boolean
+    ) {
         val quickType = QuickTypeClassifier.classifyRawLines(joinedText.lines())
         val priceEval = PriceParser.evaluateRawText(
             rawText = joinedText,
@@ -718,10 +733,8 @@ class QuickCallAccessibilityService : AccessibilityService() {
             blacklistExceptionPriceWon = uiState.blacklistExceptionPriceWon,
             smallPriceAlarmEnabled = uiState.smallPriceAlarmEnabled
         )
-
         if (quickType.isNonQuickService) return
 
-        val isScreenOff = powerManager?.isInteractive == false
         val tagPrefix = if (isScreenOff) "[화면 꺼짐 팝업]" else "[알림 감지]"
         val urgentAllowed = uiState.urgentAlarmEnabled && isAlarmTargetAppAllowed(AlarmCategory.URGENT, uiState, pkgSet)
         val smallAllowed = uiState.smallPriceAlarmEnabled && isAlarmTargetAppAllowed(AlarmCategory.SMALL_PRICE, uiState, pkgSet)
@@ -1308,16 +1321,6 @@ class QuickCallAccessibilityService : AccessibilityService() {
                     logMessage = null
                 )
 
-                // 최우선 원칙: 긴급알림/배너/오디오/캡처보다 자동수락 터치 제스처를 무조건 먼저 실행한다.
-                executeSafeAcceptClick(event = event, isAutoTouch = true, attemptNumber = 1) {
-                    isTapGestureInFlight = false
-                }
-
-                updateStatusHud(
-                    activeTapCount = 1,
-                    activePriceWon = priceEval.primaryPriceWon
-                )
-
                 if (source != FrameSource.MEDIA_PROJECTION_OCR) {
                     val isOcrSource = source == FrameSource.A11Y_SCREENSHOT_OCR
                     dispatchAlertsForEvaluatedBundle(
@@ -1329,6 +1332,16 @@ class QuickCallAccessibilityService : AccessibilityService() {
                         capturedBitmap = capturedBitmap
                     )
                 }
+
+                executeSafeAcceptClick(event = event, isAutoTouch = true, attemptNumber = 1) {
+                    isTapGestureInFlight = false
+                    syncTopHudTouchability()
+                }
+
+                updateStatusHud(
+                    activeTapCount = 1,
+                    activePriceWon = priceEval.primaryPriceWon
+                )
                 return
             }
 
@@ -2191,7 +2204,7 @@ class QuickCallAccessibilityService : AccessibilityService() {
             val uiState = QuickCallStateRepository.uiState.value
             val session = activeAutoTouchSession
             val shouldShowHud = uiState.autoTouchEnabled || uiState.alarmEnabled || uiState.ocrAlarmEnabled
-            val hasActiveAlerts = activeSpecBanners.isNotEmpty() || introOverlayView != null
+            val hasActiveAlerts = activeSpecBanners.isNotEmpty()
             if (!shouldShowHud) {
                 cancelStatusHudNotification()
                 hideStatusBarHudOverlay()
@@ -2447,36 +2460,38 @@ class QuickCallAccessibilityService : AccessibilityService() {
     }
 
     /**
-     * 알림보다 자동터치(및 실제 화면 터치)가 항상 최우선.
-     * - 소액(MICRO), 확인(CONFIRM), 불확실(UNVERIFIED) 배너는 무조건 FLAG_NOT_TOUCHABLE (100% 터치 통과)
-     * - 자동터치 세션 진행 중이거나 제스처 실행 직전에는 긴급(URGENT) 배너·캐러셀까지 즉시 터치 통과로 전환
+     * 자동터치(및 실제 터치) 최우선 보장:
+     * - 소액(MICRO)·확인(CONFIRM)·불확실(UNVERIFIED) 단일 배너만 표시 중일 때는 FLAG_NOT_TOUCHABLE 유지로 화면 터치 완전 통과
+     * - 자동터치 세션 중이거나 제스처 실행 직전(forcePassThrough)에는 긴급/캐러셀 포함 전체 오버레이를 즉시 터치 통과로 전환
      */
     private fun syncTopHudTouchability(forcePassThrough: Boolean = false) {
-        val root = topHudAndAlertRoot ?: return
-        val params = topHudLayoutParams ?: return
         val applyBlock = {
-            val uiState = QuickCallStateRepository.uiState.value
-            val hasUrgent = activeSpecBanners.any { it.data.kind == BannerSpecRenderer.BannerKind.URGENT }
-            val distinctOrders = activeSpecBanners.map { it.data.orderId.ifBlank { it.data.id } }.toSet().size
-            val hasCarousel = distinctOrders >= 2 && hasUrgent
-            val hasExpandedHud = hudSlotContainer?.visibility == View.VISIBLE &&
-                uiState.autoTouchBannerMode == AutoTouchBannerMode.EXPANDED
-            val autoTouchActive = activeAutoTouchSession != null || isTapGestureInFlight
+            topHudAndAlertRoot?.let { root ->
+                topHudLayoutParams?.let { params ->
+                    val uiState = QuickCallStateRepository.uiState.value
+                    val hasExpandedHud = activeSpecBanners.isEmpty() &&
+                        hudSlotContainer?.visibility == View.VISIBLE &&
+                        uiState.autoTouchBannerMode == AutoTouchBannerMode.EXPANDED
+                    val hasUrgentBanner = activeSpecBanners.any { it.data.kind == BannerSpecRenderer.BannerKind.URGENT }
+                    val distinctOrders = activeSpecBanners.map { it.data.orderId.ifBlank { it.data.id } }.distinct().size
+                    val hasTouchableBanner = hasUrgentBanner || distinctOrders >= 2
+                    val autoTouchActive = activeAutoTouchSession != null || isTapGestureInFlight
+                    val shouldPassThrough = forcePassThrough ||
+                        autoTouchActive ||
+                        (!hasTouchableBanner && !hasExpandedHud)
 
-            val shouldPassThrough = forcePassThrough ||
-                autoTouchActive ||
-                (!hasUrgent && !hasCarousel && !hasExpandedHud)
-
-            val desiredFlags = if (shouldPassThrough) {
-                params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-            } else {
-                params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-            }
-            if (desiredFlags != params.flags) {
-                params.flags = desiredFlags
-                try {
-                    windowManager?.updateViewLayout(root, params)
-                } catch (_: Exception) {
+                    val desiredFlags = if (shouldPassThrough) {
+                        params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                    } else {
+                        params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+                    }
+                    if (desiredFlags != params.flags) {
+                        params.flags = desiredFlags
+                        try {
+                            windowManager?.updateViewLayout(root, params)
+                        } catch (_: Exception) {
+                        }
+                    }
                 }
             }
         }
@@ -2501,7 +2516,7 @@ class QuickCallAccessibilityService : AccessibilityService() {
         carouselBarCleanup = null
     }
 
-    private fun dismissAllActiveBanners(markDismissed: Boolean) {
+    private fun dismissAllActiveBanners(markDismissed: Boolean = true) {
         stopMultiOrderCarouselTimer()
         val now = System.currentTimeMillis()
         activeSpecBanners.forEach { entry ->
@@ -2515,8 +2530,6 @@ class QuickCallAccessibilityService : AccessibilityService() {
         activeSpecBanners.clear()
         carouselPageIndex = 0
         carouselExpiresAtMs = 0L
-        removeScreenEdgeBandOverlay()
-        removeIntroOverlay()
         syncTopContainerLayout()
         updateStatusHud()
     }
@@ -2524,31 +2537,29 @@ class QuickCallAccessibilityService : AccessibilityService() {
     private fun syncTopContainerLayout(slideDirection: Int = 0) {
         val hudVisible = hudSlotContainer?.visibility == View.VISIBLE
         val container = bannerStackContainer
+        stopMultiOrderCarouselTimer()
+
+        val groupedByOrder = activeSpecBanners
+            .groupBy { it.data.orderId.ifBlank { it.data.id } }
+            .values
+            .map { group ->
+                group.sortedWith(
+                    compareBy<ActiveSpecBanner> { priorityOrder(it.data.kind) }
+                        .thenByDescending { it.data.priceWon ?: 0 }
+                )
+            }
+            .sortedByDescending { group -> group.maxOfOrNull { it.data.priceWon ?: 0 } ?: 0 }
+
+        val uiState = QuickCallStateRepository.uiState.value
+        val calm = uiState.urgentCalmMode || BannerSpecRenderer.isReducedMotionEnabled(this)
+        val now = System.currentTimeMillis()
+        carouselExpiresAtMs = activeSpecBanners.maxOfOrNull { it.expiresAtMs } ?: 0L
+
         if (container != null) {
-            stopMultiOrderCarouselTimer()
-
-            // 오더별로 그룹화한 뒤 단가 높은 순서대로(고액순) 정렬
-            val groupedByOrder = activeSpecBanners
-                .groupBy { it.data.orderId.ifBlank { it.data.id } }
-                .values
-                .map { group ->
-                    group.sortedWith(
-                        compareBy<ActiveSpecBanner> { priorityOrder(it.data.kind) }
-                            .thenByDescending { it.data.priceWon ?: 0 }
-                    )
-                }
-                .sortedByDescending { group -> group.maxOfOrNull { it.data.priceWon ?: 0 } ?: 0 }
-
             container.removeAllViews()
-            val normalGap = dpToPx(6)
             val pairGap = dpToPx(4)
-            val uiState = QuickCallStateRepository.uiState.value
-            val calm = uiState.urgentCalmMode || BannerSpecRenderer.isReducedMotionEnabled(this)
-            val now = System.currentTimeMillis()
-            carouselExpiresAtMs = activeSpecBanners.maxOfOrNull { it.expiresAtMs } ?: 0L
 
             if (groupedByOrder.size >= 2) {
-                // 다중 퀵 오더(2건 이상): 고액순 7초마다 오른쪽 페이지 전환 + 사용자 설정 배너 표출 시간 엄수 후 순차 닫기
                 val totalPages = groupedByOrder.size
                 if (carouselPageIndex >= totalPages || carouselPageIndex < 0) {
                     carouselPageIndex = 0
@@ -2574,13 +2585,15 @@ class QuickCallAccessibilityService : AccessibilityService() {
                     onDismissAll = { dismissAllActiveBanners(markDismissed = true) }
                 )
                 carouselBarCleanup = barCleanup
-                val barLp = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    topMargin = if (hudVisible) normalGap else 0
-                }
-                container.addView(pagerBar, barLp)
+                container.addView(
+                    pagerBar,
+                    LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        bottomMargin = dpToPx(3)
+                    }
+                )
 
                 val pageSlot = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
@@ -2592,7 +2605,7 @@ class QuickCallAccessibilityService : AccessibilityService() {
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT
                     ).apply {
-                        topMargin = if (idx == 0) pairGap else pairGap
+                        topMargin = if (idx == 0) 0 else pairGap
                     }
                     pageSlot.addView(entry.view, lp)
                 }
@@ -2633,24 +2646,81 @@ class QuickCallAccessibilityService : AccessibilityService() {
                 val singleEntries = groupedByOrder.firstOrNull().orEmpty().take(2)
                 singleEntries.forEachIndexed { idx, entry ->
                     (entry.view.parent as? android.view.ViewGroup)?.removeView(entry.view)
-                    val marginTop = if (idx == 0) {
-                        if (hudVisible) normalGap else 0
-                    } else {
-                        pairGap
-                    }
                     val lp = LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT
                     ).apply {
-                        topMargin = marginTop
+                        topMargin = if (idx == 0) 0 else pairGap
                     }
                     container.addView(entry.view, lp)
                 }
             }
         }
+
+        val hasUrgent = activeSpecBanners.any { it.data.kind == BannerSpecRenderer.BannerKind.URGENT }
+        syncScreenEdgeBandOverlay(
+            showRim = hasUrgent && uiState.urgentScreenBandEnabled,
+            glow = uiState.urgentBandGlow,
+            calm = calm
+        )
+
         topHudAndAlertRoot?.visibility =
             if (hudVisible || activeSpecBanners.isNotEmpty()) View.VISIBLE else View.GONE
         syncTopHudTouchability()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun syncScreenEdgeBandOverlay(showRim: Boolean, glow: Float, calm: Boolean) {
+        if (!showRim) {
+            screenEdgeBandHandle?.let { handle ->
+                handle.cleanup()
+                try {
+                    windowManager?.removeView(handle.view)
+                } catch (_: Exception) {
+                }
+            }
+            screenEdgeBandHandle = null
+            screenEdgeBandState = null
+            return
+        }
+        val nextState = glow to calm
+        if (screenEdgeBandHandle != null && screenEdgeBandState == nextState) return
+
+        screenEdgeBandHandle?.let { old ->
+            old.cleanup()
+            try {
+                windowManager?.removeView(old.view)
+            } catch (_: Exception) {
+            }
+        }
+        val handle = BannerSpecRenderer.buildScreenEdgeBandView(this, glow, calm)
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+        try {
+            windowManager?.addView(handle.view, params)
+            screenEdgeBandHandle = handle
+            screenEdgeBandState = nextState
+        } catch (_: Exception) {
+            handle.cleanup()
+            screenEdgeBandHandle = null
+            screenEdgeBandState = null
+        }
     }
 
     fun showSpecBanner(
@@ -2663,9 +2733,6 @@ class QuickCallAccessibilityService : AccessibilityService() {
             if (!ensureTopHudAndAlertContainer()) return@post
             val uiState = QuickCallStateRepository.uiState.value
             val isUrgent = data.kind == BannerSpecRenderer.BannerKind.URGENT
-            val distinctOrdersAfterAdd = (activeSpecBanners.map { it.data.orderId.ifBlank { it.data.id } } +
-                data.orderId.ifBlank { data.id }).toSet().size
-            val isMultiOrderMode = distinctOrdersAfterAdd >= 2
 
             // 사용자 설정 배너 표출 시간 엄수 (5초 ~ 5분, 강제 3분 덮어쓰기 없음)
             val userUrgentSec = uiState.urgentDisplaySeconds.coerceIn(5, 300)
@@ -2717,39 +2784,17 @@ class QuickCallAccessibilityService : AccessibilityService() {
             }
 
             lateinit var entry: ActiveSpecBanner
-            val dismissAction = {
-                // 배너 본문 터치 시 해당 오더만 즉시 닫고 나머지 오더는 계속 표출
-                val targetOrderId = entry.data.orderId
-                if (targetOrderId.isNotBlank()) {
-                    AlertFilterGate.markOrderDismissedByUser(targetOrderId, System.currentTimeMillis())
-                }
-                val toRemove = activeSpecBanners.filter {
-                    it == entry || (targetOrderId.isNotBlank() && it.data.orderId == targetOrderId)
-                }
-                toRemove.forEach { target ->
-                    mainHandler.removeCallbacks(target.dismissRunnable)
-                    target.settleRunnable?.let { mainHandler.removeCallbacks(it) }
-                    target.handle.cleanup()
-                    activeSpecBanners.remove(target)
-                }
-                if (activeSpecBanners.none { it.data.kind == BannerSpecRenderer.BannerKind.URGENT }) {
-                    removeScreenEdgeBandOverlay()
-                    removeIntroOverlay()
-                }
-                syncTopContainerLayout()
-                updateStatusHud()
-            }
             val dismissRunnable = Runnable {
                 mainHandler.removeCallbacks(entry.dismissRunnable)
                 entry.settleRunnable?.let { mainHandler.removeCallbacks(it) }
                 entry.handle.cleanup()
                 activeSpecBanners.remove(entry)
-                if (activeSpecBanners.none { it.data.kind == BannerSpecRenderer.BannerKind.URGENT }) {
-                    removeScreenEdgeBandOverlay()
-                    removeIntroOverlay()
-                }
                 syncTopContainerLayout()
                 updateStatusHud()
+            }
+
+            val dismissAction = {
+                dismissAllActiveBanners(markDismissed = true)
             }
 
             val handle = BannerSpecRenderer.buildBannerHandle(
@@ -2762,9 +2807,7 @@ class QuickCallAccessibilityService : AccessibilityService() {
             val settleRunnable = if (isUrgent) {
                 Runnable {
                     handle.enterSettlePhase()
-                    if (activeSpecBanners.count { it.data.kind == BannerSpecRenderer.BannerKind.URGENT } <= 1) {
-                        edgeBandHandle?.fadeOutForSettle()
-                    }
+                    screenEdgeBandHandle?.fadeOutForSettle()
                 }
             } else null
 
@@ -2777,24 +2820,9 @@ class QuickCallAccessibilityService : AccessibilityService() {
             )
             activeSpecBanners.add(entry)
 
-            if (isUrgent) {
-                val calm = urgentCfg.calmMode || BannerSpecRenderer.isReducedMotionEnabled(this)
-                val isAutoTouchPriority = uiState.autoTouchEnabled &&
-                    (activeAutoTouchSession != null || isTapGestureInFlight)
-                if (urgentCfg.introEnabled && !calm && !isMultiOrderMode && !isAutoTouchPriority) {
-                    showFullscreenIntroOverlay(data.priceWon, urgentCfg.style)
-                }
-                if (urgentCfg.screenBandEnabled) {
-                    val maxRemainForBand = activeSpecBanners
-                        .filter { it.data.kind == BannerSpecRenderer.BannerKind.URGENT }
-                        .maxOfOrNull { (it.expiresAtMs - nowMs).coerceAtLeast(5_000L) }
-                        ?: effectiveDurationMs
-                    showScreenEdgeBandOverlay(urgentCfg.bandGlow, calm, maxRemainForBand)
-                }
-                if (settleRunnable != null) {
-                    val settleAtMs = (effectiveDurationMs - 2_000L).coerceAtLeast(1_500L)
-                    mainHandler.postDelayed(settleRunnable, settleAtMs)
-                }
+            if (isUrgent && settleRunnable != null) {
+                val settleAtMs = (effectiveDurationMs - 2_000L).coerceAtLeast(1_500L)
+                mainHandler.postDelayed(settleRunnable, settleAtMs)
             }
 
             syncTopContainerLayout()
@@ -2802,84 +2830,6 @@ class QuickCallAccessibilityService : AccessibilityService() {
 
             mainHandler.postDelayed(dismissRunnable, effectiveDurationMs)
         }
-    }
-
-    @Suppress("DEPRECATION")
-    private fun showFullscreenIntroOverlay(priceWon: Int?, style: UrgentAlertStyle) {
-        removeIntroOverlay()
-        val (view, cleanup) = BannerSpecRenderer.buildFullscreenIntroView(this, priceWon, style)
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED,
-            PixelFormat.TRANSLUCENT
-        )
-        try {
-            windowManager?.addView(view, params)
-            introOverlayView = view
-            introOverlayCleanup = cleanup
-            syncTopHudTouchability()
-            val removeRun = Runnable { removeIntroOverlay() }
-            introRemoveRunnable = removeRun
-            mainHandler.postDelayed(removeRun, if (style == UrgentAlertStyle.RED_ALERT_CARD) 900L else 850L)
-        } catch (_: Exception) {
-            cleanup()
-        }
-    }
-
-    private fun removeIntroOverlay() {
-        introRemoveRunnable?.let { mainHandler.removeCallbacks(it) }
-        introRemoveRunnable = null
-        introOverlayCleanup?.invoke()
-        introOverlayCleanup = null
-        val hadIntro = introOverlayView != null
-        introOverlayView?.let { v ->
-            try { windowManager?.removeView(v) } catch (_: Exception) {}
-        }
-        introOverlayView = null
-        if (hadIntro) {
-            syncTopContainerLayout()
-            updateStatusHud()
-        }
-    }
-
-    @Suppress("DEPRECATION")
-    private fun showScreenEdgeBandOverlay(glow: Float, calm: Boolean, durationMs: Long) {
-        removeScreenEdgeBandOverlay()
-        val handle = BannerSpecRenderer.buildScreenEdgeBandView(this, glow, calm)
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED,
-            PixelFormat.TRANSLUCENT
-        )
-        try {
-            windowManager?.addView(handle.view, params)
-            edgeBandHandle = handle
-            val removeRun = Runnable { removeScreenEdgeBandOverlay() }
-            edgeBandRemoveRunnable = removeRun
-            mainHandler.postDelayed(removeRun, durationMs + 300L)
-        } catch (_: Exception) {
-            handle.cleanup()
-        }
-    }
-
-    private fun removeScreenEdgeBandOverlay() {
-        edgeBandRemoveRunnable?.let { mainHandler.removeCallbacks(it) }
-        edgeBandRemoveRunnable = null
-        edgeBandHandle?.let { h ->
-            h.cleanup()
-            try { windowManager?.removeView(h.view) } catch (_: Exception) {}
-        }
-        edgeBandHandle = null
     }
 
     /**
@@ -3252,8 +3202,7 @@ class QuickCallAccessibilityService : AccessibilityService() {
         mainHandler.post {
             mainHandler.removeCallbacks(hideTapCircleRunnable)
             stopMultiOrderCarouselTimer()
-            removeIntroOverlay()
-            removeScreenEdgeBandOverlay()
+            syncScreenEdgeBandOverlay(showRim = false, glow = 1f, calm = true)
             removeStatusBarHudOverlay()
             activeSpecBanners.forEach {
                 mainHandler.removeCallbacks(it.dismissRunnable)

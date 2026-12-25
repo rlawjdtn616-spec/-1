@@ -110,7 +110,7 @@ function getApkSource(): ApkSource | null {
           prebuiltBinaryVersion: manifest.prebuiltBinaryVersion || '1.7.0',
           changelogSummary:
             manifest.changelogSummary ||
-            '서버 내장 프리빌드 APK는 v1.7.0(versionCode 8)이며, 터치 통과(자동터치 최우선)·화면띠 전용 경고·스모크드 옵시디언 티타늄 UI v2.5.0(versionCode 22)은 GitHub Actions 또는 Kotlin 소스 ZIP으로 빌드해야 합니다.',
+            '서버 내장 프리빌드 APK는 v1.7.0(versionCode 8)이며, 화면 내부 색칠만 제거·테두리/사이렌 경광등 유지 v2.5.0(versionCode 22)은 GitHub Actions 또는 Kotlin 소스 ZIP으로 빌드해야 합니다.',
           builtAt: manifest.builtAt || new Date().toISOString(),
           sizeBytes: manifest.sizeBytes,
           chunkSizeBytes: manifest.chunkSizeBytes || CHUNK_SIZE_BYTES,
@@ -152,7 +152,7 @@ function getApkSource(): ApkSource | null {
     versionCode: 8,
     sourceVersion: '2.5.0',
     prebuiltBinaryVersion: '1.7.0',
-    changelogSummary: '서버 내장 프리빌드 APK는 v1.7.0(versionCode 8)이며, 터치 통과(자동터치 최우선)·화면띠 전용 경고·스모크드 옵시디언 티타늄 UI v2.5.0(versionCode 22)은 GitHub Actions 또는 Kotlin 소스 ZIP으로 빌드해야 합니다.',
+    changelogSummary: '서버 내장 프리빌드 APK는 v1.7.0(versionCode 8)이며, 화면 내부 색칠만 제거·테두리/사이렌 경광등 유지 v2.5.0(versionCode 22)은 GitHub Actions 또는 Kotlin 소스 ZIP으로 빌드해야 합니다.',
     builtAt: stat.mtime.toISOString(),
     sizeBytes: stat.size,
     chunkSizeBytes: CHUNK_SIZE_BYTES,
@@ -175,7 +175,7 @@ async function startServer() {
         versionCode: 8,
         sourceVersion: '2.5.0',
         prebuiltBinaryVersion: '1.7.0',
-        changelogSummary: '서버 내장 프리빌드 APK는 v1.7.0(versionCode 8)이며, 터치 통과(자동터치 최우선)·화면띠 전용 경고·스모크드 옵시디언 티타늄 UI v2.5.0(versionCode 22)은 GitHub Actions 또는 Kotlin 소스 ZIP으로 빌드해야 합니다.',
+        changelogSummary: '서버 내장 프리빌드 APK는 v1.7.0(versionCode 8)이며, 화면 내부 색칠만 제거·테두리/사이렌 경광등 유지 v2.5.0(versionCode 22)은 GitHub Actions 또는 Kotlin 소스 ZIP으로 빌드해야 합니다.',
         sizeBytes: 0,
         chunkSizeBytes: CHUNK_SIZE_BYTES,
         totalChunks: 0,
