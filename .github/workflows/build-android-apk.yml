@@ -71,7 +71,35 @@ jobs:
         shell: bash
         run: |
           rm -f local.properties
-          gradle --no-daemon --stacktrace assembleDebug
+          set +e
+          gradle --no-daemon --console=plain assembleDebug 2>&1 | tee /tmp/gradle-build.log
+          RC=${PIPESTATUS[0]}
+          set -e
+          if [ "$RC" -ne 0 ]; then
+            ERR_SUMMARY=$(grep -nE "^(e: |FAILURE:|\* What went wrong:|> |ERROR:|AAPT:|Execution failed|Caused by:|Could not |.*Unresolved|.*Type mismatch|.*Modifier |.*Cannot |.*Expecting |.*Conflicting |.*Overload |.*Compilation error|.*Exception|.*OutOfMemory)" /tmp/gradle-build.log | tail -n 80 || true)
+            if [ -z "$ERR_SUMMARY" ]; then
+              ERR_SUMMARY=$(tail -n 80 /tmp/gradle-build.log)
+            fi
+            echo ""
+            echo "================ BUILD ERROR SUMMARY ================"
+            echo "$ERR_SUMMARY"
+            echo "====================================================="
+            {
+              echo "### Android APK Build Error Summary"
+              echo '```text'
+              echo "$ERR_SUMMARY"
+              echo '```'
+            } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+            exit "$RC"
+          fi
+
+      - name: Upload Gradle failure log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-build-failure-log
+          if-no-files-found: ignore
+          path: /tmp/gradle-build.log
 
       - name: Prepare direct APK and latest.json
         id: pkg
