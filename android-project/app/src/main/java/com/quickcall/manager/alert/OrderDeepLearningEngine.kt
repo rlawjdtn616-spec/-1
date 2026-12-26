@@ -761,7 +761,8 @@ object OrderDeepLearningEngine {
         ensureLoaded(context)
         fun esc(v: Any?): String {
             val s = v?.toString() ?: ""
-            return "\"${s.replace("\"", "\"\"")}\""
+            val escaped = s.replace("\"", "\"\"")
+            return "\"$escaped\""
         }
         val timeFmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.KOREA)
         val sb = StringBuilder()

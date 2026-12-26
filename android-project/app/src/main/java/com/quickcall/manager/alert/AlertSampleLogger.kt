@@ -63,6 +63,13 @@ object AlertSampleLogger {
         val filteredReasons: List<FilteredReasonStat>
     )
 
+    private data class ReasonAcc(
+        var count: Int,
+        var lastPrice: Int?,
+        var lastTime: Long,
+        var lastDetail: String
+    )
+
     private val CATEGORY_LABELS_KO = mapOf(
         "URGENT" to "긴급 오더",
         "CONFIRM" to "확인 알림",
@@ -237,8 +244,7 @@ object AlertSampleLogger {
         var unverified = 0
         var filtered = 0
 
-        data class Acc(var count: Int, var lastPrice: Int?, var lastTime: Long, var lastDetail: String)
-        val reasonMap = LinkedHashMap<String, Acc>()
+        val reasonMap = LinkedHashMap<String, ReasonAcc>()
 
         for (item in list) {
             if (isFiltered(item)) {
@@ -252,7 +258,7 @@ object AlertSampleLogger {
                         if (item.detail.isNotBlank()) acc.lastDetail = item.detail
                     }
                 } else {
-                    reasonMap[item.reasonCode] = Acc(1, item.priceWon, item.timestampMs, item.detail)
+                    reasonMap[item.reasonCode] = ReasonAcc(1, item.priceWon, item.timestampMs, item.detail)
                 }
             } else {
                 when (item.category) {
