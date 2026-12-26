@@ -41,7 +41,15 @@ import {
   ALERT_TRIANGLE_MODES,
 } from '../data/alertCenterSounds';
 import { sampleTrackBeat, sampleTrackFrame } from '../utils/alertCenterAudio';
-import type { DeepLearningSnapshot } from '../utils/orderDeepLearningEngine';
+import {
+  AnalyticsSampleRecord,
+  computeClassificationSummary,
+  DeepLearningSnapshot,
+  getCategoryLabelKo,
+  getOutputModeLabelKo,
+  getReasonLabelKo,
+  isFilteredRecord,
+} from '../utils/orderDeepLearningEngine';
 import type { ConfidenceGradeKo } from './CyberpunkBannerStack';
 
 export type UrgentAlertStyleId = 'PREMIUM_HUD' | 'RED_ALERT_CARD';
@@ -75,6 +83,7 @@ export interface UrgentAlertOptions {
   keepBannerAfterAccept: boolean;
   calmMode: boolean;
   autoCaptureLearningEnabled: boolean;
+  autoCaptureGalleryEnabled: boolean;
   ledPattern: LedPatternId;
   ledColor: LedColorId;
   ledCustomColor: string; // 직접 단색 선택 HEX
@@ -1999,8 +2008,11 @@ export const UrgentOptionsAndLearningPanel: React.FC<{
   onRandomizePrice: () => void;
   onDismissUrgent: () => void;
   dlSnapshot: DeepLearningSnapshot;
+  analyticsRecords?: AnalyticsSampleRecord[];
   onManualCaptureCurrentOrder: () => void;
   onFeedbackSample: (sampleId: string, isTruePositive: boolean) => void;
+  onDownloadAnalyticsJson?: () => void;
+  onDownloadAnalyticsCsv?: () => void;
   onResetDl: () => void;
   sectionMode?: 'both' | 'alert_center' | 'deep_learning';
 }> = ({
@@ -2019,14 +2031,19 @@ export const UrgentOptionsAndLearningPanel: React.FC<{
   onRandomizePrice,
   onDismissUrgent,
   dlSnapshot,
+  analyticsRecords = [],
   onManualCaptureCurrentOrder,
   onFeedbackSample,
+  onDownloadAnalyticsJson,
+  onDownloadAnalyticsCsv,
   onResetDl,
   sectionMode = 'both',
 }) => {
   const [soundTarget, setSoundTarget] = useState<'urgent' | 'confirm'>('urgent');
   const [selectedModTarget, setSelectedModTarget] = useState<'all' | number>('all');
   const [alertTab, setAlertTab] = useState<'banner' | 'led' | 'lens' | 'sound'>('banner');
+  const [dlViewTab, setDlViewTab] = useState<'captures' | 'filtered' | 'all_logs'>('captures');
+  const [confirmResetDl, setConfirmResetDl] = useState<boolean>(false);
   const showAlertCenter = sectionMode === 'both' || sectionMode === 'alert_center';
   const showDeepLearning = sectionMode === 'both' || sectionMode === 'deep_learning';
   const activeSoundIndex = soundTarget === 'urgent' ? options.soundIndex : options.confirmSoundIndex;
@@ -3738,154 +3755,432 @@ export const UrgentOptionsAndLearningPanel: React.FC<{
       </div>
       )}
 
-      {/* B. 긴급 오더 1장 자동 캡처 · 온디바이스 딥러닝(MLP) 학습 대시보드 (기존 기능 유지) */}
-      {showDeepLearning && (
-      <div className="rounded-xl border border-cyan-900/60 bg-[#060C16] text-slate-100 p-3.5 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <div className="flex items-center gap-1.5 font-hud-mono text-[11px] font-bold tracking-wider text-[#22d3ee]">
-              <Brain className="w-3.5 h-3.5" />
-              ON-DEVICE DEEP LEARNING // 1-SHOT CAPTURE
-            </div>
-            <p className="text-[11px] text-slate-400 mt-0.5">
-              긴급 퀵 발생 시 화면 1장 자동 캡처 → 16차원 특징 추출 → 3계층 신경망(16→12→8→1) 즉시 학습
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() =>
-              onChangeOptions({ autoCaptureLearningEnabled: !options.autoCaptureLearningEnabled })
-            }
-            className={`px-2.5 py-1 text-[11px] font-bold border shrink-0 transition-colors ${
-              options.autoCaptureLearningEnabled
-                ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200'
-                : 'border-slate-700 bg-slate-900 text-slate-400'
-            }`}
-          >
-            {options.autoCaptureLearningEnabled ? '자동캡처·학습 ON' : '꺼짐'}
-          </button>
-        </div>
+      {/* B. 퀵오더 자동 캡처 · 휴대폰 갤러리 저장 · 온디바이스 딥러닝(MLP) 전문 분석 대시보드 (v2.7.0) */}
+      {showDeepLearning && (() => {
+        const clsSummary = computeClassificationSummary(analyticsRecords, dlSnapshot);
+        const filteredLogs = analyticsRecords.filter((r) => isFilteredRecord(r));
+        const hasAnyAnalytics = dlSnapshot.capturedCount > 0 || analyticsRecords.length > 0 || dlSnapshot.totalLifetimeCaptured > 0;
+        const catColor = (key: string) => {
+          if (key === 'URGENT') return 'text-rose-300 border-rose-700/60 bg-rose-950/35';
+          if (key === 'CONFIRM' || key === 'CHECK') return 'text-cyan-300 border-cyan-700/60 bg-cyan-950/35';
+          if (key === 'MICRO' || key === 'SMALL_PRICE') return 'text-emerald-300 border-emerald-700/60 bg-emerald-950/35';
+          if (key === 'UNVERIFIED') return 'text-amber-300 border-amber-700/60 bg-amber-950/35';
+          return 'text-slate-300 border-slate-700 bg-slate-900/80';
+        };
+        const barColor = (key: string) => {
+          if (key === 'URGENT') return 'bg-rose-500';
+          if (key === 'CONFIRM') return 'bg-cyan-400';
+          if (key === 'MICRO') return 'bg-emerald-400';
+          if (key === 'UNVERIFIED') return 'bg-amber-400';
+          return 'bg-slate-400';
+        };
 
-        <div className="grid grid-cols-4 gap-1.5 text-center">
-          <div className="bg-slate-900/90 border border-slate-800 px-2 py-1.5">
-            <div className="text-[10px] text-slate-400">저장 캡처</div>
-            <div className="font-hud-num text-base font-bold text-white">{dlSnapshot.capturedCount}장</div>
-          </div>
-          <div className="bg-slate-900/90 border border-slate-800 px-2 py-1.5">
-            <div className="text-[10px] text-slate-400">신뢰 정확도</div>
-            <div className="font-hud-num text-base font-bold text-emerald-300">{dlSnapshot.estimatedAccuracyPct}%</div>
-          </div>
-          <div className="bg-slate-900/90 border border-slate-800 px-2 py-1.5">
-            <div className="text-[10px] text-slate-400">신뢰도 보정</div>
-            <div className="font-hud-num text-base font-bold text-cyan-300">
-              {dlSnapshot.lastBoostPoints >= 0 ? `+${dlSnapshot.lastBoostPoints}p` : `${dlSnapshot.lastBoostPoints}p`}
-            </div>
-          </div>
-          <div className="bg-slate-900/90 border border-slate-800 px-2 py-1.5">
-            <div className="text-[10px] text-slate-400">학습/손실</div>
-            <div className="font-hud-num text-sm font-bold text-amber-300 leading-6">
-              {dlSnapshot.trainedSteps}회 · {dlSnapshot.recentLoss.toFixed(2)}
-            </div>
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={onManualCaptureCurrentOrder}
-            className="flex-1 px-2.5 py-1.5 text-[11px] font-bold bg-cyan-950/70 hover:bg-cyan-900/70 border border-cyan-500/60 text-cyan-200 flex items-center justify-center gap-1.5 transition-colors"
-          >
-            <Camera className="w-3.5 h-3.5" />
-            현재 긴급 오더 즉시 1장 캡처 &amp; 딥러닝 학습
-          </button>
-          <button
-            type="button"
-            onClick={onResetDl}
-            disabled={dlSnapshot.capturedCount === 0}
-            className="px-2.5 py-1.5 text-[11px] font-semibold border border-slate-700 text-slate-400 hover:text-white disabled:opacity-40 flex items-center gap-1 whitespace-nowrap shrink-0"
-          >
-            <RotateCcw className="w-3 h-3" />
-            초기화
-          </button>
-        </div>
-
-        {dlSnapshot.samples.length === 0 ? (
-          <div className="border border-dashed border-slate-800 p-3 text-center text-[11px] text-slate-400">
-            긴급 오더가 감지되면 화면 1장이 자동 캡처되어 이곳에 누적되고, 퀵이 올 때마다 신경망 가중치가 강화됩니다.
-          </div>
-        ) : (
-          <div className="space-y-2 max-h-80 overflow-y-auto pr-0.5">
-            {dlSnapshot.samples.slice(0, 6).map((sample) => (
-              <div
-                key={sample.id}
-                className="flex flex-col sm:flex-row sm:items-center gap-2.5 bg-slate-900/80 border border-slate-800 p-2.5 rounded-lg"
-              >
-                <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                  <img
-                    src={sample.imageDataUrl}
-                    alt={`${sample.quickTypeLabel} 캡처`}
-                    className="w-20 h-12 sm:w-24 sm:h-14 object-cover border border-slate-700 shrink-0 bg-slate-950 rounded"
-                  />
-                  <div className="min-w-0 flex-1 space-y-0.5">
-                    <div className="flex items-center justify-between gap-1.5">
-                      <span className="text-[11px] font-bold text-white truncate">
-                        {sample.quickTypeLabel} {sample.cargoLabel} ·{' '}
-                        {sample.priceWon ? `${sample.priceWon.toLocaleString('ko-KR')}원` : '단가확인'}
-                      </span>
-                      <span
-                        className={`font-hud-mono text-[10px] px-1.5 py-0.5 shrink-0 whitespace-nowrap ${
-                          sample.label >= 0.5
-                            ? 'bg-emerald-950 text-emerald-300 border border-emerald-700/60'
-                            : 'bg-rose-950 text-rose-300 border border-rose-700/60'
-                        }`}
-                      >
-                        {sample.label >= 0.5 ? '정확함' : '오탐보정'}
-                      </span>
-                    </div>
-                    <div className="font-hud-mono text-[10px] text-slate-400">
-                      {sample.timestamp} · 확률 {Math.round(sample.predictedProb * 100)}% · 청록버튼{' '}
-                      {Math.round(sample.visualTealRatio * 100)}% · 보정{' '}
-                      {sample.boostPoints >= 0 ? `+${sample.boostPoints}p` : `${sample.boostPoints}p`}
-                    </div>
-                  </div>
+        return (
+          <div className="rounded-xl border border-cyan-900/60 bg-[#060C16] text-slate-100 p-3.5 space-y-3">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 font-hud-mono text-[11px] font-bold tracking-wider text-[#22d3ee]">
+                  <Brain className="w-3.5 h-3.5 shrink-0" />
+                  ON-DEVICE DL v2.7 // AUTO CAPTURE &amp; ANALYTICS
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-800/80 sm:border-t-0 sm:pt-0 sm:justify-end shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => onFeedbackSample(sample.id, true)}
-                    className="px-2 py-1 text-[10.5px] font-semibold bg-emerald-950/70 hover:bg-emerald-900/70 border border-emerald-700/60 text-emerald-200 flex items-center gap-1 whitespace-nowrap"
-                  >
-                    <ThumbsUp className="w-2.5 h-2.5 shrink-0" />
-                    정확함(+학습)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onFeedbackSample(sample.id, false)}
-                    className="px-2 py-1 text-[10.5px] font-semibold bg-rose-950/70 hover:bg-rose-900/70 border border-rose-700/60 text-rose-200 flex items-center gap-1 whitespace-nowrap"
-                  >
-                    <ThumbsDown className="w-2.5 h-2.5 shrink-0" />
-                    오탐(보정)
-                  </button>
-                  <a
-                    href={sample.imageDataUrl}
-                    download={`quickcall_urgent_${sample.id}.png`}
-                    className="ml-auto sm:ml-0 px-2 py-1 text-[10.5px] font-semibold border border-slate-700 text-slate-300 hover:text-white flex items-center gap-1 whitespace-nowrap"
-                  >
-                    <Download className="w-2.5 h-2.5 shrink-0" />
-                    PNG
-                  </a>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  자동터치 최우선 발송 직후 비동기 캡처 → 16차원 특징 추출 → 3계층 신경망(16→12→8→1) 학습 &amp; 갤러리 저장
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onChangeOptions({ autoCaptureLearningEnabled: !options.autoCaptureLearningEnabled })
+                  }
+                  className={`px-2 py-1 text-[10.5px] font-bold border transition-colors whitespace-nowrap ${
+                    options.autoCaptureLearningEnabled
+                      ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200'
+                      : 'border-slate-700 bg-slate-900 text-slate-400'
+                  }`}
+                >
+                  {options.autoCaptureLearningEnabled ? '자동캡처·학습 ON' : '자동캡처 OFF'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onChangeOptions({ autoCaptureGalleryEnabled: !options.autoCaptureGalleryEnabled })
+                  }
+                  className={`px-2 py-1 text-[10.5px] font-bold border transition-colors whitespace-nowrap ${
+                    options.autoCaptureGalleryEnabled
+                      ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                      : 'border-slate-700 bg-slate-900 text-slate-400'
+                  }`}
+                >
+                  {options.autoCaptureGalleryEnabled ? '갤러리 저장 ON' : '갤러리 저장 OFF'}
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 text-center">
+              <div className="bg-slate-900/90 border border-slate-800 px-2 py-1.5">
+                <div className="text-[10px] text-slate-400">누적 캡처</div>
+                <div className="font-hud-num text-sm font-bold text-white">
+                  {dlSnapshot.totalLifetimeCaptured}장
+                </div>
+                <div className="text-[9.5px] text-slate-500">보관 {dlSnapshot.capturedCount}장</div>
+              </div>
+              <div className="bg-slate-900/90 border border-slate-800 px-2 py-1.5">
+                <div className="text-[10px] text-slate-400">갤러리 저장</div>
+                <div className="font-hud-num text-sm font-bold text-sky-300">
+                  {dlSnapshot.gallerySavedCount}장
+                </div>
+                <div className="text-[9.5px] text-slate-500 truncate">QuickCall_Orders</div>
+              </div>
+              <div className="bg-slate-900/90 border border-slate-800 px-2 py-1.5">
+                <div className="text-[10px] text-slate-400">신뢰 정확도</div>
+                <div className="font-hud-num text-sm font-bold text-emerald-300">
+                  {dlSnapshot.estimatedAccuracyPct}%
+                </div>
+                <div className="text-[9.5px] text-slate-500">
+                  양{dlSnapshot.positiveCount} · 오{dlSnapshot.negativeCount}
                 </div>
               </div>
-            ))}
-          </div>
-        )}
+              <div className="bg-slate-900/90 border border-slate-800 px-2 py-1.5">
+                <div className="text-[10px] text-slate-400">신뢰도 보정</div>
+                <div className="font-hud-num text-sm font-bold text-cyan-300">
+                  {dlSnapshot.lastBoostPoints >= 0 ? `+${dlSnapshot.lastBoostPoints}p` : `${dlSnapshot.lastBoostPoints}p`}
+                </div>
+                <div className="text-[9.5px] text-slate-500">최대 ±16p</div>
+              </div>
+              <div className="col-span-2 sm:col-span-1 bg-slate-900/90 border border-slate-800 px-2 py-1.5">
+                <div className="text-[10px] text-slate-400">학습/손실</div>
+                <div className="font-hud-num text-sm font-bold text-amber-300">
+                  {dlSnapshot.trainedSteps}회
+                </div>
+                <div className="text-[9.5px] text-slate-500">Loss {dlSnapshot.recentLoss.toFixed(2)}</div>
+              </div>
+            </div>
 
-        <div className="flex items-center gap-1.5 text-[10.5px] text-cyan-300/80">
-          <Sparkles className="w-3 h-3 shrink-0" />
-          <span>외부 서버 전송 0% · Android 앱에서도 `QuickCallUrgentCaptures/` 폴더와 내부 가중치 JSON으로 자동 저장·학습됩니다.</span>
-        </div>
-      </div>
-      )}
+            {/* 5대 분류체계 누적 집계 */}
+            <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-2.5 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+                <span className="font-bold text-cyan-200">5대 분류체계 누적 분석</span>
+                <span className="font-hud-mono text-slate-400">
+                  총 판정 {clsSummary.totalEvaluated}건 · 걸러짐 {clsSummary.filteredTotal}건
+                </span>
+              </div>
+              <div className="h-2 w-full rounded overflow-hidden flex bg-slate-900 border border-slate-800">
+                {clsSummary.byCategory.map((item) => {
+                  const pct = clsSummary.totalEvaluated > 0 ? item.ratioPct : 0;
+                  if (pct <= 0) return null;
+                  return (
+                    <div
+                      key={`bar-${item.key}`}
+                      className={barColor(item.key)}
+                      style={{ width: `${Math.max(4, pct)}%` }}
+                      title={`${item.label}: ${item.count}건 (${pct}%)`}
+                    />
+                  );
+                })}
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+                {clsSummary.byCategory.map((item) => (
+                  <div
+                    key={`cls-${item.key}`}
+                    className={`rounded border px-2 py-1.5 text-left ${catColor(item.key)}`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[10.5px] font-bold">{item.short}</span>
+                      <span className="font-hud-num text-xs font-bold">{item.count}건</span>
+                    </div>
+                    <div className="font-hud-mono text-[9.5px] opacity-80 mt-0.5">
+                      {item.avgScore > 0 ? `평균 ${item.avgScore}%` : '대기'}
+                      {item.avgPriceWon ? ` · ${(item.avgPriceWon / 1000).toFixed(1)}k` : ''}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* 실행·다운로드·초기화 액션 바 */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={onManualCaptureCurrentOrder}
+                className="px-2.5 py-2 text-[11px] font-bold bg-cyan-950/70 hover:bg-cyan-900/70 border border-cyan-500/60 text-cyan-200 flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <Camera className="w-3.5 h-3.5 shrink-0" />
+                현재 화면 수동 캡처·갤러리 저장 &amp; 학습
+              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={onDownloadAnalyticsJson}
+                  disabled={!hasAnyAnalytics}
+                  className="flex-1 px-2 py-2 text-[10.5px] font-bold bg-sky-950/70 hover:bg-sky-900/70 border border-sky-500/60 text-sky-200 disabled:opacity-40 flex items-center justify-center gap-1 whitespace-nowrap"
+                >
+                  <Download className="w-3.5 h-3.5 shrink-0" />
+                  분석 JSON
+                </button>
+                <button
+                  type="button"
+                  onClick={onDownloadAnalyticsCsv}
+                  disabled={!hasAnyAnalytics}
+                  className="flex-1 px-2 py-2 text-[10.5px] font-bold bg-emerald-950/70 hover:bg-emerald-900/70 border border-emerald-500/60 text-emerald-200 disabled:opacity-40 flex items-center justify-center gap-1 whitespace-nowrap"
+                >
+                  <Download className="w-3.5 h-3.5 shrink-0" />
+                  엑셀 CSV
+                </button>
+                {!confirmResetDl ? (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmResetDl(true)}
+                    disabled={!hasAnyAnalytics}
+                    className="px-2.5 py-2 text-[10.5px] font-semibold border border-rose-700/70 bg-rose-950/40 text-rose-200 hover:bg-rose-900/50 disabled:opacity-40 flex items-center gap-1 whitespace-nowrap shrink-0"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    초기화
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onResetDl();
+                        setConfirmResetDl(false);
+                      }}
+                      className="px-2 py-2 text-[10.5px] font-bold border border-rose-500 bg-rose-600 text-white whitespace-nowrap"
+                    >
+                      확정
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmResetDl(false)}
+                      className="px-2 py-2 text-[10.5px] font-semibold border border-slate-700 text-slate-300 whitespace-nowrap"
+                    >
+                      취소
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* 뷰 전환 탭: 캡처·학습 갤러리 / 걸러진 알림 이유 / 전체 판정 로그 */}
+            <div className="flex items-center gap-1 border-b border-slate-800 pb-1.5">
+              <button
+                type="button"
+                onClick={() => setDlViewTab('captures')}
+                className={`px-2.5 py-1 text-[10.5px] font-bold border transition-colors ${
+                  dlViewTab === 'captures'
+                    ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200'
+                    : 'border-slate-800 bg-slate-900/60 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                캡처·학습 갤러리 ({dlSnapshot.samples.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setDlViewTab('filtered')}
+                className={`px-2.5 py-1 text-[10.5px] font-bold border transition-colors ${
+                  dlViewTab === 'filtered'
+                    ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                    : 'border-slate-800 bg-slate-900/60 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                걸러진 알림 분석 ({clsSummary.filteredTotal})
+              </button>
+              <button
+                type="button"
+                onClick={() => setDlViewTab('all_logs')}
+                className={`px-2.5 py-1 text-[10.5px] font-bold border transition-colors ${
+                  dlViewTab === 'all_logs'
+                    ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                    : 'border-slate-800 bg-slate-900/60 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                전체 판정 로그 ({analyticsRecords.length})
+              </button>
+            </div>
+
+            {dlViewTab === 'captures' && (
+              dlSnapshot.samples.length === 0 ? (
+                <div className="border border-dashed border-slate-800 p-3 text-center text-[11px] text-slate-400">
+                  퀵오더 카드가 표출되면 자동터치를 먼저 실행한 뒤 화면 1장이 자동 캡처되어 이곳과 갤러리 앨범(`Pictures/QuickCall_Orders`)에 누적됩니다.
+                </div>
+              ) : (
+                <div className="space-y-2 max-h-80 overflow-y-auto pr-0.5">
+                  {dlSnapshot.samples.slice(0, 12).map((sample) => (
+                    <div
+                      key={sample.id}
+                      className="flex flex-col sm:flex-row sm:items-center gap-2.5 bg-slate-900/80 border border-slate-800 p-2.5 rounded-lg"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <img
+                          src={sample.imageDataUrl}
+                          alt={`${sample.quickTypeLabel} 캡처`}
+                          className="w-20 h-12 sm:w-24 sm:h-14 object-cover border border-slate-700 shrink-0 bg-slate-950 rounded"
+                        />
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex flex-wrap items-center justify-between gap-1">
+                            <span className="text-[11px] font-bold text-white truncate">
+                              <span className={`inline-block mr-1 px-1 py-0.2 rounded border text-[9.5px] ${catColor(sample.category)}`}>
+                                {getCategoryLabelKo(sample.category)}
+                              </span>
+                              {sample.quickTypeLabel} {sample.cargoLabel} ·{' '}
+                              {sample.priceWon ? `${sample.priceWon.toLocaleString('ko-KR')}원` : '단가확인'}
+                            </span>
+                            <span
+                              className={`font-hud-mono text-[10px] px-1.5 py-0.5 shrink-0 whitespace-nowrap ${
+                                sample.label >= 0.5
+                                  ? 'bg-emerald-950 text-emerald-300 border border-emerald-700/60'
+                                  : 'bg-rose-950 text-rose-300 border border-rose-700/60'
+                              }`}
+                            >
+                              {sample.label >= 0.5 ? '정확함(양성)' : '오탐보정'}
+                            </span>
+                          </div>
+                          <div className="font-hud-mono text-[10px] text-slate-400">
+                            {sample.timestamp} · 확률 {Math.round(sample.predictedProb * 100)}% · 유사도{' '}
+                            {Math.round(sample.similarity * 100)}% · 청록 {Math.round(sample.visualTealRatio * 100)}% · 선명도{' '}
+                            {Math.round(sample.visualSharpness * 100)}% · 보정{' '}
+                            {sample.boostPoints >= 0 ? `+${sample.boostPoints}p` : `${sample.boostPoints}p`}
+                          </div>
+                          {sample.gallerySaved && (
+                            <div className="text-[9.5px] text-sky-300/90 truncate">
+                              갤러리 연동: {sample.galleryFileName}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-800/80 sm:border-t-0 sm:pt-0 sm:justify-end shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => onFeedbackSample(sample.id, true)}
+                          className="px-2 py-1 text-[10.5px] font-semibold bg-emerald-950/70 hover:bg-emerald-900/70 border border-emerald-700/60 text-emerald-200 flex items-center gap-1 whitespace-nowrap"
+                        >
+                          <ThumbsUp className="w-2.5 h-2.5 shrink-0" />
+                          정확함
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onFeedbackSample(sample.id, false)}
+                          className="px-2 py-1 text-[10.5px] font-semibold bg-rose-950/70 hover:bg-rose-900/70 border border-rose-700/60 text-rose-200 flex items-center gap-1 whitespace-nowrap"
+                        >
+                          <ThumbsDown className="w-2.5 h-2.5 shrink-0" />
+                          오탐
+                        </button>
+                        <a
+                          href={sample.imageDataUrl}
+                          download={`quickcall_${sample.category}_${sample.id}.png`}
+                          className="ml-auto sm:ml-0 px-2 py-1 text-[10.5px] font-semibold border border-slate-700 text-slate-300 hover:text-white flex items-center gap-1 whitespace-nowrap"
+                        >
+                          <Download className="w-2.5 h-2.5 shrink-0" />
+                          PNG
+                        </a>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )
+            )}
+
+            {dlViewTab === 'filtered' && (
+              clsSummary.filteredReasons.length === 0 ? (
+                <div className="border border-dashed border-slate-800 p-3 text-center text-[11px] text-slate-400">
+                  아직 걸러진(차단/보류) 알림 기록이 없습니다. 블랙리스트·단가 미달·비퀵·팝업·배정 완료·폭주/쿨타임 차단 시 이유와 함께 여기에 누적됩니다.
+                </div>
+              ) : (
+                <div className="space-y-2 max-h-80 overflow-y-auto pr-0.5">
+                  <div className="space-y-1">
+                    {clsSummary.filteredReasons.map((fr) => (
+                      <div
+                        key={fr.reasonCode}
+                        className="rounded border border-amber-800/50 bg-amber-950/20 px-2.5 py-2 flex items-start justify-between gap-2"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[11px] font-bold text-amber-200">{fr.reasonKo}</div>
+                          <div className="font-hud-mono text-[9.5px] text-slate-400 mt-0.5">
+                            코드: {fr.reasonCode} · 최근 {fr.lastTime}
+                            {fr.lastPriceWon ? ` · ${fr.lastPriceWon.toLocaleString('ko-KR')}원` : ''}
+                          </div>
+                        </div>
+                        <span className="shrink-0 font-hud-num text-xs font-bold text-amber-300 px-1.5 py-0.5 border border-amber-700/60 bg-amber-950/50 rounded">
+                          {fr.count}건
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="pt-1 border-t border-slate-800 space-y-1">
+                    <div className="text-[10px] font-bold text-slate-400">최근 걸러진 항목 상세</div>
+                    {filteredLogs.slice(0, 10).map((r) => (
+                      <div
+                        key={`flt-${r.id}`}
+                        className="text-[10.5px] bg-slate-900/70 border border-slate-800/90 px-2 py-1.5 rounded flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <span className="text-slate-400 font-hud-mono mr-1.5">{r.time}</span>
+                          <span className="text-slate-100 font-semibold">{r.reasonKo || getReasonLabelKo(r.reason, r.detail)}</span>
+                        </div>
+                        <span className="shrink-0 font-hud-mono text-[10px] text-amber-300">
+                          {r.priceWon ? `${r.priceWon.toLocaleString('ko-KR')}원` : '단가없음'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )
+            )}
+
+            {dlViewTab === 'all_logs' && (
+              analyticsRecords.length === 0 ? (
+                <div className="border border-dashed border-slate-800 p-3 text-center text-[11px] text-slate-400">
+                  누적 판정 로그가 없습니다. 시뮬레이터를 실행하면 통과·걸러짐 모든 기록이 이곳에 쌓입니다.
+                </div>
+              ) : (
+                <div className="space-y-1 max-h-80 overflow-y-auto pr-0.5">
+                  {analyticsRecords.slice(0, 40).map((r) => (
+                    <div
+                      key={`all-${r.id}`}
+                      className={`rounded border px-2 py-1.5 text-[10.5px] flex items-start justify-between gap-2 ${
+                        isFilteredRecord(r)
+                          ? 'border-amber-900/50 bg-amber-950/15'
+                          : 'border-slate-800 bg-slate-900/70'
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-hud-mono text-slate-400">{r.time}</span>
+                          <span className={`px-1 border rounded text-[9.5px] font-bold ${catColor(r.category)}`}>
+                            {getCategoryLabelKo(r.category)}
+                          </span>
+                          <span className="text-slate-200 font-semibold truncate">
+                            {r.reasonKo || getReasonLabelKo(r.reason, r.detail)}
+                          </span>
+                        </div>
+                        <div className="font-hud-mono text-[9.5px] text-slate-400 mt-0.5">
+                          {getOutputModeLabelKo(r.mode)} · 신뢰도 {r.score}%({r.grade})
+                          {r.summary ? ` · ${r.summary}` : ''}
+                        </div>
+                      </div>
+                      <span className="shrink-0 font-hud-num text-[10.5px] font-bold text-white">
+                        {r.priceWon ? `${r.priceWon.toLocaleString('ko-KR')}원` : '-'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )
+            )}
+
+            <div className="flex items-start gap-1.5 text-[10.5px] text-cyan-300/85 bg-slate-950/60 border border-slate-800/80 rounded p-2">
+              <Sparkles className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+              <div className="space-y-0.5 leading-snug">
+                <div>
+                  외부 서버 전송 0% · 실제 Android 휴대폰에서는 <b>Pictures/QuickCall_Orders</b> 갤러리 앨범에 사진이 자동 저장되고, <b>Downloads</b> 폴더로 JSON/CSV 분석 파일을 바로 저장·공유합니다.
+                </div>
+                <div className="text-slate-400">
+                  초기화 안내: [초기화] 버튼 실행 시 누적 분석량·판정 로그·학습 가중치·앱 내부 캡처가 초기화됩니다. (실제 휴대폰 갤러리 앨범에 저장된 원본 사진은 안전하게 보존됩니다.)
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };

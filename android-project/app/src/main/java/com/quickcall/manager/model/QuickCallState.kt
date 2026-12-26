@@ -163,6 +163,7 @@ data class QuickCallUiState(
     val smallPriceCooldownSeconds: Int = 30,
     val urgentCalmMode: Boolean = false,
     val urgentAutoCaptureLearningEnabled: Boolean = true,
+    val urgentAutoCaptureGalleryEnabled: Boolean = true,
     val opticalBarEnabled: Boolean = true,
     val opticalPreset: String = "police_rb",
     val opticalPattern: String = "police_rb",
@@ -181,10 +182,14 @@ data class QuickCallUiState(
     val opticalSaturationPct: Int = 150,
     val opticalModuleMask: Int = 0b11111111,
     val dlCapturedCount: Int = 0,
+    val dlTotalLifetimeCaptured: Int = 0,
+    val dlGallerySavedCount: Int = 0,
+    val dlNegativeCount: Int = 0,
     val dlTrainedSteps: Int = 0,
     val dlAccuracyPct: Int = 82,
     val dlLastBoostPoints: Int = 0,
     val dlLastCapturePath: String? = null,
+    val dlLastGalleryPath: String? = null,
     val confidenceTestMode: String = "auto",
     val screenOffListenerEnabled: Boolean = true,
     val screenOffWakeEnabled: Boolean = true,
@@ -249,10 +254,10 @@ enum class AlarmCategory {
 }
 
 object QuickCallStateRepository {
-    const val APP_VERSION = "2.6.0"
-    const val APP_VERSION_CODE = 23
+    const val APP_VERSION = "2.7.0"
+    const val APP_VERSION_CODE = 24
     const val VERSION_CHANGELOG_INLINE =
-        "v2.6.0: 기준단가 연동 긴급·수락하기 조건 일치, 소액 기준금액 자유변경(기본 6,000원), 확인/소액/불확실 배너 표출시간·폭주방지, 화면꺼짐 소액 분리, 자동터치 속도·1~3회 연속터치"
+        "v2.7.0: 퀵오더 갤러리(Pictures/QuickCall_Orders) 자동저장 연동, 자동터치 ON 중 비동기 병행캡처, 5대 정교 분류·걸러짐 사유 분석, 누적 JSON/CSV 리포트 다운로드"
 
     private val _uiState = MutableStateFlow(QuickCallUiState())
     val uiState: StateFlow<QuickCallUiState> = _uiState.asStateFlow()
@@ -830,9 +835,21 @@ object QuickCallStateRepository {
         _uiState.update { current ->
             val next = current.copy(urgentAutoCaptureLearningEnabled = enabled)
             val msg = if (enabled) {
-                "긴급 오더 1장 자동 캡처 및 온디바이스 딥러닝 켜짐"
+                "퀵오더 자동 캡처 및 온디바이스 딥러닝 켜짐"
             } else {
-                "긴급 오더 자동 캡처 및 온디바이스 딥러닝 꺼짐"
+                "퀵오더 자동 캡처 및 온디바이스 딥러닝 꺼짐"
+            }
+            appendLogInternal(next, msg, isError = false)
+        }
+    }
+
+    fun setUrgentAutoCaptureGalleryEnabled(enabled: Boolean) {
+        _uiState.update { current ->
+            val next = current.copy(urgentAutoCaptureGalleryEnabled = enabled)
+            val msg = if (enabled) {
+                "휴대폰 갤러리(Pictures/QuickCall_Orders) 자동 저장 켜짐"
+            } else {
+                "휴대폰 갤러리 자동 저장 꺼짐 (앱 내부 학습 전용 저장)"
             }
             appendLogInternal(next, msg, isError = false)
         }
@@ -1098,15 +1115,23 @@ object QuickCallStateRepository {
         accuracyPct: Int,
         lastBoostPoints: Int,
         lastCapturePath: String?,
-        logMessage: String? = null
+        logMessage: String? = null,
+        totalLifetimeCaptured: Int = capturedCount,
+        gallerySavedCount: Int = 0,
+        negativeCount: Int = 0,
+        lastGalleryPath: String? = null
     ) {
         _uiState.update { current ->
             val next = current.copy(
                 dlCapturedCount = capturedCount,
+                dlTotalLifetimeCaptured = totalLifetimeCaptured,
+                dlGallerySavedCount = gallerySavedCount,
+                dlNegativeCount = negativeCount,
                 dlTrainedSteps = trainedSteps,
                 dlAccuracyPct = accuracyPct,
                 dlLastBoostPoints = lastBoostPoints,
-                dlLastCapturePath = lastCapturePath
+                dlLastCapturePath = lastCapturePath,
+                dlLastGalleryPath = lastGalleryPath
             )
             if (logMessage != null) appendLogInternal(next, logMessage, isError = false) else next
         }
@@ -1156,6 +1181,7 @@ object QuickCallStateRepository {
         urgentKeepBannerAfterAccept: Boolean = true,
         urgentCalmMode: Boolean = false,
         urgentAutoCaptureLearningEnabled: Boolean = true,
+        urgentAutoCaptureGalleryEnabled: Boolean = true,
         autoTouchBannerMinimized: Boolean = true,
         autoTouchBannerMode: AutoTouchBannerMode = if (autoTouchBannerMinimized) AutoTouchBannerMode.STATUS_BAR else AutoTouchBannerMode.EXPANDED,
         urgentFloodGuardEnabled: Boolean = true,
@@ -1328,6 +1354,7 @@ object QuickCallStateRepository {
                 smallPriceCooldownSeconds = safeSmallCd,
                 urgentCalmMode = urgentCalmMode,
                 urgentAutoCaptureLearningEnabled = urgentAutoCaptureLearningEnabled,
+                urgentAutoCaptureGalleryEnabled = urgentAutoCaptureGalleryEnabled,
                 opticalBarEnabled = opticalBarEnabled,
                 opticalPreset = opticalPreset.ifBlank { "police_rb" },
                 opticalPattern = opticalPattern.ifBlank { "police_rb" },

@@ -6,20 +6,34 @@ export interface VersionHistoryEntry {
   summaryInline: string;
 }
 
-export const APP_VERSION = '2.6.0';
-export const APP_VERSION_CODE = 23;
+export const APP_VERSION = '2.7.0';
+export const APP_VERSION_CODE = 24;
 export const APK_LATEST_FILENAME = `QuickCallManager-v${APP_VERSION}-debug.apk`;
 export const ZIP_LATEST_FILENAME = `QuickCallManager_v${APP_VERSION}_GalaxyZFold5.zip`;
 
 export const VERSION_CHANGELOG_INLINE =
-  'v2.6.0(기준단가 동적 연동 · 확인/소액/불확실 표출시간 & 폭주방지 · 소액 기준금액 자유변경 · 화면꺼짐 소액 ON/OFF · 자동터치 속도/1~3회 연속터치 · 수락하기 기준단가 필수 검증)';
+  'v2.7.0(휴대폰 갤러리 자동 저장 · 딥러닝 정교 분류체계 & 걸러진 알림 이유 분석 · JSON/CSV 분석 리포트 다운로드 · 누적 분석량 영구 보존 및 초기화)';
 
 export const VERSION_HISTORY: VersionHistoryEntry[] = [
+  {
+    version: '2.7.0',
+    versionCode: 24,
+    date: '2026-12-26',
+    summaryInline: VERSION_CHANGELOG_INLINE,
+    changes: [
+      '실제 휴대폰 갤러리 자동 저장 연동(Android MediaStore Pictures/QuickCall_Orders): 퀵오더 카드 표출 시 자동터치 최우선 실행 후 비동기로 화면 캡처를 휴대폰 갤러리 앨범에 자동 저장 (Android 10+ 무권한 저장, Android 9 이하 미디어 스캐너 폴백)',
+      '자동터치 ON 상태에서도 딥러닝 자동캡처·학습이 정상 작동하도록 차단 조건 해제 (1순위 자동터치 제스처 발송 직후 백그라운드 비동기 캡처·학습)',
+      '전문 분류체계 및 걸러진 알림(FILTERED) 정교 분석 엔진 구축: 긴급·확인·소액·불확실·걸러짐 5대 분류와 블랙리스트·단가미달·비퀵·배정완료·팝업가림·폭주차단·쿨타임·저신뢰도 등 사유별 직관적 한글 설명 및 누적 집계 제공',
+      '누적 분석 리포트 원클릭 다운로드(JSON · 엑셀용 UTF-8 BOM CSV) 및 Android Downloads 폴더 저장·공유 지원, 누적 학습/분석량 영구 보존 및 안전한 초기화 기능 제공',
+      '긴급 배너 수락 완료 후에도 설정 표출시간까지 배너 유지 옵션(기본 ON) 통합 반영',
+    ],
+  },
   {
     version: '2.6.0',
     versionCode: 23,
     date: '2026-12-26',
-    summaryInline: VERSION_CHANGELOG_INLINE,
+    summaryInline:
+      'v2.6.0(기준단가 동적 연동 · 확인/소액/불확실 표출시간 & 폭주방지 · 소액 기준금액 자유변경 · 화면꺼짐 소액 ON/OFF · 자동터치 속도/1~3회 연속터치 · 수락하기 기준단가 필수 검증)',
     changes: [
       '확인(CONFIRM)·소액(MICRO)·불확실(UNVERIFIED) 배너 표출 시간(5초~5분 12단계) 개별 설정 및 소액·불확실 폭주 방지(엄격·표준·여유 프리셋 & 차단 카운트) 신설',
       '소액 퀵 기준 금액 자유 변경(기본 6,000원) 및 기준단가(minPriceWon) 동적 연동: 기준단가를 변경하면 긴급알림·단가 조건이 즉시 연동되며, 기존 3조건 및 단가포함 3조건 규칙을 그대로 유지',

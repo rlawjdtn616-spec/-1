@@ -580,7 +580,7 @@ class ScreenCaptureOcrService : Service() {
                     isOcrSource = true,
                     visual = visualHint
                 )
-                val dlPred = if (latestUi.urgentAutoCaptureLearningEnabled && !isAutoTouch) {
+                val dlPred = if (latestUi.urgentAutoCaptureLearningEnabled) {
                     OrderDeepLearningEngine.predictAndCalibrate(86, dlInput)
                 } else null
 
@@ -682,15 +682,23 @@ class ScreenCaptureOcrService : Service() {
                                         fingerprint = decision.fingerprint,
                                         input = dlInput,
                                         capturedBitmap = copyBmp,
-                                        isTruePositiveLabel = true
+                                        isTruePositiveLabel = true,
+                                        category = "URGENT",
+                                        saveToGallery = latestUi.urgentAutoCaptureGalleryEnabled,
+                                        outcomeReason = "OCR 긴급 조건 충족 · ${order.match.summaryLabel}"
                                     )
+                                    val galNote = if (stats.lastGalleryPath != null && latestUi.urgentAutoCaptureGalleryEnabled) " · 갤러리 저장됨" else ""
                                     QuickCallStateRepository.updateDeepLearningStats(
                                         capturedCount = stats.capturedCount,
                                         trainedSteps = stats.trainedSteps,
                                         accuracyPct = stats.estimatedAccuracyPct,
                                         lastBoostPoints = stats.lastBoostPoints,
                                         lastCapturePath = stats.lastCapturePath,
-                                        logMessage = "[DL 자동캡처] OCR 긴급 오더 1장 저장·학습 완료 (누적 ${stats.capturedCount}장 · 정확도 ${stats.estimatedAccuracyPct}%)"
+                                        logMessage = "[DL 자동캡처] OCR 긴급 오더 1장 저장·학습 완료$galNote (누적 ${stats.totalLifetimeCaptured}장 · 정확도 ${stats.estimatedAccuracyPct}%)",
+                                        totalLifetimeCaptured = stats.totalLifetimeCaptured,
+                                        gallerySavedCount = stats.gallerySavedCount,
+                                        negativeCount = stats.negativeCount,
+                                        lastGalleryPath = stats.lastGalleryPath
                                     )
                                 } finally {
                                     try { copyBmp?.recycle() } catch (_: Exception) {}

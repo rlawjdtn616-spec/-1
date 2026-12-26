@@ -45,7 +45,11 @@ import {
   UrgentOptionsAndLearningPanel,
 } from './UrgentAlertExperience';
 import {
+  AnalyticsSampleRecord,
   DeepLearningSnapshot,
+  getReasonLabelKo,
+  OrderClassCategory,
+  triggerTextDownload,
   webDeepLearningEngine,
 } from '../utils/orderDeepLearningEngine';
 import { playAlertSound, stopAlertSound } from '../utils/alertCenterAudio';
@@ -380,6 +384,7 @@ export function Fold5Simulator() {
     keepBannerAfterAccept: true,
     calmMode: false,
     autoCaptureLearningEnabled: true,
+    autoCaptureGalleryEnabled: true,
     ledPattern: 'x',
     ledColor: 'q',
     ledCustomColor: '#ff1428',
@@ -430,23 +435,22 @@ export function Fold5Simulator() {
   const [dlSnapshot, setDlSnapshot] = useState<DeepLearningSnapshot>(() =>
     webDeepLearningEngine.getSnapshot()
   );
-  const [sampleRecords, setSampleRecords] = useState<
-    Array<{
-      id: number;
-      time: string;
-      category: string;
-      priceWon: number | null;
-      score: number;
-      grade: ConfidenceGradeKo;
-      mode: string;
-      reason: string;
-    }>
-  >([]);
+  const [sampleRecords, setSampleRecords] = useState<AnalyticsSampleRecord[]>(() => {
+    try {
+      if (typeof window === 'undefined') return [];
+      const raw = window.localStorage.getItem('quickcall_analytics_samples_v2');
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? (parsed as AnalyticsSampleRecord[]).slice(0, 500) : [];
+    } catch {
+      return [];
+    }
+  });
   const [logs, setLogs] = useState<LogEntry[]>([
     {
       id: 1,
       time: nowTimeString(),
-      message: `시뮬레이터 준비됨 (v${APP_VERSION} · 확인/소액/불확실 표출시간·폭주방지 · 가변 단가 연동 · 자동터치 속도/연속터치 · 화면꺼짐 소액 제어)`,
+      message: `시뮬레이터 준비됨 (v${APP_VERSION} · 5대 정교 분류·걸러짐 사유 분석 · 갤러리 자동저장 · JSON/CSV 내보내기)`,
       kind: 'info',
     },
   ]);
@@ -490,6 +494,48 @@ export function Fold5Simulator() {
   const appendLog = (message: string, kind: LogEntry['kind']) => {
     const id = logCounterRef.current++;
     setLogs((prev) => [{ id, time: nowTimeString(), message, kind }, ...prev].slice(0, 40));
+  };
+
+  useEffect(() => {
+    try {
+      if (typeof window === 'undefined') return;
+      window.localStorage.setItem(
+        'quickcall_analytics_samples_v2',
+        JSON.stringify(sampleRecords.slice(0, 500))
+      );
+    } catch {
+      // ignore quota errors
+    }
+  }, [sampleRecords]);
+
+  const recordFilteredReason = (params: {
+    sessionKey: string;
+    reason: string;
+    priceWon: number | null;
+    summary: string;
+    detail?: string;
+    score?: number;
+    mode?: string;
+  }) => {
+    const dedupeKey = `FILTERED|${params.sessionKey}|${params.reason}`;
+    if (alertedSessionKeysRef.current.has(dedupeKey)) return;
+    alertedSessionKeysRef.current.add(dedupeKey);
+    const entry: AnalyticsSampleRecord = {
+      id: logCounterRef.current++,
+      time: nowTimeString(),
+      timestampMs: Date.now(),
+      category: 'FILTERED',
+      priceWon: params.priceWon,
+      score: params.score ?? 0,
+      grade: (params.score ?? 0) >= 85 ? '인식' : (params.score ?? 0) >= 60 ? '중간' : '낮음',
+      mode: params.mode ?? 'FILTERED_OUT',
+      reason: params.reason,
+      reasonKo: getReasonLabelKo(params.reason, params.detail),
+      detail: params.detail,
+      summary: params.summary,
+      source: 'SIMULATOR',
+    };
+    setSampleRecords((prev) => [entry, ...prev].slice(0, 500));
   };
 
   const getCategoryCooldownSec = (category: 'URGENT' | 'CHECK' | 'SMALL_PRICE'): number => {
@@ -1386,6 +1432,13 @@ export function Fold5Simulator() {
         setSpecBanners([]);
         setClickStatusMessage('내 오더 / 배정 완료 화면 — 알람·자동터치 차단됨');
       }
+      recordFilteredReason({
+        sessionKey: `${scenario.id}|assigned`,
+        reason: 'ASSIGNED_SCREEN',
+        priceWon: priceEval.primaryPrice,
+        summary: quickTypeInfo.displayLabel,
+        detail: '이미 수락된 내 오더/배정 화면',
+      });
       appendLog(`[${quickTypeInfo.displayLabel}] 이미 배정된 '내 오더' 화면으로 알람·터치를 차단했습니다.`, 'info');
       return;
     }
@@ -1394,6 +1447,13 @@ export function Fold5Simulator() {
       setBannerAlerts({ urgent: null, check: null, smallPrice: null });
       setSpecBanners([]);
       setClickStatusMessage(scenario.popupReason ?? '안내 팝업이 가려 차단됨');
+      recordFilteredReason({
+        sessionKey: `${scenario.id}|popup`,
+        reason: 'POPUP_BLOCKED',
+        priceWon: priceEval.primaryPrice,
+        summary: quickTypeInfo.displayLabel,
+        detail: scenario.popupReason ?? '안내 팝업 가림',
+      });
       appendLog(`[${quickTypeInfo.displayLabel}] ${scenario.popupReason ?? '안내 팝업 가림으로 차단됨'}`, 'error');
       return;
     }
@@ -1486,16 +1546,7 @@ export function Fold5Simulator() {
     };
 
     const nextSpecList: CyberSpecBanner[] = [];
-    const newSamples: Array<{
-      id: number;
-      time: string;
-      category: string;
-      priceWon: number | null;
-      score: number;
-      grade: ConfidenceGradeKo;
-      mode: string;
-      reason: string;
-    }> = [];
+    const newSamples: AnalyticsSampleRecord[] = [];
     const hasAnyUrgentThisCycle = urgentRows.length > 0;
 
     // 이전 예약 사운드 타이머 정리 후 단가 높은 순서대로 건별 1회씩 순차 출력
@@ -1525,6 +1576,20 @@ export function Fold5Simulator() {
     orderedRows.forEach((row) => {
       const rowKeyBase = `${scenario.id}|r${row.rowIndex}|${row.bestPrice}`;
       const conf = computeSimConfidence(row.bestPrice > 0, effectiveHasAcceptButton);
+      const dlFeatureInput = {
+        appPackage: simulatedActiveApp,
+        quickTypeLabel: row.rowSummary,
+        cargoLabel:
+          row.visibleKeywords.filter((k) => k === '초소형' || k === '소형' || k === '중형').join('·') || '소형',
+        priceWon: row.bestPrice > 0 ? row.bestPrice : null,
+        priceSourceLabel: row.priceLabel,
+        hasLiteralQuickBadge: row.visibleKeywords.includes('퀵') || row.rowSummary.includes('퀵'),
+        buttonVerified: effectiveHasAcceptButton,
+        isSingleOrderScreen: orderedRows.length <= 1,
+        hasCrossContamination: false,
+        consecutiveFrames: 2,
+        isOcrSource: true,
+      };
 
       if (urgentAlarmEnabled && isUrgentAppAllowed && row.urgentEligible) {
         const isPrimaryUrgent = !urgentSoundDispatchedThisFrame;
@@ -1533,22 +1598,9 @@ export function Fold5Simulator() {
         const itemExpiresAt = itemStartedAt + urgentDisplayMs;
         urgentBannerIndex += 1;
 
-        const dlFeatureInput = {
-          appPackage: simulatedActiveApp,
-          quickTypeLabel: row.rowSummary,
-          cargoLabel:
-            row.visibleKeywords.filter((k) => k === '초소형' || k === '소형' || k === '중형').join('·') || '소형',
-          priceWon: row.bestPrice > 0 ? row.bestPrice : null,
-          priceSourceLabel: row.priceLabel,
-          hasLiteralQuickBadge: row.visibleKeywords.includes('퀵') || row.rowSummary.includes('퀵'),
-          buttonVerified: effectiveHasAcceptButton,
-          isSingleOrderScreen: orderedRows.length <= 1,
-          hasCrossContamination: false,
-          consecutiveFrames: 2,
-          isOcrSource: true,
-        };
+        // v2.7.0: 자동터치 ON 상태에서도 터치는 최우선 즉시 발사하고, DL 보정·캡처·갤러리 저장은 비동기 병행
         const dlPred =
-          isPrimaryUrgent && urgentOptions.autoCaptureLearningEnabled && !autoTouchPriorityNow
+          isPrimaryUrgent && urgentOptions.autoCaptureLearningEnabled
             ? webDeepLearningEngine.predictAndCalibrate(conf.score, dlFeatureInput)
             : null;
         const calibratedScore = dlPred ? dlPred.calibratedScore : conf.score;
@@ -1579,19 +1631,24 @@ export function Fold5Simulator() {
         const uKey = `${rowKeyBase}|urgent|${row.urgentReason}|${confidenceSimMode}|${burstModeSim}`;
         if (!alertedSessionKeysRef.current.has(uKey)) {
           alertedSessionKeysRef.current.add(uKey);
+          const uReason = isPrimaryUrgent && !urgentSoundAllowed ? 'URGENT_FLOOD_GUARD' : 'PASS';
           newSamples.push({
             id: logCounterRef.current++,
             time: nowTimeString(),
+            timestampMs: Date.now(),
             category: 'URGENT',
             priceWon: row.bestPrice > 0 ? row.bestPrice : null,
             score: calibratedScore,
             grade: calibratedGrade,
             mode: isPrimaryUrgent && !urgentSoundAllowed ? 'COOLDOWN_OR_FLOOD_SILENT' : 'NORMAL',
-            reason: isPrimaryUrgent && !urgentSoundAllowed ? 'URGENT_GUARD' : 'PASS',
+            reason: uReason,
+            reasonKo: getReasonLabelKo(uReason, row.urgentReason ?? undefined),
+            summary: row.rowSummary,
+            source: 'SIMULATOR',
           });
           appendLog(
             `🔴 긴급알람${urgentBannerIndex > 1 ? ` #${urgentBannerIndex}` : ' 1회'}${modeTag} [${row.urgentReason}] (${calibratedScore}% · ${calibratedGrade}${
-              autoTouchPriorityNow ? ' · 자동터치 최우선' : ''
+              autoTouchPriorityNow ? ' · 자동터치 최우선+병행캡처' : ''
             }${
               dlPred && dlPred.confidenceDeltaPoints !== 0
                 ? ` · DL ${dlPred.confidenceDeltaPoints > 0 ? '+' : ''}${dlPred.confidenceDeltaPoints}p`
@@ -1610,20 +1667,23 @@ export function Fold5Simulator() {
 
           if (
             isPrimaryUrgent &&
-            !autoTouchPriorityNow &&
             urgentOptions.autoCaptureLearningEnabled &&
-            !dlCapturedFingerprintsRef.current.has(rowKeyBase)
+            !dlCapturedFingerprintsRef.current.has(`${rowKeyBase}|URGENT`)
           ) {
-            dlCapturedFingerprintsRef.current.add(rowKeyBase);
+            dlCapturedFingerprintsRef.current.add(`${rowKeyBase}|URGENT`);
+            const saveToGallery = urgentOptions.autoCaptureGalleryEnabled;
             const learned = webDeepLearningEngine.captureAndLearnUrgentOrder({
-              fingerprint: rowKeyBase,
+              fingerprint: `${rowKeyBase}|URGENT`,
+              category: 'URGENT',
               input: dlFeatureInput,
               routeHint: scenario.ocrLines.slice(0, 2).join(' → '),
               timestamp: nowTimeString(),
+              saveToGallery,
+              outcomeReason: row.urgentReason || '긴급 조건 충족',
             });
             setDlSnapshot(learned.snapshot);
             appendLog(
-              `📸 [DL 자동캡처·학습] 1장 저장 완료 (누적 ${learned.snapshot.capturedCount}장 · 모델 정확도 ${learned.snapshot.estimatedAccuracyPct}%)`,
+              `📸 [DL 자동캡처·학습] 긴급 1장 ${saveToGallery ? '갤러리 저장' : '내부 저장'} 완료 (누적 ${learned.snapshot.totalLifetimeCaptured}장 · 정확도 ${learned.snapshot.estimatedAccuracyPct}%)`,
               'info'
             );
           }
@@ -1645,6 +1705,13 @@ export function Fold5Simulator() {
                 : 'PASS';
 
         if (isLow && !canEmitUnverifiedWithFloodGuard(row.rowSummary)) {
+          recordFilteredReason({
+            sessionKey: `${rowKeyBase}|unv_flood`,
+            reason: 'UNVERIFIED_FLOOD_GUARD',
+            priceWon: row.bestPrice > 0 ? row.bestPrice : null,
+            summary: row.rowSummary,
+            score: conf.score,
+          });
           return;
         }
         const smallPriceAudioAllowed =
@@ -1653,10 +1720,11 @@ export function Fold5Simulator() {
           canEmitSmallPriceWithFloodGuard(row.rowSummary) &&
           canEmitWithCategoryCooldown('SMALL_PRICE', row.rowSummary);
 
+        const smallClass: OrderClassCategory = isLow ? 'UNVERIFIED' : 'MICRO';
         nextSpecList.push({
           id: `${rowKeyBase}|MICRO`,
           orderId: rowKeyBase,
-          kind: isLow ? 'UNVERIFIED' : 'MICRO',
+          kind: smallClass,
           priceWon: row.bestPrice > 0 ? row.bestPrice : null,
           typeCargoLine: row.rowSummary,
           metaPrefix: 'SRC',
@@ -1675,15 +1743,19 @@ export function Fold5Simulator() {
           newSamples.push({
             id: logCounterRef.current++,
             time: nowTimeString(),
-            category: 'SMALL_PRICE',
+            timestampMs: Date.now(),
+            category: isLow ? 'UNVERIFIED' : 'SMALL_PRICE',
             priceWon: row.bestPrice > 0 ? row.bestPrice : null,
             score: conf.score,
             grade: conf.grade,
             mode: isLow ? 'SILENT_UNCERTAIN' : vibrateOnly ? 'BANNER_VIBRATE' : 'NORMAL',
             reason: reasonCode,
+            reasonKo: getReasonLabelKo(reasonCode, row.smallPriceReason ?? undefined),
+            summary: row.rowSummary,
+            source: 'SIMULATOR',
           });
           appendLog(
-            `🟢 소액 퀵 알람${modeTag} [${row.rowSummary} · ${row.priceLabel}] (${conf.score}% · ${reasonCode})`,
+            `🟢 소액 퀵 알람${modeTag} [${row.rowSummary} · ${row.priceLabel}] (${conf.score}% · ${getReasonLabelKo(reasonCode)})`,
             'detect'
           );
           if (smallPriceAudioAllowed) {
@@ -1694,7 +1766,32 @@ export function Fold5Simulator() {
               speech: `소액 퀵 ${row.rowSummary} ${row.bestPrice > 0 ? `${row.bestPrice.toLocaleString()}원` : ''} 수락 가능`,
             });
           }
+          if (
+            urgentOptions.autoCaptureLearningEnabled &&
+            !dlCapturedFingerprintsRef.current.has(`${rowKeyBase}|${smallClass}`)
+          ) {
+            dlCapturedFingerprintsRef.current.add(`${rowKeyBase}|${smallClass}`);
+            const learned = webDeepLearningEngine.captureAndLearnUrgentOrder({
+              fingerprint: `${rowKeyBase}|${smallClass}`,
+              category: smallClass,
+              input: dlFeatureInput,
+              routeHint: scenario.ocrLines.slice(0, 2).join(' → '),
+              timestamp: nowTimeString(),
+              saveToGallery: urgentOptions.autoCaptureGalleryEnabled,
+              outcomeReason: row.smallPriceReason || (isLow ? '낮은 신뢰도 무음 보류' : '소액 퀵 감지'),
+            });
+            setDlSnapshot(learned.snapshot);
+          }
         }
+      } else if (row.smallPriceEligible && screenOffSmallPriceBlocked) {
+        recordFilteredReason({
+          sessionKey: `${rowKeyBase}|screen_off_small`,
+          reason: 'SCREEN_OFF_SMALL_DISABLED',
+          priceWon: row.bestPrice > 0 ? row.bestPrice : null,
+          summary: row.rowSummary,
+          detail: '화면 꺼짐 소액 알림 꺼짐',
+          score: conf.score,
+        });
       }
 
       if (checkAlarmEnabled && isCheckAppAllowed && row.checkEligible) {
@@ -1714,6 +1811,13 @@ export function Fold5Simulator() {
                 : 'PASS';
 
         if (isLow && !canEmitUnverifiedWithFloodGuard(row.checkReason ?? '불확실알림')) {
+          recordFilteredReason({
+            sessionKey: `${rowKeyBase}|chk_unv_flood`,
+            reason: 'UNVERIFIED_FLOOD_GUARD',
+            priceWon: row.bestPrice > 0 ? row.bestPrice : null,
+            summary: row.rowSummary,
+            score: conf.score,
+          });
           return;
         }
         const checkAudioAllowed =
@@ -1744,14 +1848,18 @@ export function Fold5Simulator() {
           newSamples.push({
             id: logCounterRef.current++,
             time: nowTimeString(),
-            category: 'CHECK',
+            timestampMs: Date.now(),
+            category: isLow ? 'UNVERIFIED' : 'CHECK',
             priceWon: row.bestPrice > 0 ? row.bestPrice : null,
             score: conf.score,
             grade: conf.grade,
             mode: isLow ? 'SILENT_UNCERTAIN' : vibrateOnly ? 'BANNER_VIBRATE' : 'NORMAL',
             reason: reasonCode,
+            reasonKo: getReasonLabelKo(reasonCode, row.checkReason ?? undefined),
+            summary: row.rowSummary,
+            source: 'SIMULATOR',
           });
-          appendLog(`🔵 확인알람${modeTag} [${row.checkReason}] (${conf.score}% · ${reasonCode})`, 'detect');
+          appendLog(`🔵 확인알람${modeTag} [${row.checkReason}] (${conf.score}% · ${getReasonLabelKo(reasonCode)})`, 'detect');
           if (checkAudioAllowed) {
             cues.push({
               kind: 'CONFIRM',
@@ -1760,7 +1868,61 @@ export function Fold5Simulator() {
               speech: `확인 ${row.checkReason}`,
             });
           }
+          if (
+            !row.urgentEligible &&
+            urgentOptions.autoCaptureLearningEnabled &&
+            !dlCapturedFingerprintsRef.current.has(`${rowKeyBase}|CONFIRM`)
+          ) {
+            dlCapturedFingerprintsRef.current.add(`${rowKeyBase}|CONFIRM`);
+            const learned = webDeepLearningEngine.captureAndLearnUrgentOrder({
+              fingerprint: `${rowKeyBase}|CONFIRM`,
+              category: isLow ? 'UNVERIFIED' : 'CONFIRM',
+              input: dlFeatureInput,
+              routeHint: scenario.ocrLines.slice(0, 2).join(' → '),
+              timestamp: nowTimeString(),
+              saveToGallery: urgentOptions.autoCaptureGalleryEnabled,
+              outcomeReason: row.checkReason || '확인 키워드 일치',
+            });
+            setDlSnapshot(learned.snapshot);
+          }
         }
+      }
+
+      // 걸러진 알림(미발령) 사유 직관적 분석 기록
+      if (!row.urgentEligible && !row.smallPriceEligible && !row.checkEligible) {
+        const joinedRow = (scenario.orderRows?.[row.rowIndex] ?? scenario.ocrLines).join(' ');
+        const matchedBlacklist = blacklistEnabled
+          ? excludedKeywords.find((kw) => kw.trim().length > 0 && joinedRow.includes(kw.trim()))
+          : undefined;
+        let filteredCode = 'CONDITION_MISMATCH';
+        let detail = `유형·크기 필터 미일치 (${row.rowSummary})`;
+        if (matchedBlacklist) {
+          filteredCode = 'BLACKLIST_BLOCKED';
+          detail = `제외어 '${matchedBlacklist}' 포함`;
+        } else if (quickTypeInfo.isNonQuickService) {
+          filteredCode = 'NON_QUICK_SERVICE';
+          detail = row.rowSummary;
+        } else if (priceFilterEnabled && row.bestPrice > 0 && row.bestPrice < minPriceWon) {
+          filteredCode = 'BELOW_MIN_PRICE';
+          detail = `${formatWon(row.bestPrice)} < 기준 ${formatWon(minPriceWon)}`;
+        } else if (!effectiveHasAcceptButton) {
+          filteredCode = 'NO_ACCEPT_BUTTON';
+          detail = effectiveHasDetailsButton ? '상세보기 버튼만 존재' : '수락 버튼 없음';
+        } else if (!urgentAlarmEnabled && !smallPriceAlarmEnabled && !checkAlarmEnabled) {
+          filteredCode = 'CATEGORY_DISABLED';
+          detail = '모든 알람 스위치 꺼짐';
+        } else if (!isUrgentAppAllowed && !isSmallPriceAppAllowed && !isCheckAppAllowed) {
+          filteredCode = 'APP_EXCLUDED';
+          detail = simulatedActiveApp;
+        }
+        recordFilteredReason({
+          sessionKey: `${rowKeyBase}|filtered`,
+          reason: filteredCode,
+          priceWon: row.bestPrice > 0 ? row.bestPrice : null,
+          summary: row.rowSummary,
+          detail,
+          score: conf.score,
+        });
       }
     });
 
@@ -1782,7 +1944,7 @@ export function Fold5Simulator() {
       );
     }
     if (newSamples.length > 0) {
-      setSampleRecords((prev) => [...newSamples, ...prev].slice(0, 100));
+      setSampleRecords((prev) => [...newSamples, ...prev].slice(0, 500));
     }
 
     cues.forEach((cue, idx) => {
@@ -1868,6 +2030,8 @@ export function Fold5Simulator() {
     unverifiedDisplaySeconds,
     urgentOptions.keepBannerAfterAccept,
     urgentOptions.displaySeconds,
+    urgentOptions.autoCaptureLearningEnabled,
+    urgentOptions.autoCaptureGalleryEnabled,
     screenOffSmallPriceEnabled,
     alarmEnabled,
     ocrAlarmEnabled,
@@ -4960,15 +5124,18 @@ export function Fold5Simulator() {
               if (urgentOptions.autoCaptureLearningEnabled) {
                 const learned = webDeepLearningEngine.captureAndLearnUrgentOrder({
                   fingerprint: `manual_${scenario.id}_${targetPrice}_${Date.now()}`,
+                  category: 'URGENT',
                   input: dlInput,
                   routeHint: scenario.ocrLines.slice(0, 2).join(' → '),
                   timestamp: nowTimeString(),
+                  saveToGallery: urgentOptions.autoCaptureGalleryEnabled,
+                  outcomeReason: '수동 긴급 경보 발령',
                 });
                 setDlSnapshot(learned.snapshot);
                 dlBoost = learned.prediction.confidenceDeltaPoints;
                 dlScore = learned.prediction.calibratedScore;
                 appendLog(
-                  `📸 [DL 자동캡처·학습] 긴급 경보 발령 + 1장 캡처 완료 (누적 ${learned.snapshot.capturedCount}장 · 정확도 ${learned.snapshot.estimatedAccuracyPct}%)`,
+                  `📸 [DL 자동캡처·학습] 긴급 경보 발령 + 1장 ${urgentOptions.autoCaptureGalleryEnabled ? '갤러리 저장' : '내부 저장'} 완료 (누적 ${learned.snapshot.totalLifetimeCaptured}장 · 정확도 ${learned.snapshot.estimatedAccuracyPct}%)`,
                   'detect'
                 );
               }
@@ -5048,6 +5215,7 @@ export function Fold5Simulator() {
             }}
             onDismissUrgent={() => dismissUrgentBannersNow(true)}
             dlSnapshot={dlSnapshot}
+            analyticsRecords={sampleRecords}
             onManualCaptureCurrentOrder={() => {
               const price = evaluatedScreen.priceEval.primaryPrice ?? 13200;
               const qtLabel =
@@ -5055,16 +5223,25 @@ export function Fold5Simulator() {
                 evaluatedScreen.quickTypeInfo.displayLabel !== '퀵 유형 미감지'
                   ? evaluatedScreen.quickTypeInfo.displayLabel
                   : '퀵 급송';
+              const activeCategory: OrderClassCategory = alertEvaluations.urgent.eligible
+                ? 'URGENT'
+                : alertEvaluations.smallPrice.eligible
+                  ? 'MICRO'
+                  : alertEvaluations.check.eligible
+                    ? 'CONFIRM'
+                    : 'UNVERIFIED';
+              const saveToGallery = urgentOptions.autoCaptureGalleryEnabled;
               const learned = webDeepLearningEngine.captureAndLearnUrgentOrder({
                 fingerprint: `snap_${scenario.id}_${price}_${Date.now()}`,
+                category: activeCategory,
                 input: {
                   appPackage: simulatedActiveApp,
                   quickTypeLabel: qtLabel,
                   cargoLabel: evaluatedScreen.matchedCargo.join('·') || '소형',
                   priceWon: price,
                   priceSourceLabel: evaluatedScreen.priceEval.primarySourceLabel || '수락버튼 단가',
-                  hasLiteralQuickBadge: true,
-                  buttonVerified: true,
+                  hasLiteralQuickBadge: !evaluatedScreen.quickTypeInfo.isNonQuickService,
+                  buttonVerified: effectiveHasAcceptButton,
                   isSingleOrderScreen: true,
                   hasCrossContamination: false,
                   consecutiveFrames: 2,
@@ -5072,12 +5249,26 @@ export function Fold5Simulator() {
                 },
                 routeHint: scenario.ocrLines.slice(0, 2).join(' → '),
                 timestamp: nowTimeString(),
+                saveToGallery,
+                outcomeReason: `수동 캡처 (${activeCategory})`,
               });
               setDlSnapshot(learned.snapshot);
               appendLog(
-                `🧠 [DL 수동캡처·학습] ${qtLabel} ${price.toLocaleString('ko-KR')}원 학습 완료 (정확도 ${learned.snapshot.estimatedAccuracyPct}% · 보정 ${learned.snapshot.lastBoostPoints >= 0 ? '+' : ''}${learned.snapshot.lastBoostPoints}p)`,
+                `🧠 [DL 수동캡처·학습] ${qtLabel} ${price.toLocaleString('ko-KR')}원 ${saveToGallery ? '갤러리 저장' : '내부 저장'} 완료 (누적 ${learned.snapshot.totalLifetimeCaptured}장 · 정확도 ${learned.snapshot.estimatedAccuracyPct}% · 보정 ${learned.snapshot.lastBoostPoints >= 0 ? '+' : ''}${learned.snapshot.lastBoostPoints}p)`,
                 'info'
               );
+            }}
+            onDownloadAnalyticsJson={() => {
+              const json = webDeepLearningEngine.buildAnalyticsReportJson(sampleRecords, APP_VERSION);
+              const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+              triggerTextDownload(json, `quickcall_analytics_v${APP_VERSION}_${stamp}.json`, 'application/json;charset=utf-8');
+              appendLog(`📥 [분석 JSON 다운로드] 누적 캡처 ${dlSnapshot.totalLifetimeCaptured}건 + 판정로그 ${sampleRecords.length}건 저장`, 'info');
+            }}
+            onDownloadAnalyticsCsv={() => {
+              const csv = webDeepLearningEngine.buildAnalyticsReportCsv(sampleRecords);
+              const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+              triggerTextDownload(csv, `quickcall_analytics_v${APP_VERSION}_${stamp}.csv`, 'text/csv;charset=utf-8');
+              appendLog(`📊 [엑셀 CSV 다운로드] 누적 캡처 ${dlSnapshot.totalLifetimeCaptured}건 + 판정로그 ${sampleRecords.length}건 저장`, 'info');
             }}
             onFeedbackSample={(sampleId, isTruePositive) => {
               const nextSnap = webDeepLearningEngine.applyFeedback(sampleId, isTruePositive);
@@ -5089,9 +5280,16 @@ export function Fold5Simulator() {
             }}
             onResetDl={() => {
               dlCapturedFingerprintsRef.current.clear();
+              alertedSessionKeysRef.current.clear();
               const nextSnap = webDeepLearningEngine.reset();
               setDlSnapshot(nextSnap);
-              appendLog('🧠 온디바이스 딥러닝 학습 가중치 및 캡처 기록이 초기화되었습니다.', 'info');
+              setSampleRecords([]);
+              try {
+                window.localStorage.removeItem('quickcall_analytics_samples_v2');
+              } catch {
+                // ignore
+              }
+              appendLog('🧠 온디바이스 딥러닝 가중치·캡처 기록·누적 판정/걸러짐 분석 로그가 초기화되었습니다. (실제 휴대폰 갤러리 원본은 안전하게 보존)', 'info');
             }}
           />
           </div>
@@ -5164,26 +5362,29 @@ export function Fold5Simulator() {
                 <button
                   type="button"
                   onClick={() => {
-                    const blob = new Blob([JSON.stringify(sampleRecords, null, 2)], { type: 'application/json' });
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement('a');
-                    a.href = url;
-                    a.download = 'alert_samples_v1.json';
-                    a.click();
-                    URL.revokeObjectURL(url);
+                    const json = webDeepLearningEngine.buildAnalyticsReportJson(sampleRecords, APP_VERSION);
+                    const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+                    triggerTextDownload(json, `quickcall_analytics_v${APP_VERSION}_${stamp}.json`, 'application/json;charset=utf-8');
                   }}
-                  disabled={sampleRecords.length === 0}
+                  disabled={sampleRecords.length === 0 && dlSnapshot.totalLifetimeCaptured === 0}
                   className="px-2.5 py-1 border border-cyan-500/60 text-cyan-300 disabled:opacity-40 text-[10.5px] font-hud-mono whitespace-nowrap"
                 >
                   JSON 내보내기
                 </button>
                 <button
                   type="button"
-                  onClick={() => setSampleRecords([])}
+                  onClick={() => {
+                    setSampleRecords([]);
+                    try {
+                      window.localStorage.removeItem('quickcall_analytics_samples_v2');
+                    } catch {
+                      // ignore
+                    }
+                  }}
                   disabled={sampleRecords.length === 0}
                   className="px-2.5 py-1 border border-slate-700 text-slate-400 disabled:opacity-40 text-[10.5px] font-hud-mono whitespace-nowrap"
                 >
-                  초기화
+                  로그 초기화
                 </button>
               </div>
             </div>

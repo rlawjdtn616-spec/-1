@@ -199,7 +199,11 @@ class MainActivity : AppCompatActivity() {
             trainedSteps = dlInit.trainedSteps,
             accuracyPct = dlInit.estimatedAccuracyPct,
             lastBoostPoints = dlInit.lastBoostPoints,
-            lastCapturePath = dlInit.lastCapturePath
+            lastCapturePath = dlInit.lastCapturePath,
+            totalLifetimeCaptured = dlInit.totalLifetimeCaptured,
+            gallerySavedCount = dlInit.gallerySavedCount,
+            negativeCount = dlInit.negativeCount,
+            lastGalleryPath = dlInit.lastGalleryPath
         )
 
         restoreFilterPreferences()
@@ -410,6 +414,7 @@ class MainActivity : AppCompatActivity() {
         val savedUrgentKeepAfterAccept = prefs.getBoolean("urgent_keep_banner_after_accept", true)
         val savedUrgentCalm = prefs.getBoolean("urgent_calm_mode", false)
         val savedUrgentAutoCapDl = prefs.getBoolean("urgent_auto_capture_dl_enabled", true)
+        val savedUrgentAutoCapGallery = prefs.getBoolean("urgent_auto_capture_gallery_enabled", true)
         val savedHudMinimized = prefs.getBoolean("auto_touch_banner_minimized", true)
         val savedHudMode = AutoTouchBannerMode.fromPref(
             prefs.getString("auto_touch_banner_mode", null),
@@ -511,6 +516,7 @@ class MainActivity : AppCompatActivity() {
             urgentKeepBannerAfterAccept = savedUrgentKeepAfterAccept,
             urgentCalmMode = savedUrgentCalm,
             urgentAutoCaptureLearningEnabled = savedUrgentAutoCapDl,
+            urgentAutoCaptureGalleryEnabled = savedUrgentAutoCapGallery,
             autoTouchBannerMinimized = savedHudMode != AutoTouchBannerMode.EXPANDED,
             autoTouchBannerMode = savedHudMode,
             urgentFloodGuardEnabled = savedFloodEnabled,
@@ -602,6 +608,7 @@ class MainActivity : AppCompatActivity() {
         binding.seekOptGlow.progress = (savedOptGlow - 60).coerceIn(0, 160)
         binding.seekOptSaturation.progress = (savedOptSat - 100).coerceIn(0, 100)
         binding.switchUrgentAutoCaptureDl.isChecked = savedUrgentAutoCapDl
+        binding.switchUrgentAutoCaptureGallery.isChecked = savedUrgentAutoCapGallery
         binding.switchCheckAlarmEnabled.isChecked = savedCheckAlarm
         binding.switchCheckSoundEnabled.isChecked = savedCheckSoundEnabled
         binding.switchSmallPriceAlarm.isChecked = savedSmallPriceAlarm
@@ -664,6 +671,7 @@ class MainActivity : AppCompatActivity() {
             .putBoolean("urgent_keep_banner_after_accept", state.urgentKeepBannerAfterAccept)
             .putBoolean("urgent_calm_mode", state.urgentCalmMode)
             .putBoolean("urgent_auto_capture_dl_enabled", state.urgentAutoCaptureLearningEnabled)
+            .putBoolean("urgent_auto_capture_gallery_enabled", state.urgentAutoCaptureGalleryEnabled)
             .putString("auto_touch_banner_mode", state.autoTouchBannerMode.prefValue)
             .putBoolean("auto_touch_banner_minimized", state.autoTouchBannerMode != AutoTouchBannerMode.EXPANDED)
             .putBoolean("urgent_flood_guard_enabled", state.urgentFloodGuardEnabled)
@@ -994,12 +1002,88 @@ class MainActivity : AppCompatActivity() {
             QuickCallStateRepository.setUrgentAutoCaptureLearningEnabled(isChecked)
             saveFilterPreferences()
         }
+        binding.switchUrgentAutoCaptureGallery.setOnCheckedChangeListener { _, isChecked ->
+            if (restoringPrefs) return@setOnCheckedChangeListener
+            QuickCallStateRepository.setUrgentAutoCaptureGalleryEnabled(isChecked)
+            saveFilterPreferences()
+        }
+        binding.btnManualCaptureDl.setOnClickListener {
+            val svc = QuickCallAccessibilityService.instance
+            if (svc == null) {
+                Toast.makeText(this, "접근성 서비스를 먼저 켜면 화면 캡처·갤러리 저장이 즉시 실행됩니다.", Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            svc.triggerManualCaptureAndLearn()
+            Toast.makeText(
+                this,
+                if (QuickCallStateRepository.uiState.value.urgentAutoCaptureGalleryEnabled) {
+                    "화면 캡처 요청됨 · Pictures/QuickCall_Orders 갤러리에 자동 저장됩니다."
+                } else {
+                    "화면 캡처 요청됨 · 앱 내부 학습 저장소에만 저장됩니다."
+                },
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        binding.btnDownloadDlReport.setOnClickListener {
+            val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
+            val fileName = "quickcall_analytics_v${QuickCallStateRepository.APP_VERSION}_$stamp.json"
+            val json = OrderDeepLearningEngine.buildProfessionalAnalyticsReportJson(
+                applicationContext,
+                QuickCallStateRepository.APP_VERSION
+            )
+            val (_, savedPath) = OrderDeepLearningEngine.saveTextToDownloads(
+                applicationContext,
+                fileName,
+                "application/json",
+                json
+            )
+            if (savedPath != null) {
+                Toast.makeText(this, "분석 JSON 저장 완료: $savedPath", Toast.LENGTH_LONG).show()
+                QuickCallStateRepository.addLog("📥 분석 JSON 다운로드 완료: $savedPath", isError = false)
+            } else {
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "application/json"
+                    putExtra(Intent.EXTRA_SUBJECT, fileName)
+                    putExtra(Intent.EXTRA_TEXT, json)
+                }
+                startActivity(Intent.createChooser(shareIntent, "분석 JSON 내보내기"))
+            }
+        }
+        binding.btnDownloadDlCsv.setOnClickListener {
+            val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
+            val fileName = "quickcall_analytics_v${QuickCallStateRepository.APP_VERSION}_$stamp.csv"
+            val csv = OrderDeepLearningEngine.buildProfessionalAnalyticsCsv(applicationContext)
+            val (_, savedPath) = OrderDeepLearningEngine.saveTextToDownloads(
+                applicationContext,
+                fileName,
+                "text/csv",
+                csv
+            )
+            if (savedPath != null) {
+                Toast.makeText(this, "엑셀 CSV 저장 완료: $savedPath", Toast.LENGTH_LONG).show()
+                QuickCallStateRepository.addLog("📊 엑셀 CSV 다운로드 완료: $savedPath", isError = false)
+            } else {
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/csv"
+                    putExtra(Intent.EXTRA_SUBJECT, fileName)
+                    putExtra(Intent.EXTRA_TEXT, csv)
+                }
+                startActivity(Intent.createChooser(shareIntent, "엑셀 CSV 내보내기"))
+            }
+        }
         binding.btnResetDlModel.setOnClickListener {
             AlertDialog.Builder(this)
-                .setTitle("딥러닝 학습 초기화")
-                .setMessage("저장된 긴급 오더 캡처 사진과 온디바이스 신경망 가중치를 초기화할까요?")
+                .setTitle("딥러닝 · 누적 분석 통합 초기화")
+                .setMessage(
+                    "다음 항목이 초기화됩니다:\n" +
+                        "• 온디바이스 신경망 가중치 & 학습 횟수\n" +
+                        "• 앱 내부 캡처 데이터 & 누적 분석량\n" +
+                        "• 5대 분류·걸러진 알림 판정 로그\n\n" +
+                        "※ 실제 휴대폰 갤러리(Pictures/QuickCall_Orders)에 저장된 원본 사진은 삭제되지 않고 안전하게 보존됩니다."
+                )
                 .setPositiveButton("초기화") { _, _ ->
                     OrderDeepLearningEngine.resetAll(applicationContext)
+                    AlertSampleLogger.clearAll(applicationContext)
                     val s = OrderDeepLearningEngine.getStats()
                     QuickCallStateRepository.updateDeepLearningStats(
                         capturedCount = s.capturedCount,
@@ -1007,26 +1091,34 @@ class MainActivity : AppCompatActivity() {
                         accuracyPct = s.estimatedAccuracyPct,
                         lastBoostPoints = s.lastBoostPoints,
                         lastCapturePath = s.lastCapturePath,
-                        logMessage = "온디바이스 딥러닝 가중치 및 캡처 데이터셋 초기화 완료"
+                        logMessage = "딥러닝 가중치·앱 내부 캡처·누적 판정/걸러짐 분석 로그 초기화 완료 (갤러리 원본 보존)",
+                        totalLifetimeCaptured = s.totalLifetimeCaptured,
+                        gallerySavedCount = s.gallerySavedCount,
+                        negativeCount = s.negativeCount,
+                        lastGalleryPath = s.lastGalleryPath
                     )
                 }
                 .setNegativeButton("취소", null)
                 .show()
         }
         binding.btnExportSampleLog.setOnClickListener {
-            val json = AlertSampleLogger.exportJson(applicationContext)
+            val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
+            val json = OrderDeepLearningEngine.buildProfessionalAnalyticsReportJson(
+                applicationContext,
+                QuickCallStateRepository.APP_VERSION
+            )
             val shareIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "application/json"
-                putExtra(Intent.EXTRA_SUBJECT, "quickcall_alert_samples_v1.json")
+                putExtra(Intent.EXTRA_SUBJECT, "quickcall_analytics_v${QuickCallStateRepository.APP_VERSION}_$stamp.json")
                 putExtra(Intent.EXTRA_TEXT, json)
             }
-            startActivity(Intent.createChooser(shareIntent, "필터 게이트 표본 JSON 내보내기"))
-            QuickCallStateRepository.addLog("필터 게이트 표본 JSON 내보내기 실행", isError = false)
+            startActivity(Intent.createChooser(shareIntent, "통합 분석 리포트 JSON 공유"))
+            QuickCallStateRepository.addLog("통합 분석 리포트 JSON 공유 실행", isError = false)
         }
         binding.btnResetSampleLog.setOnClickListener {
             AlertDialog.Builder(this)
                 .setTitle("표본 로그 초기화")
-                .setMessage("기기에 저장된 온디바이스 필터 게이트 표본 로그를 모두 삭제할까요?")
+                .setMessage("기기에 저장된 온디바이스 판정/걸러짐 표본 로그를 모두 삭제할까요? (갤러리 원본 사진은 보존됩니다)")
                 .setPositiveButton("초기화") { _, _ ->
                     AlertSampleLogger.clearAll(applicationContext)
                     val prop = AlertSampleLogger.computeThresholdProposal(applicationContext)
@@ -2931,13 +3023,25 @@ class MainActivity : AppCompatActivity() {
             binding.switchUrgentAutoCaptureDl.isChecked = state.urgentAutoCaptureLearningEnabled
             restoringPrefs = false
         }
+        if (binding.switchUrgentAutoCaptureGallery.isChecked != state.urgentAutoCaptureGalleryEnabled) {
+            restoringPrefs = true
+            binding.switchUrgentAutoCaptureGallery.isChecked = state.urgentAutoCaptureGalleryEnabled
+            restoringPrefs = false
+        }
         val boostSign = if (state.dlLastBoostPoints >= 0) "+" else ""
-        binding.tvDlKpiCaptured.text = "${state.dlCapturedCount}장"
+        val totalCap = maxOf(state.dlTotalLifetimeCaptured, state.dlCapturedCount)
+        binding.tvDlKpiCaptured.text = "${totalCap}장"
+        binding.tvDlKpiGallery.text = "${state.dlGallerySavedCount}장"
         binding.tvDlKpiAccuracy.text = "${state.dlAccuracyPct}%"
         binding.tvDlKpiBoost.text = "${boostSign}${state.dlLastBoostPoints}p"
         binding.tvDlKpiTrained.text = "${state.dlTrainedSteps}회"
+        val lastGalLine = state.dlLastGalleryPath?.let { " · 최근 갤러리: $it" } ?: ""
         binding.tvDlStatsSummary.text =
-            "온디바이스 신경망(16→12→8→1): 저장 캡처 ${state.dlCapturedCount}장 · 학습 ${state.dlTrainedSteps}회 · 신뢰 정확도 ${state.dlAccuracyPct}% · 보정 ${boostSign}${state.dlLastBoostPoints}p"
+            "온디바이스 신경망(16→12→8→1): 누적 ${totalCap}장(갤러리 ${state.dlGallerySavedCount}장) · 학습 ${state.dlTrainedSteps}회 · 오탐보정 ${state.dlNegativeCount}건 · 정확도 ${state.dlAccuracyPct}% · 보정 ${boostSign}${state.dlLastBoostPoints}p$lastGalLine"
+        val clsStats = AlertSampleLogger.computeClassificationStats(applicationContext)
+        binding.tvDlClassificationSummary.text =
+            "5대 분류 누적(총 ${clsStats.totalEvaluated}건) · 긴급 ${clsStats.urgentCount} · 확인 ${clsStats.confirmCount} · 소액 ${clsStats.microCount} · 불확실 ${clsStats.unverifiedCount} · 걸러짐 ${clsStats.filteredCount}"
+        binding.tvDlFilteredSummary.text = AlertSampleLogger.buildFilteredReasonsSummaryKo(applicationContext)
         val sampleProposal = AlertSampleLogger.computeThresholdProposal(applicationContext)
         binding.tvFilterGateSummary.text = sampleProposal.summaryKo
 

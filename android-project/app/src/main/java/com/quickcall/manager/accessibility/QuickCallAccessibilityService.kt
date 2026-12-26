@@ -312,7 +312,11 @@ class QuickCallAccessibilityService : AccessibilityService() {
             trainedSteps = initialDl.trainedSteps,
             accuracyPct = initialDl.estimatedAccuracyPct,
             lastBoostPoints = initialDl.lastBoostPoints,
-            lastCapturePath = initialDl.lastCapturePath
+            lastCapturePath = initialDl.lastCapturePath,
+            totalLifetimeCaptured = initialDl.totalLifetimeCaptured,
+            gallerySavedCount = initialDl.gallerySavedCount,
+            negativeCount = initialDl.negativeCount,
+            lastGalleryPath = initialDl.lastGalleryPath
         )
         QuickCallStateRepository.setAccessibilityConnected(true)
         SoundPlayer.setAutoTouchActiveHint(QuickCallStateRepository.uiState.value.autoTouchEnabled)
@@ -548,6 +552,7 @@ class QuickCallAccessibilityService : AccessibilityService() {
             val savedUnverifiedDur = prefs.getInt("unverified_display_seconds", 20).coerceIn(5, 300)
             val savedUrgentCalm = prefs.getBoolean("urgent_calm_mode", false)
             val savedUrgentAutoCapDl = prefs.getBoolean("urgent_auto_capture_dl_enabled", true)
+            val savedUrgentAutoCapGallery = prefs.getBoolean("urgent_auto_capture_gallery_enabled", true)
             val savedHudMinimized = prefs.getBoolean("auto_touch_banner_minimized", true)
             val savedHudMode = AutoTouchBannerMode.fromPref(
                 prefs.getString("auto_touch_banner_mode", null),
@@ -646,6 +651,7 @@ class QuickCallAccessibilityService : AccessibilityService() {
                 urgentKeepBannerAfterAccept = savedUrgentKeepAfterAccept,
                 urgentCalmMode = savedUrgentCalm,
                 urgentAutoCaptureLearningEnabled = savedUrgentAutoCapDl,
+                urgentAutoCaptureGalleryEnabled = savedUrgentAutoCapGallery,
                 autoTouchBannerMinimized = savedHudMode != AutoTouchBannerMode.EXPANDED,
                 autoTouchBannerMode = savedHudMode,
                 urgentFloodGuardEnabled = savedFloodEnabled,
@@ -1747,27 +1753,27 @@ class QuickCallAccessibilityService : AccessibilityService() {
 
             val cargoJoined = order.match.matchedCargoKeywords.joinToString("·")
             val routeBody = order.rawText.ifBlank { order.cardKey }
+            val visualHint = if (capturedBitmap != null && !capturedBitmap.isRecycled) {
+                OrderDeepLearningEngine.extractVisualFeatures(capturedBitmap)
+            } else {
+                OrderDeepLearningEngine.VisualFeatureSummary(capturedBitmapAvailable = false)
+            }
+            val dlInput = OrderDeepLearningEngine.OrderFeatureInput(
+                appPackage = primaryApp,
+                quickTypeLabel = order.quickTypeInfo.displayLabel,
+                cargoLabel = cargoJoined,
+                priceWon = order.priceEval.primaryPriceWon,
+                priceSourceLabel = order.priceEval.primarySourceLabel,
+                hasLiteralQuickBadge = order.quickTypeInfo.hasQuickBadge,
+                buttonVerified = order.buttonStatus.isVerified,
+                isSingleOrderScreen = isSingleOrder,
+                hasCrossContamination = order.hasCrossContamination,
+                consecutiveFrames = 2,
+                isOcrSource = isOcrSource,
+                visual = visualHint
+            )
 
             if (isUrgentCand) {
-                val visualHint = if (capturedBitmap != null && !capturedBitmap.isRecycled) {
-                    OrderDeepLearningEngine.extractVisualFeatures(capturedBitmap)
-                } else {
-                    OrderDeepLearningEngine.VisualFeatureSummary(capturedBitmapAvailable = false)
-                }
-                val dlInput = OrderDeepLearningEngine.OrderFeatureInput(
-                    appPackage = primaryApp,
-                    quickTypeLabel = order.quickTypeInfo.displayLabel,
-                    cargoLabel = cargoJoined,
-                    priceWon = order.priceEval.primaryPriceWon,
-                    priceSourceLabel = order.priceEval.primarySourceLabel,
-                    hasLiteralQuickBadge = order.quickTypeInfo.hasQuickBadge,
-                    buttonVerified = order.buttonStatus.isVerified,
-                    isSingleOrderScreen = isSingleOrder,
-                    hasCrossContamination = order.hasCrossContamination,
-                    consecutiveFrames = 2,
-                    isOcrSource = isOcrSource,
-                    visual = visualHint
-                )
                 val dlPred = if (uiState.urgentAutoCaptureLearningEnabled) {
                     OrderDeepLearningEngine.predictAndCalibrate(86, dlInput)
                 } else null
@@ -1803,7 +1809,8 @@ class QuickCallAccessibilityService : AccessibilityService() {
                         confidenceGrade = decision.confidenceGrade.name,
                         outputMode = decision.outputMode.name,
                         reasonCode = decision.reasonCode.name,
-                        source = sourceLabel
+                        source = sourceLabel,
+                        detail = order.match.summaryLabel
                     )
                 )
                 if (decision.reasonCode == AlertFilterGate.GateReasonCode.URGENT_FLOOD_GUARD) {
@@ -1840,14 +1847,18 @@ class QuickCallAccessibilityService : AccessibilityService() {
                             isOcrSource = isOcrSource,
                             emitOverlayBanner = false
                         )
-                        if (uiState.urgentAutoCaptureLearningEnabled && !autoTouchPriorityActive) {
+                        // v2.7.0: 자동터치 ON 중에도 차단하지 않고, 백그라운드 비동기로 캡처·갤러리(MediaStore) 저장·학습 실행
+                        if (uiState.urgentAutoCaptureLearningEnabled) {
                             val copyBmp = if (capturedBitmap != null && !capturedBitmap.isRecycled) {
                                 try { capturedBitmap.copy(Bitmap.Config.ARGB_8888, false) } catch (_: Exception) { null }
                             } else null
                             captureUrgentOrderAndLearnAsync(
                                 fingerprint = decision.fingerprint,
                                 featureInput = dlInput,
-                                existingBitmap = copyBmp
+                                existingBitmap = copyBmp,
+                                category = "URGENT",
+                                saveToGallery = uiState.urgentAutoCaptureGalleryEnabled,
+                                outcomeReason = "긴급 조건 충족 · ${order.match.summaryLabel}"
                             )
                         }
                     }
@@ -1872,18 +1883,20 @@ class QuickCallAccessibilityService : AccessibilityService() {
                     isUrgentAudioPlaying = SoundPlayer.isUrgentAudioPlaying(now),
                     requireTwoFrameStability = true
                 )
+                val catName = if (decision.showUncertainBanner) "UNVERIFIED" else AlarmCategory.SMALL_PRICE.name
                 AlertSampleLogger.record(
                     applicationContext,
                     AlertSampleLogger.SampleEntry(
                         timestampMs = now,
-                        category = AlarmCategory.SMALL_PRICE.name,
+                        category = catName,
                         fingerprint = decision.fingerprint,
                         priceWon = order.priceEval.primaryPriceWon,
                         confidenceScore = decision.confidenceScore,
                         confidenceGrade = decision.confidenceGrade.name,
                         outputMode = decision.outputMode.name,
                         reasonCode = decision.reasonCode.name,
-                        source = sourceLabel
+                        source = sourceLabel,
+                        detail = order.match.summaryLabel
                     )
                 )
                 when (decision.reasonCode) {
@@ -1922,6 +1935,19 @@ class QuickCallAccessibilityService : AccessibilityService() {
                             vibrateOnly = !decision.allowSound && decision.allowVibrate,
                             silentBannerOnly = !decision.allowSound && !decision.allowVibrate
                         )
+                        if (uiState.urgentAutoCaptureLearningEnabled && !decision.showUncertainBanner) {
+                            val copyBmp = if (capturedBitmap != null && !capturedBitmap.isRecycled) {
+                                try { capturedBitmap.copy(Bitmap.Config.ARGB_8888, false) } catch (_: Exception) { null }
+                            } else null
+                            captureUrgentOrderAndLearnAsync(
+                                fingerprint = "${decision.fingerprint}|MICRO",
+                                featureInput = dlInput,
+                                existingBitmap = copyBmp,
+                                category = "MICRO",
+                                saveToGallery = uiState.urgentAutoCaptureGalleryEnabled,
+                                outcomeReason = "소액 퀵 감지 · ${order.match.summaryLabel}"
+                            )
+                        }
                         dispatchedCount++
                     }
                 }
@@ -1946,18 +1972,20 @@ class QuickCallAccessibilityService : AccessibilityService() {
                     isUrgentAudioPlaying = SoundPlayer.isUrgentAudioPlaying(now),
                     requireTwoFrameStability = true
                 )
+                val chkCatName = if (decision.showUncertainBanner) "UNVERIFIED" else AlarmCategory.CHECK.name
                 AlertSampleLogger.record(
                     applicationContext,
                     AlertSampleLogger.SampleEntry(
                         timestampMs = now,
-                        category = AlarmCategory.CHECK.name,
+                        category = chkCatName,
                         fingerprint = decision.fingerprint,
                         priceWon = order.priceEval.primaryPriceWon,
                         confidenceScore = decision.confidenceScore,
                         confidenceGrade = decision.confidenceGrade.name,
                         outputMode = decision.outputMode.name,
                         reasonCode = decision.reasonCode.name,
-                        source = sourceLabel
+                        source = sourceLabel,
+                        detail = checkReason
                     )
                 )
                 if (decision.reasonCode == AlertFilterGate.GateReasonCode.CHECK_FLOOD_GUARD) {
@@ -1991,8 +2019,52 @@ class QuickCallAccessibilityService : AccessibilityService() {
                         vibrateOnly = !decision.allowSound && decision.allowVibrate,
                         silentBannerOnly = !decision.allowSound && !decision.allowVibrate
                     )
+                    if (uiState.urgentAutoCaptureLearningEnabled && !isUrgentCand && !decision.showUncertainBanner) {
+                        val copyBmp = if (capturedBitmap != null && !capturedBitmap.isRecycled) {
+                            try { capturedBitmap.copy(Bitmap.Config.ARGB_8888, false) } catch (_: Exception) { null }
+                        } else null
+                        captureUrgentOrderAndLearnAsync(
+                            fingerprint = "${decision.fingerprint}|CONFIRM",
+                            featureInput = dlInput,
+                            existingBitmap = copyBmp,
+                            category = "CONFIRM",
+                            saveToGallery = uiState.urgentAutoCaptureGalleryEnabled,
+                            outcomeReason = checkReason
+                        )
+                    }
                     dispatchedCount++
                 }
+            }
+
+            if (!isUrgentCand && !isSmallCand && !isCheckCand) {
+                val pWon = order.priceEval.primaryPriceWon
+                val (fCode, fDetail) = when {
+                    order.buttonStatus.popupBlocked ->
+                        "POPUP_BLOCKED" to "안내 팝업 가림 감지"
+                    order.match.isBlacklisted ->
+                        "BLACKLIST_BLOCKED" to "제외어 '${order.match.blacklistedKeyword.orEmpty()}' 포함"
+                    order.quickTypeInfo.isNonQuickService ->
+                        "NON_QUICK_SERVICE" to order.quickTypeInfo.displayLabel
+                    uiState.priceFilterEnabled && pWon != null && pWon in 1 until uiState.minPriceWon ->
+                        "BELOW_MIN_PRICE" to "${PriceParser.formatWon(pWon)} < 기준 ${PriceParser.formatWon(uiState.minPriceWon)}"
+                    !order.buttonStatus.isVerified ->
+                        "NO_ACCEPT_BUTTON" to if (order.buttonStatus.rejectedDetailsButtonCount > 0) "상세보기 버튼만 존재" else "수락 버튼 미확인"
+                    !uiState.urgentAlarmEnabled && !uiState.smallPriceAlarmEnabled && !uiState.checkAlarmEnabled ->
+                        "CATEGORY_DISABLED" to "모든 알람 스위치 꺼짐"
+                    !urgentAppAllowed && !smallAppAllowed && !checkAppAllowed ->
+                        "APP_EXCLUDED" to primaryApp
+                    else ->
+                        "CONDITION_MISMATCH" to order.match.summaryLabel
+                }
+                AlertSampleLogger.recordFiltered(
+                    context = applicationContext,
+                    fingerprint = order.cardKey,
+                    priceWon = pWon,
+                    confidenceScore = if (order.buttonStatus.isVerified) 78 else 45,
+                    reasonCode = fCode,
+                    source = sourceLabel,
+                    detail = fDetail
+                )
             }
         }
         return dispatchedCount
@@ -3198,14 +3270,67 @@ class QuickCallAccessibilityService : AccessibilityService() {
     }
 
     /**
-     * 긴급 오더 발생 시 화면 1장을 즉시 캡처·저장하고 온디바이스 딥러닝(MLP) 학습을 수행한다.
+     * 설정 화면에서 현재 화면을 수동으로 1장 캡처해 휴대폰 갤러리(Pictures/QuickCall_Orders)에 저장하고
+     * 온디바이스 딥러닝(MLP) 학습을 즉시 수행한다.
+     */
+    fun triggerManualCaptureAndLearn() {
+        val uiState = QuickCallStateRepository.uiState.value
+        val det = uiState.lastDetection
+        val fp = "manual_${System.currentTimeMillis()}"
+        val input = OrderDeepLearningEngine.OrderFeatureInput(
+            appPackage = packageName,
+            quickTypeLabel = det?.quickTypeLabel ?: "퀵 급송",
+            cargoLabel = det?.matchedCargoKeywords?.joinToString("·").orEmpty().ifBlank { "소형" },
+            priceWon = det?.primaryPriceWon ?: uiState.minPriceWon,
+            priceSourceLabel = det?.priceSourceLabel ?: "수락버튼 단가",
+            hasLiteralQuickBadge = true,
+            buttonVerified = det?.acceptButton?.isVerified ?: true,
+            isSingleOrderScreen = true,
+            hasCrossContamination = false,
+            consecutiveFrames = 2,
+            isOcrSource = false
+        )
+        captureUrgentOrderAndLearnAsync(
+            fingerprint = fp,
+            featureInput = input,
+            existingBitmap = null,
+            category = "URGENT",
+            saveToGallery = uiState.urgentAutoCaptureGalleryEnabled,
+            outcomeReason = "사용자 수동 캡처·갤러리 저장"
+        )
+    }
+
+    /**
+     * 퀵 오더 표출 시 화면 1장을 비동기로 캡처·휴대폰 갤러리 저장(MediaStore)하고 온디바이스 딥러닝(MLP) 학습을 수행한다.
+     * (자동터치 최우선 로직 실행을 지연시키지 않도록 항상 별도 executor에서 수행된다.)
      */
     private fun captureUrgentOrderAndLearnAsync(
         fingerprint: String,
         featureInput: OrderDeepLearningEngine.OrderFeatureInput,
-        existingBitmap: Bitmap?
+        existingBitmap: Bitmap?,
+        category: String = "URGENT",
+        saveToGallery: Boolean = true,
+        outcomeReason: String = ""
     ) {
         val executor = screenshotExecutor ?: return
+        fun pushStats(stats: OrderDeepLearningEngine.EngineStats, withLog: Boolean) {
+            val galleryNote = if (stats.lastGalleryPath != null && saveToGallery) " · 갤러리 저장됨" else ""
+            val catKo = AlertSampleLogger.categoryLabelKo(category)
+            QuickCallStateRepository.updateDeepLearningStats(
+                capturedCount = stats.capturedCount,
+                trainedSteps = stats.trainedSteps,
+                accuracyPct = stats.estimatedAccuracyPct,
+                lastBoostPoints = stats.lastBoostPoints,
+                lastCapturePath = stats.lastCapturePath,
+                logMessage = if (withLog) {
+                    "[DL 자동캡처·학습] $catKo 1장 저장 완료$galleryNote (누적 ${stats.totalLifetimeCaptured}장 · 정확도 ${stats.estimatedAccuracyPct}%)"
+                } else null,
+                totalLifetimeCaptured = stats.totalLifetimeCaptured,
+                gallerySavedCount = stats.gallerySavedCount,
+                negativeCount = stats.negativeCount,
+                lastGalleryPath = stats.lastGalleryPath
+            )
+        }
         if (existingBitmap != null && !existingBitmap.isRecycled) {
             executor.execute {
                 try {
@@ -3214,16 +3339,12 @@ class QuickCallAccessibilityService : AccessibilityService() {
                         fingerprint = fingerprint,
                         input = featureInput,
                         capturedBitmap = existingBitmap,
-                        isTruePositiveLabel = true
+                        isTruePositiveLabel = category != "UNVERIFIED",
+                        category = category,
+                        saveToGallery = saveToGallery,
+                        outcomeReason = outcomeReason
                     )
-                    QuickCallStateRepository.updateDeepLearningStats(
-                        capturedCount = stats.capturedCount,
-                        trainedSteps = stats.trainedSteps,
-                        accuracyPct = stats.estimatedAccuracyPct,
-                        lastBoostPoints = stats.lastBoostPoints,
-                        lastCapturePath = stats.lastCapturePath,
-                        logMessage = "[DL 자동캡처] 긴급 오더 1장 저장·학습 완료 (누적 ${stats.capturedCount}장 · 정확도 ${stats.estimatedAccuracyPct}%)"
-                    )
+                    pushStats(stats, true)
                 } finally {
                     try { existingBitmap.recycle() } catch (_: Exception) {}
                 }
@@ -3254,37 +3375,29 @@ class QuickCallAccessibilityService : AccessibilityService() {
                                     fingerprint = fingerprint,
                                     input = featureInput,
                                     capturedBitmap = bmp,
-                                    isTruePositiveLabel = true
+                                    isTruePositiveLabel = category != "UNVERIFIED",
+                                    category = category,
+                                    saveToGallery = saveToGallery,
+                                    outcomeReason = outcomeReason
                                 )
-                                QuickCallStateRepository.updateDeepLearningStats(
-                                    capturedCount = stats.capturedCount,
-                                    trainedSteps = stats.trainedSteps,
-                                    accuracyPct = stats.estimatedAccuracyPct,
-                                    lastBoostPoints = stats.lastBoostPoints,
-                                    lastCapturePath = stats.lastCapturePath,
-                                    logMessage = "[DL 자동캡처] 긴급 오더 화면 1장 저장·학습 완료 (누적 ${stats.capturedCount}장 · 정확도 ${stats.estimatedAccuracyPct}%)"
-                                )
+                                pushStats(stats, true)
                             } finally {
                                 try { bmp?.recycle() } catch (_: Exception) {}
                             }
                         }
 
                         override fun onFailure(errorCode: Int) {
-                            // 스크린샷 실패 시에도 구조 특징만으로 온라인 학습 지속
                             val stats = OrderDeepLearningEngine.recordAndLearnUrgentCapture(
                                 context = applicationContext,
                                 fingerprint = fingerprint,
                                 input = featureInput,
                                 capturedBitmap = null,
-                                isTruePositiveLabel = true
+                                isTruePositiveLabel = category != "UNVERIFIED",
+                                category = category,
+                                saveToGallery = false,
+                                outcomeReason = outcomeReason
                             )
-                            QuickCallStateRepository.updateDeepLearningStats(
-                                capturedCount = stats.capturedCount,
-                                trainedSteps = stats.trainedSteps,
-                                accuracyPct = stats.estimatedAccuracyPct,
-                                lastBoostPoints = stats.lastBoostPoints,
-                                lastCapturePath = stats.lastCapturePath
-                            )
+                            pushStats(stats, false)
                         }
                     }
                 )
@@ -3297,15 +3410,12 @@ class QuickCallAccessibilityService : AccessibilityService() {
                     fingerprint = fingerprint,
                     input = featureInput,
                     capturedBitmap = null,
-                    isTruePositiveLabel = true
+                    isTruePositiveLabel = category != "UNVERIFIED",
+                    category = category,
+                    saveToGallery = false,
+                    outcomeReason = outcomeReason
                 )
-                QuickCallStateRepository.updateDeepLearningStats(
-                    capturedCount = stats.capturedCount,
-                    trainedSteps = stats.trainedSteps,
-                    accuracyPct = stats.estimatedAccuracyPct,
-                    lastBoostPoints = stats.lastBoostPoints,
-                    lastCapturePath = stats.lastCapturePath
-                )
+                pushStats(stats, false)
             }
         }
     }

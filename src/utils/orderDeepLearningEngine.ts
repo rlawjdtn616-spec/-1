@@ -1,7 +1,11 @@
 /**
- * 퀵콜 매니저 온디바이스 긴급 오더 1장 자동 캡처 + 딥러닝(3계층 MLP 신경망) 신뢰 정확도 학습 엔진
- * (Android OrderDeepLearningEngine.kt와 동일한 16 -> 12 -> 8 -> 1 아키텍처 및 시각 특징 추출 구현)
+ * 퀵콜 매니저 온디바이스 퀵오더 자동 캡처 + 딥러닝(3계층 MLP 신경망) + 정교 분석 리포트 엔진 (v2.7.0)
+ * (Android OrderDeepLearningEngine.kt / AlertSampleLogger.kt와 동일한 16 -> 12 -> 8 -> 1 아키텍처,
+ *  5대 분류체계, 걸러진 알림 사유 사전, JSON/CSV 분석 리포트 내보내기 구현)
  */
+
+export type OrderClassCategory = 'URGENT' | 'CONFIRM' | 'MICRO' | 'UNVERIFIED';
+export type AnalyticsRecordCategory = OrderClassCategory | 'FILTERED';
 
 export interface VisualFeatureSummary {
   tealAcceptColorRatio: number;
@@ -32,27 +36,53 @@ export interface CapturedLearningSample {
   timestamp: string;
   timestampMs: number;
   fingerprint: string;
+  category: OrderClassCategory;
   quickTypeLabel: string;
   cargoLabel: string;
   priceWon: number | null;
+  priceSourceLabel: string;
   routeHint: string;
   imageDataUrl: string;
+  gallerySaved: boolean;
+  galleryFileName: string;
   features: number[];
-  label: number; // 1 = 유효 긴급 오더, 0 = 오탐
+  label: number; // 1 = 유효 오더, 0 = 오탐
   visualTealRatio: number;
   visualSharpness: number;
   predictedProb: number;
   similarity: number;
   boostPoints: number;
+  outcomeReason?: string;
+}
+
+export interface AnalyticsSampleRecord {
+  id: number;
+  time: string;
+  timestampMs?: number;
+  category: string; // URGENT | CHECK | SMALL_PRICE | UNVERIFIED | FILTERED
+  priceWon: number | null;
+  score: number;
+  grade: '인식' | '중간' | '낮음';
+  mode: string;
+  reason: string;
+  reasonKo?: string;
+  detail?: string;
+  source?: string;
+  summary?: string;
 }
 
 export interface DeepLearningSnapshot {
   capturedCount: number;
+  totalLifetimeCaptured: number;
+  gallerySavedCount: number;
   positiveCount: number;
+  negativeCount: number;
   trainedSteps: number;
   estimatedAccuracyPct: number;
   recentLoss: number;
   lastBoostPoints: number;
+  lastGalleryFileName: string | null;
+  categoryCounts: Record<OrderClassCategory, number>;
   samples: CapturedLearningSample[];
 }
 
@@ -65,13 +95,210 @@ export interface PredictionOutput {
   modelAccuracyPct: number;
 }
 
+export const CATEGORY_LABELS_KO: Record<string, { label: string; short: string; desc: string }> = {
+  URGENT: { label: '긴급 오더', short: '긴급', desc: '단가·유형·크기·수락 조건 충족' },
+  CONFIRM: { label: '확인 알림', short: '확인', desc: '검색어/키워드 조건 일치 알림' },
+  CHECK: { label: '확인 알림', short: '확인', desc: '검색어/키워드 조건 일치 알림' },
+  MICRO: { label: '소액 퀵', short: '소액', desc: '소액 기준금액 미만 퀵 오더' },
+  SMALL_PRICE: { label: '소액 퀵', short: '소액', desc: '소액 기준금액 미만 퀵 오더' },
+  UNVERIFIED: { label: '불확실(무음)', short: '불확실', desc: '낮은 신뢰도 · 무음 배너만 표시' },
+  FILTERED: { label: '걸러진 알림', short: '걸러짐', desc: '규칙·필터에 의해 알림/터치 차단' },
+};
+
+export const REASON_LABELS_KO: Record<string, string> = {
+  PASS: '정상 통과 · 모든 감지 조건 충족',
+  MID_CONF: '중간 신뢰도(60~84%) · 오탐 방지용 배너+진동만 출력',
+  LOW_CONF: '낮은 신뢰도(60% 미만) · 소리 차단 후 불확실(무음) 배너만 표시',
+  DUP_ORDER: '동일 오더 중복 감지(180초 억제) · 같은 오더 재울림 차단',
+  SCROLL_UNSTABLE: '화면 스크롤 이동 중 · 흔들림 안정화 대기',
+  FRAME_UNSTABLE: '연속 프레임 검증 미완료 · 오인식 방지 대기',
+  BURST_MODE: '폭주 요약 모드 · 다량 오더 수신으로 알림음 생략(진동/배너)',
+  SOUND_SKIPPED_BY_PRIORITY: '긴급 오디오 우선권(F4) · 긴급 경보음 재생 중 보조음 생략',
+  TRANSITION_GUARD: '화면 전환 직후(0.7초) · 잔상 오감지 보호 구간',
+  WARMUP_GUARD: '서비스 시작 직후(5초) · 초기 워밍업 보호 구간',
+  URGENT_FLOOD_GUARD: '긴급 폭주 방지 · 짧은 간격 재발령/상한 초과 차단',
+  CHECK_FLOOD_GUARD: '확인 폭주 방지 · 짧은 간격 확인알람 반복 차단',
+  SMALL_PRICE_FLOOD_GUARD: '소액 폭주 방지 · 짧은 간격 소액알람 반복 차단',
+  UNVERIFIED_FLOOD_GUARD: '불확실 폭주 방지 · 저신뢰 배너 연발 차단',
+  CATEGORY_COOLDOWN: '카테고리 쿨타임 적용 중 · 설정된 재알림 대기 시간',
+  URGENT_GUARD: '긴급 폭주/쿨타임 보호 · 무음 배너만 유지',
+  BLACKLIST_BLOCKED: '제외 키워드(블랙리스트) 감지 · 알림 및 자동터치 차단',
+  BELOW_MIN_PRICE: '기준단가 미달 · 설정 최소금액보다 낮아 긴급/터치 제외',
+  NON_QUICK_SERVICE: '비퀵 서비스(택시·대리 등) · 퀵 오더가 아니므로 제외',
+  ASSIGNED_SCREEN: '배정 완료/내 오더 화면 · 이미 수락된 오더 중복 알림 차단',
+  POPUP_BLOCKED: '안내 팝업 가림 감지 · 오터치 방지를 위해 차단',
+  NO_ACCEPT_BUTTON: '수락 버튼 없음(상세보기/정보카드) · 자동터치 대상 제외',
+  CATEGORY_DISABLED: '알람 스위치 꺼짐 · 사용자가 해당 카테고리 알림 비활성화',
+  APP_EXCLUDED: '대상 앱 제외 · 허용 목록에 없는 앱 화면이므로 무시',
+  SCREEN_OFF_SMALL_DISABLED: '화면 꺼짐 소액 차단 · 꺼진 화면에서 소액 알림 꺼짐 설정',
+  CONDITION_MISMATCH: '유형·크기 조건 불일치 · 선택된 퀵/물품 크기 외 오더',
+};
+
+export const OUTPUT_MODE_LABELS_KO: Record<string, string> = {
+  NORMAL: '정상 출력(배너+알림음)',
+  BANNER_VIBRATE: '배너+진동(음 생략)',
+  BANNER_AND_VIBRATE_ONLY: '배너+진동(음 생략)',
+  SILENT_UNCERTAIN: '불확실 무음 배너',
+  SILENT_UNCERTAIN_BANNER: '불확실 무음 배너',
+  COOLDOWN_OR_FLOOD_SILENT: '쿨타임·폭주 무음 유지',
+  SUPPRESSED: '차단·걸러짐(미출력)',
+  FILTERED_OUT: '차단·걸러짐(미출력)',
+};
+
+export function getReasonLabelKo(code: string, fallbackDetail?: string): string {
+  const mapped = REASON_LABELS_KO[code];
+  if (mapped) {
+    return fallbackDetail ? `${mapped} (${fallbackDetail})` : mapped;
+  }
+  return fallbackDetail || code || '기타 필터 기준';
+}
+
+export function getCategoryLabelKo(category: string): string {
+  return CATEGORY_LABELS_KO[category]?.label ?? category;
+}
+
+export function getOutputModeLabelKo(mode: string): string {
+  return OUTPUT_MODE_LABELS_KO[mode] ?? mode;
+}
+
+export function isFilteredRecord(record: Pick<AnalyticsSampleRecord, 'category' | 'mode' | 'reason'>): boolean {
+  if (record.category === 'FILTERED') return true;
+  if (record.mode === 'SUPPRESSED' || record.mode === 'FILTERED_OUT' || record.mode === 'COOLDOWN_OR_FLOOD_SILENT') {
+    return true;
+  }
+  return (
+    record.reason.includes('FLOOD_GUARD') ||
+    record.reason.includes('COOLDOWN') ||
+    record.reason.includes('BLOCKED') ||
+    record.reason === 'DUP_ORDER' ||
+    record.reason === 'NON_QUICK_SERVICE' ||
+    record.reason === 'BELOW_MIN_PRICE' ||
+    record.reason === 'ASSIGNED_SCREEN' ||
+    record.reason === 'APP_EXCLUDED' ||
+    record.reason === 'CATEGORY_DISABLED' ||
+    record.reason === 'CONDITION_MISMATCH' ||
+    record.reason === 'NO_ACCEPT_BUTTON' ||
+    record.reason === 'SCREEN_OFF_SMALL_DISABLED'
+  );
+}
+
+export interface ClassificationSummary {
+  totalEvaluated: number;
+  byCategory: Array<{
+    key: AnalyticsRecordCategory;
+    label: string;
+    short: string;
+    count: number;
+    ratioPct: number;
+    avgScore: number;
+    avgPriceWon: number | null;
+  }>;
+  filteredTotal: number;
+  filteredReasons: Array<{
+    reasonCode: string;
+    reasonKo: string;
+    count: number;
+    lastPriceWon: number | null;
+    lastTime: string;
+  }>;
+}
+
+export function computeClassificationSummary(
+  records: AnalyticsSampleRecord[],
+  dlSnapshot?: DeepLearningSnapshot
+): ClassificationSummary {
+  const buckets: Record<AnalyticsRecordCategory, AnalyticsSampleRecord[]> = {
+    URGENT: [],
+    CONFIRM: [],
+    MICRO: [],
+    UNVERIFIED: [],
+    FILTERED: [],
+  };
+
+  const reasonMap = new Map<
+    string,
+    { count: number; lastPriceWon: number | null; lastTime: string; detail?: string }
+  >();
+
+  for (const r of records) {
+    if (isFilteredRecord(r)) {
+      buckets.FILTERED.push(r);
+      const prev = reasonMap.get(r.reason);
+      if (prev) {
+        prev.count += 1;
+      } else {
+        reasonMap.set(r.reason, {
+          count: 1,
+          lastPriceWon: r.priceWon,
+          lastTime: r.time,
+          detail: r.detail,
+        });
+      }
+      continue;
+    }
+    if (r.category === 'URGENT') buckets.URGENT.push(r);
+    else if (r.category === 'CONFIRM' || r.category === 'CHECK') buckets.CONFIRM.push(r);
+    else if (r.category === 'MICRO' || r.category === 'SMALL_PRICE') buckets.MICRO.push(r);
+    else if (r.category === 'UNVERIFIED') buckets.UNVERIFIED.push(r);
+    else buckets.FILTERED.push(r);
+  }
+
+  const totalEvaluated = records.length;
+  const keys: AnalyticsRecordCategory[] = ['URGENT', 'CONFIRM', 'MICRO', 'UNVERIFIED', 'FILTERED'];
+  const byCategory = keys.map((key) => {
+    const items = buckets[key];
+    const count =
+      items.length > 0
+        ? items.length
+        : key !== 'FILTERED' && dlSnapshot
+          ? dlSnapshot.categoryCounts[key] ?? 0
+          : 0;
+    const denom = Math.max(1, totalEvaluated > 0 ? totalEvaluated : dlSnapshot?.totalLifetimeCaptured ?? 1);
+    const avgScore =
+      items.length > 0
+        ? Math.round(items.reduce((acc, it) => acc + it.score, 0) / items.length)
+        : 0;
+    const priced = items.filter((it) => it.priceWon !== null && it.priceWon > 0);
+    const avgPriceWon =
+      priced.length > 0
+        ? Math.round(priced.reduce((acc, it) => acc + (it.priceWon ?? 0), 0) / priced.length)
+        : null;
+    return {
+      key,
+      label: CATEGORY_LABELS_KO[key].label,
+      short: CATEGORY_LABELS_KO[key].short,
+      count,
+      ratioPct: totalEvaluated > 0 ? Math.round((items.length / denom) * 100) : 0,
+      avgScore,
+      avgPriceWon,
+    };
+  });
+
+  const filteredReasons = Array.from(reasonMap.entries())
+    .map(([reasonCode, info]) => ({
+      reasonCode,
+      reasonKo: getReasonLabelKo(reasonCode, info.detail),
+      count: info.count,
+      lastPriceWon: info.lastPriceWon,
+      lastTime: info.lastTime,
+    }))
+    .sort((a, b) => b.count - a.count);
+
+  return {
+    totalEvaluated,
+    byCategory,
+    filteredTotal: buckets.FILTERED.length,
+    filteredReasons,
+  };
+}
+
 const FEATURE_DIM = 16;
 const HIDDEN1_DIM = 12;
 const HIDDEN2_DIM = 8;
 const LEARNING_RATE = 0.085;
 const L2_DECAY = 0.0005;
-const MAX_WEB_SAMPLES = 24;
-const STORAGE_KEY = 'quickcall_dl_engine_v1';
+const MAX_WEB_SAMPLES = 36;
+const STORAGE_KEY = 'quickcall_dl_engine_v2';
 
 interface PersistedModel {
   w1: number[][];
@@ -83,12 +310,20 @@ interface PersistedModel {
   trainedSteps: number;
   recentLoss: number;
   lastBoostPoints: number;
+  totalLifetimeCaptured: number;
+  gallerySavedCount: number;
+  lastGalleryFileName: string | null;
+  categoryCounts: Record<OrderClassCategory, number>;
   samples: CapturedLearningSample[];
 }
 
 function sigmoid(z: number): number {
   const c = Math.max(-30, Math.min(30, z));
   return 1 / (1 + Math.exp(-c));
+}
+
+function emptyCategoryCounts(): Record<OrderClassCategory, number> {
+  return { URGENT: 0, CONFIRM: 0, MICRO: 0, UNVERIFIED: 0 };
 }
 
 function createInitialModel(): PersistedModel {
@@ -132,6 +367,10 @@ function createInitialModel(): PersistedModel {
     trainedSteps: 0,
     recentLoss: 0.22,
     lastBoostPoints: 0,
+    totalLifetimeCaptured: 0,
+    gallerySavedCount: 0,
+    lastGalleryFileName: null,
+    categoryCounts: emptyCategoryCounts(),
     samples: [],
   };
 }
@@ -146,11 +385,34 @@ class WebOrderDeepLearningEngine {
   private loadFromStorage(): PersistedModel {
     try {
       if (typeof window === 'undefined') return createInitialModel();
-      const raw = window.localStorage.getItem(STORAGE_KEY);
+      const raw =
+        window.localStorage.getItem(STORAGE_KEY) ||
+        window.localStorage.getItem('quickcall_dl_engine_v1');
       if (!raw) return createInitialModel();
-      const parsed = JSON.parse(raw) as PersistedModel;
+      const parsed = JSON.parse(raw) as Partial<PersistedModel>;
       if (!parsed.w1 || parsed.w1.length !== HIDDEN1_DIM) return createInitialModel();
-      return parsed;
+      const base = createInitialModel();
+      const samples = Array.isArray(parsed.samples)
+        ? parsed.samples.map((s) => ({
+            ...s,
+            category: (s.category as OrderClassCategory) || 'URGENT',
+            priceSourceLabel: s.priceSourceLabel || '수락버튼 단가',
+            gallerySaved: Boolean(s.gallerySaved),
+            galleryFileName: s.galleryFileName || '',
+          }))
+        : [];
+      return {
+        ...base,
+        ...parsed,
+        totalLifetimeCaptured: parsed.totalLifetimeCaptured ?? samples.length,
+        gallerySavedCount: parsed.gallerySavedCount ?? samples.filter((s) => s.gallerySaved).length,
+        lastGalleryFileName: parsed.lastGalleryFileName ?? null,
+        categoryCounts: {
+          ...emptyCategoryCounts(),
+          ...(parsed.categoryCounts || {}),
+        },
+        samples,
+      };
     } catch {
       return createInitialModel();
     }
@@ -161,36 +423,34 @@ class WebOrderDeepLearningEngine {
       if (typeof window === 'undefined') return;
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(this.model));
     } catch {
-      // storage quota exceeded — trim oldest samples and retry
       try {
-        this.model.samples = this.model.samples.slice(-8);
+        this.model.samples = this.model.samples.slice(-10);
         window.localStorage.setItem(STORAGE_KEY, JSON.stringify(this.model));
       } catch {
-        // ignore
+        // ignore quota errors
       }
     }
   }
 
-  /**
-   * 실제 HTML5 Canvas로 긴급 오더 카드 1장을 즉시 캡처(PNG)하고 픽셀에서 시각 특징을 추출한다.
-   */
   public captureOrderCardSnapshot(params: {
+    category?: OrderClassCategory;
     priceWon: number | null;
     quickTypeLabel: string;
     cargoLabel: string;
     routeHint: string;
     hasAcceptButton: boolean;
-    badgeTone?: 'express' | 'halfday' | 'biz' | 'normal';
+    gallerySaved?: boolean;
     timestamp: string;
   }): { imageDataUrl: string; visual: VisualFeatureSummary } {
+    const category = params.category ?? 'URGENT';
     if (typeof document === 'undefined') {
       return {
         imageDataUrl: '',
         visual: {
           tealAcceptColorRatio: params.hasAcceptButton ? 0.68 : 0.08,
           cardWhiteLuminanceRatio: 0.62,
-          badgeRedAmberRatio: params.badgeTone === 'express' ? 0.42 : 0.08,
-          badgeBlueCyanRatio: params.badgeTone === 'halfday' ? 0.45 : 0.24,
+          badgeRedAmberRatio: 0.14,
+          badgeBlueCyanRatio: 0.24,
           edgeSharpness: 0.84,
           capturedBitmapAvailable: true,
         },
@@ -217,15 +477,12 @@ class WebOrderDeepLearningEngine {
       };
     }
 
-    // 배경 (카카오 T 픽커 다크 프레임 + 흰 오더카드)
     ctx.fillStyle = '#181C24';
     ctx.fillRect(0, 0, w, h);
 
-    // 카드 본체
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(10, 12, w - 20, h - 24);
 
-    // 좌측 X 닫기 구분선
     ctx.strokeStyle = '#E5E7EB';
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -242,23 +499,20 @@ class WebOrderDeepLearningEngine {
     ctx.lineTo(20, 80);
     ctx.stroke();
 
-    // 출발/도착 경로 텍스트
     ctx.fillStyle = '#111827';
     ctx.font = 'bold 16px "Noto Sans KR", sans-serif';
     const routeLines = (params.routeHint || '순천 조례동 → 광양 마동').slice(0, 22);
     ctx.fillText(routeLines, 50, 44);
     ctx.fillStyle = '#4B5563';
-    ctx.font = '600 13px "Noto Sans KR", sans-serif';
-    ctx.fillText(`긴급 캡처 · ${params.timestamp}`, 50, 69);
+    ctx.font = '600 12px "Noto Sans KR", sans-serif';
+    ctx.fillText(`${getCategoryLabelKo(category)} 캡처 · ${params.timestamp}`, 50, 69);
 
-    // 퀵 배지 (청록)
     ctx.fillStyle = '#E6F7F5';
     ctx.fillRect(50, 88, 34, 28);
     ctx.fillStyle = '#0D9488';
     ctx.font = 'bold 17px "Noto Sans KR", sans-serif';
     ctx.fillText('퀵', 58, 108);
 
-    // 세부 유형 배지
     const isExpress = params.quickTypeLabel.includes('급송');
     const isHalf = params.quickTypeLabel.includes('반나절');
     let nextX = 90;
@@ -278,12 +532,10 @@ class WebOrderDeepLearningEngine {
       nextX += 64;
     }
 
-    // 물품 크기
     ctx.fillStyle = '#111827';
     ctx.font = 'bold 18px "Noto Sans KR", sans-serif';
     ctx.fillText(params.cargoLabel || '소형', nextX + 2, 108);
 
-    // 우측 청록 수락 버튼
     if (params.hasAcceptButton) {
       ctx.fillStyle = '#149B8E';
       ctx.fillRect(242, 20, 100, 112);
@@ -295,14 +547,28 @@ class WebOrderDeepLearningEngine {
       ctx.fillText('수락', 270, 98);
     }
 
-    // 좌측 상단 온디바이스 캡처 태그
-    ctx.fillStyle = 'rgba(255, 59, 78, 0.92)';
-    ctx.fillRect(10, 12, 86, 16);
+    const tagColor =
+      category === 'URGENT'
+        ? 'rgba(225, 29, 72, 0.94)'
+        : category === 'CONFIRM'
+          ? 'rgba(14, 116, 144, 0.94)'
+          : category === 'MICRO'
+            ? 'rgba(5, 150, 105, 0.94)'
+            : 'rgba(217, 119, 6, 0.94)';
+    ctx.fillStyle = tagColor;
+    ctx.fillRect(10, 12, 108, 16);
     ctx.fillStyle = '#FFFFFF';
     ctx.font = 'bold 9.5px monospace';
-    ctx.fillText('DL SNAPSHOT', 16, 23);
+    ctx.fillText(`DL · ${category}`, 15, 23);
 
-    // 픽셀 기반 시각 특징 실측
+    if (params.gallerySaved) {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      ctx.fillRect(w - 118, h - 26, 108, 14);
+      ctx.fillStyle = '#38BDF8';
+      ctx.font = 'bold 8.5px monospace';
+      ctx.fillText('GALLERY SAVED', w - 110, h - 16);
+    }
+
     const imgData = ctx.getImageData(0, 0, w, h).data;
     const sampleStep = 4;
     let tealCount = 0;
@@ -322,18 +588,11 @@ class WebOrderDeepLearningEngine {
         const luma = (r * 299 + g * 587 + b * 114) / 1000;
         total++;
 
-        if (g >= 110 && g <= 220 && b >= 100 && b <= 205 && g - r >= 24 && b - r >= 14) {
-          tealCount++;
-        }
-        if (luma >= 205 && Math.abs(r - g) < 22 && Math.abs(g - b) < 22) {
-          lightCount++;
-        }
-        if (r >= 185 && g <= 120 && b <= 110 && r - g >= 65) {
-          redAmberCount++;
-        }
-        if (b >= 175 && r <= 125 && b - r >= 50) {
-          blueCyanCount++;
-        }
+        if (g >= 110 && g <= 220 && b >= 100 && b <= 205 && g - r >= 24 && b - r >= 14) tealCount++;
+        if (luma >= 205 && Math.abs(r - g) < 22 && Math.abs(g - b) < 22) lightCount++;
+        if (r >= 185 && g <= 120 && b <= 110 && r - g >= 65) redAmberCount++;
+        if (b >= 175 && r <= 125 && b - r >= 50) blueCyanCount++;
+
         if (x + sampleStep < w && y + sampleStep < h) {
           const idxR = (y * w + (x + sampleStep)) * 4;
           const idxD = ((y + sampleStep) * w + x) * 4;
@@ -421,9 +680,7 @@ class WebOrderDeepLearningEngine {
     const h1 = new Array<number>(HIDDEN1_DIM);
     for (let i = 0; i < HIDDEN1_DIM; i++) {
       let sum = this.model.b1[i];
-      for (let j = 0; j < FEATURE_DIM; j++) {
-        sum += this.model.w1[i][j] * x[j];
-      }
+      for (let j = 0; j < FEATURE_DIM; j++) sum += this.model.w1[i][j] * x[j];
       h1Pre[i] = sum;
       h1[i] = sum > 0 ? sum : 0.05 * sum;
     }
@@ -432,17 +689,13 @@ class WebOrderDeepLearningEngine {
     const h2 = new Array<number>(HIDDEN2_DIM);
     for (let i = 0; i < HIDDEN2_DIM; i++) {
       let sum = this.model.b2[i];
-      for (let j = 0; j < HIDDEN1_DIM; j++) {
-        sum += this.model.w2[i][j] * h1[j];
-      }
+      for (let j = 0; j < HIDDEN1_DIM; j++) sum += this.model.w2[i][j] * h1[j];
       h2Pre[i] = sum;
       h2[i] = sum > 0 ? sum : 0.05 * sum;
     }
 
     let logit = this.model.b3;
-    for (let i = 0; i < HIDDEN2_DIM; i++) {
-      logit += this.model.w3[i] * h2[i];
-    }
+    for (let i = 0; i < HIDDEN2_DIM; i++) logit += this.model.w3[i] * h2[i];
     const output = sigmoid(logit);
     return { h1Pre, h1, h2Pre, h2, logit, output };
   }
@@ -478,7 +731,6 @@ class WebOrderDeepLearningEngine {
       }
       this.model.b1[i] -= LEARNING_RATE * d1;
     }
-
     return loss;
   }
 
@@ -537,22 +789,35 @@ class WebOrderDeepLearningEngine {
 
   public captureAndLearnUrgentOrder(params: {
     fingerprint: string;
+    category?: OrderClassCategory;
     input: OrderFeatureInput;
     routeHint: string;
     timestamp: string;
+    saveToGallery?: boolean;
+    outcomeReason?: string;
   }): { snapshot: DeepLearningSnapshot; sample: CapturedLearningSample; prediction: PredictionOutput } {
+    const category: OrderClassCategory = params.category ?? 'URGENT';
+    const gallerySaved = params.saveToGallery !== false;
+    const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+    const priceTag = params.input.priceWon ? `${params.input.priceWon}` : '0';
+    const galleryFileName = gallerySaved
+      ? `Pictures/QuickCall_Orders/quickcall_${category}_${stamp}_${priceTag}.png`
+      : '';
+
     const { imageDataUrl, visual } = this.captureOrderCardSnapshot({
+      category,
       priceWon: params.input.priceWon,
       quickTypeLabel: params.input.quickTypeLabel,
       cargoLabel: params.input.cargoLabel,
       routeHint: params.routeHint,
       hasAcceptButton: params.input.buttonVerified,
+      gallerySaved,
       timestamp: params.timestamp,
     });
 
     const enriched: OrderFeatureInput = { ...params.input, visual };
     const x = this.buildFeatureVector(enriched);
-    const label = 1;
+    const label = category === 'UNVERIFIED' ? 0 : 1;
 
     let lossSum = 0;
     let lossCount = 0;
@@ -586,11 +851,15 @@ class WebOrderDeepLearningEngine {
       timestamp: params.timestamp,
       timestampMs: Date.now(),
       fingerprint: params.fingerprint,
+      category,
       quickTypeLabel: enriched.quickTypeLabel,
       cargoLabel: enriched.cargoLabel,
       priceWon: enriched.priceWon,
+      priceSourceLabel: enriched.priceSourceLabel || '수락버튼 단가',
       routeHint: params.routeHint,
       imageDataUrl,
+      gallerySaved,
+      galleryFileName,
       features: x,
       label,
       visualTealRatio: visual.tealAcceptColorRatio,
@@ -598,6 +867,7 @@ class WebOrderDeepLearningEngine {
       predictedProb: afterProb,
       similarity,
       boostPoints,
+      outcomeReason: params.outcomeReason || (category === 'URGENT' ? '긴급 조건 충족' : CATEGORY_LABELS_KO[category].desc),
     };
 
     const existIdx = this.model.samples.findIndex((s) => s.fingerprint === params.fingerprint);
@@ -605,6 +875,12 @@ class WebOrderDeepLearningEngine {
       this.model.samples[existIdx] = sample;
     } else {
       this.model.samples = [...this.model.samples, sample].slice(-MAX_WEB_SAMPLES);
+      this.model.totalLifetimeCaptured += 1;
+      if (gallerySaved) {
+        this.model.gallerySavedCount += 1;
+        this.model.lastGalleryFileName = galleryFileName;
+      }
+      this.model.categoryCounts[category] = (this.model.categoryCounts[category] ?? 0) + 1;
     }
     this.saveToStorage();
 
@@ -618,9 +894,7 @@ class WebOrderDeepLearningEngine {
       const target = isTruePositive ? 1 : 0;
       const item = this.model.samples[idx];
       let lossSum = 0;
-      for (let k = 0; k < 6; k++) {
-        lossSum += this.trainOneStep(item.features, target);
-      }
+      for (let k = 0; k < 6; k++) lossSum += this.trainOneStep(item.features, target);
       this.model.trainedSteps += 1;
       this.model.recentLoss = this.model.recentLoss * 0.6 + (lossSum / 6) * 0.4;
       const newProb = this.forward(item.features).output;
@@ -639,14 +913,163 @@ class WebOrderDeepLearningEngine {
   public getSnapshot(): DeepLearningSnapshot {
     return {
       capturedCount: this.model.samples.length,
+      totalLifetimeCaptured: this.model.totalLifetimeCaptured,
+      gallerySavedCount: this.model.gallerySavedCount,
       positiveCount: this.model.samples.filter((s) => s.label >= 0.5).length,
+      negativeCount: this.model.samples.filter((s) => s.label < 0.5).length,
       trainedSteps: this.model.trainedSteps,
       estimatedAccuracyPct: this.computeAccuracyPct(),
       recentLoss: this.model.recentLoss,
       lastBoostPoints: this.model.lastBoostPoints,
+      lastGalleryFileName: this.model.lastGalleryFileName,
+      categoryCounts: { ...this.model.categoryCounts },
       samples: [...this.model.samples].reverse(),
     };
   }
+
+  public buildAnalyticsReportJson(samples: AnalyticsSampleRecord[], appVersion: string): string {
+    const snap = this.getSnapshot();
+    const summary = computeClassificationSummary(samples, snap);
+    const avgTeal =
+      snap.samples.length > 0
+        ? Math.round((snap.samples.reduce((a, s) => a + s.visualTealRatio, 0) / snap.samples.length) * 100)
+        : 0;
+    const avgSharp =
+      snap.samples.length > 0
+        ? Math.round((snap.samples.reduce((a, s) => a + s.visualSharpness, 0) / snap.samples.length) * 100)
+        : 0;
+
+    const report = {
+      schemaVersion: '2.7.0',
+      appVersion,
+      generatedAt: new Date().toISOString(),
+      environment: 'WEB_SIMULATOR_ON_DEVICE',
+      privacy: '외부 서버 전송 0% · 기기 로컬 브라우저 저장소 전용',
+      model: {
+        architecture: 'MLP 16 -> 12 -> 8 -> 1 (LeakyReLU + BCE + L2 + Experience Replay)',
+        estimatedAccuracyPct: snap.estimatedAccuracyPct,
+        recentLoss: Number(snap.recentLoss.toFixed(4)),
+        trainedSteps: snap.trainedSteps,
+        lastBoostPoints: snap.lastBoostPoints,
+        totalLifetimeCaptured: snap.totalLifetimeCaptured,
+        storedCaptureCount: snap.capturedCount,
+        gallerySavedCount: snap.gallerySavedCount,
+        lastGalleryFileName: snap.lastGalleryFileName,
+        positiveCount: snap.positiveCount,
+        negativeCount: snap.negativeCount,
+        avgTealAcceptButtonPct: avgTeal,
+        avgImageSharpnessPct: avgSharp,
+      },
+      classificationSummary: summary,
+      thresholdProposal: {
+        sampleCount: samples.length,
+        minRequired: 50,
+        ready: samples.length >= 50,
+        note: '50건 이상 누적 시 임계치 조정 제안만 산출하며 자동 적용하지 않습니다.',
+      },
+      capturedLearningSamples: snap.samples.map((s) => ({
+        id: s.id,
+        timestamp: s.timestamp,
+        category: s.category,
+        categoryKo: getCategoryLabelKo(s.category),
+        quickTypeLabel: s.quickTypeLabel,
+        cargoLabel: s.cargoLabel,
+        priceWon: s.priceWon,
+        priceSourceLabel: s.priceSourceLabel,
+        routeHint: s.routeHint,
+        gallerySaved: s.gallerySaved,
+        galleryFileName: s.galleryFileName,
+        labelKo: s.label >= 0.5 ? '정확함(양성)' : '오탐(음성)',
+        predictedProbPct: Math.round(s.predictedProb * 100),
+        similarityPct: Math.round(s.similarity * 100),
+        boostPoints: s.boostPoints,
+        visualTealPct: Math.round(s.visualTealRatio * 100),
+        visualSharpnessPct: Math.round(s.visualSharpness * 100),
+        outcomeReason: s.outcomeReason || '',
+      })),
+      evaluatedAndFilteredLogs: samples.map((r) => ({
+        id: r.id,
+        time: r.time,
+        category: r.category,
+        categoryKo: getCategoryLabelKo(r.category),
+        isFiltered: isFilteredRecord(r),
+        priceWon: r.priceWon,
+        confidenceScore: r.score,
+        confidenceGrade: r.grade,
+        outputMode: r.mode,
+        outputModeKo: getOutputModeLabelKo(r.mode),
+        reasonCode: r.reason,
+        reasonKo: r.reasonKo || getReasonLabelKo(r.reason, r.detail),
+        summary: r.summary || '',
+        source: r.source || 'SIMULATOR',
+      })),
+    };
+    return JSON.stringify(report, null, 2);
+  }
+
+  public buildAnalyticsReportCsv(samples: AnalyticsSampleRecord[]): string {
+    const esc = (v: string | number | null | undefined) => {
+      const s = v === null || v === undefined ? '' : String(v);
+      return `"${s.replace(/"/g, '""')}"`;
+    };
+    const rows: string[] = [
+      ['기록구분', '시각', '분류', '걸러짐여부', '단가(원)', '신뢰도(%)', '등급', '출력모드', '사유코드', '직관적사유(한글)', '상세/요약', '출처'].map(esc).join(','),
+    ];
+    for (const r of samples) {
+      rows.push(
+        [
+          '판정로그',
+          r.time,
+          getCategoryLabelKo(r.category),
+          isFilteredRecord(r) ? '걸러짐' : '통과',
+          r.priceWon ?? '',
+          r.score,
+          r.grade,
+          getOutputModeLabelKo(r.mode),
+          r.reason,
+          r.reasonKo || getReasonLabelKo(r.reason, r.detail),
+          r.summary || r.detail || '',
+          r.source || 'SIMULATOR',
+        ]
+          .map(esc)
+          .join(',')
+      );
+    }
+    const snap = this.getSnapshot();
+    for (const s of snap.samples) {
+      rows.push(
+        [
+          'DL캡처',
+          s.timestamp,
+          getCategoryLabelKo(s.category),
+          s.label >= 0.5 ? '양성학습' : '오탐보정',
+          s.priceWon ?? '',
+          Math.round(s.predictedProb * 100),
+          s.label >= 0.5 ? '정확함' : '오탐',
+          s.gallerySaved ? '갤러리저장' : '내부저장',
+          `BOOST_${s.boostPoints >= 0 ? '+' : ''}${s.boostPoints}p`,
+          s.outcomeReason || '',
+          `${s.quickTypeLabel} ${s.cargoLabel} · ${s.galleryFileName}`,
+          'ON_DEVICE_DL',
+        ]
+          .map(esc)
+          .join(',')
+      );
+    }
+    return `\uFEFF${rows.join('\n')}`;
+  }
+}
+
+export function triggerTextDownload(content: string, filename: string, mimeType: string): void {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
 }
 
 export const webDeepLearningEngine = new WebOrderDeepLearningEngine();

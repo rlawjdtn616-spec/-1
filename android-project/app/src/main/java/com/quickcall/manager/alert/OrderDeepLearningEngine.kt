@@ -1,9 +1,14 @@
 package com.quickcall.manager.alert
 
+import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.media.MediaScannerConnection
+import android.net.Uri
+import android.os.Build
 import android.os.Environment
+import android.provider.MediaStore
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -21,13 +26,14 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /**
- * 퀵콜 매니저 온디바이스 긴급 오더 자동 캡처 & 딥러닝(MLP 신경망) 신뢰 정확도 학습 엔진 (v1.7.0)
+ * 퀵콜 매니저 온디바이스 퀵오더 자동 캡처 · 휴대폰 갤러리 저장(MediaStore) · 딥러닝 분석 리포트 엔진 (v2.7.0)
  *
  * - 외부 서버 통신 0%: 모든 캡처 이미지 저장, 시각 특징 추출, 3계층 신경망(16 → 12 → 8 → 1)
  *   순전파/역전파 학습, 경험 리플레이(Experience Replay)가 스마트폰 내부에서만 수행된다.
- * - 긴급 퀵 오더가 감지될 때마다 화면을 1장 캡처해 전용 폴더에 저장하고,
- *   시각 특징(청록 수락 버튼 색채 밀도·배지 색채·카드 밝기·선명도) + 구조 특징(단가·출처·유형·버튼·안정도)
- *   16차원 벡터를 추출해 즉시 온라인 학습을 수행하여 누적할수록 오더 신뢰 정확도를 높인다.
+ * - 실제 휴대폰 갤러리 연동: saveToGallery=true 시 Android 10+(API 29+) MediaStore를 통해
+ *   권한 팝업 없이 `Pictures/QuickCall_Orders` 앨범에 JPEG 원본을 자동 저장하고,
+ *   Android 9 이하는 공개 Pictures 폴더 + MediaScannerConnection으로 갤러리에 즉시 노출한다.
+ * - 정교한 분석 파일(JSON / 엑셀 호환 UTF-8 BOM CSV)을 Downloads 폴더에 직접 저장한다.
  */
 object OrderDeepLearningEngine {
 
@@ -41,6 +47,7 @@ object OrderDeepLearningEngine {
     private const val WEIGHTS_FILE_NAME = "dl_urgent_weights_v1.json"
     private const val DATASET_FILE_NAME = "dl_urgent_dataset_v1.json"
     private const val CAPTURE_DIR_NAME = "QuickCallUrgentCaptures"
+    const val GALLERY_ALBUM_NAME = "QuickCall_Orders"
 
     data class VisualFeatureSummary(
         val tealAcceptColorRatio: Float = 0.22f,
@@ -75,10 +82,14 @@ object OrderDeepLearningEngine {
         val priceWon: Int?,
         val imagePath: String?,
         val features: DoubleArray,
-        val label: Double, // 1.0 = 유효 긴급 오더, 0.0 = 오탐/기각
+        val label: Double, // 1.0 = 유효 오더, 0.0 = 오탐/불확실
         val visualTealRatio: Float,
         val visualSharpness: Float,
-        val predictedProb: Double
+        val predictedProb: Double,
+        val category: String = "URGENT",
+        val priceSourceLabel: String = "수락버튼 단가",
+        val galleryPath: String? = null,
+        val outcomeReason: String = ""
     )
 
     data class PredictionResult(
@@ -92,12 +103,17 @@ object OrderDeepLearningEngine {
 
     data class EngineStats(
         val capturedCount: Int = 0,
+        val totalLifetimeCaptured: Int = 0,
+        val gallerySavedCount: Int = 0,
         val positiveCount: Int = 0,
+        val negativeCount: Int = 0,
         val trainedSteps: Int = 0,
         val estimatedAccuracyPct: Int = 82,
         val recentLoss: Double = 0.24,
         val lastBoostPoints: Int = 0,
-        val lastCapturePath: String? = null
+        val lastCapturePath: String? = null,
+        val lastGalleryPath: String? = null,
+        val categoryCounts: Map<String, Int> = emptyMap()
     )
 
     // 16 -> 12 -> 8 -> 1 MLP 가중치
@@ -113,7 +129,16 @@ object OrderDeepLearningEngine {
     private var trainedSteps = 0
     private var recentLoss = 0.22
     private var lastBoostPoints = 0
+    private var totalLifetimeCaptured = 0
+    private var gallerySavedCount = 0
     private var lastCapturePath: String? = null
+    private var lastGalleryPath: String? = null
+    private val categoryCounts = LinkedHashMap<String, Int>().apply {
+        put("URGENT", 0)
+        put("CONFIRM", 0)
+        put("MICRO", 0)
+        put("UNVERIFIED", 0)
+    }
     private val samples = ArrayList<CaptureSampleRecord>()
 
     init {
@@ -121,7 +146,6 @@ object OrderDeepLearningEngine {
     }
 
     private fun initDeterministicWeightsLocked() {
-        // 도메인 사전 지식을 반영한 안정적 초기 가중치 (초기부터 신뢰도 추론이 자연스럽게 동작)
         val domainPrior = doubleArrayOf(
             0.65, 0.45, 0.60, 0.70, 0.35, 0.45, 0.75, 0.30,
             0.80, 0.45, 0.55, 0.35, 0.30, 0.30, 0.50, 0.55
@@ -146,9 +170,6 @@ object OrderDeepLearningEngine {
         b3 = -1.15
     }
 
-    /**
-     * 앱 시작 또는 서비스 연결 시 저장된 가중치와 학습 데이터셋을 기기 내부에서 복원한다.
-     */
     fun ensureLoaded(context: Context) {
         synchronized(lock) {
             if (initialized) return
@@ -156,15 +177,14 @@ object OrderDeepLearningEngine {
             try {
                 loadWeightsLocked(File(context.filesDir, WEIGHTS_FILE_NAME))
                 loadDatasetLocked(File(context.filesDir, DATASET_FILE_NAME))
+                if (totalLifetimeCaptured < samples.size) {
+                    totalLifetimeCaptured = samples.size
+                }
             } catch (_: Exception) {
-                // 손상 시 초기 가중치 유지
             }
         }
     }
 
-    /**
-     * 캡처된 화면 Bitmap에서 청록 수락 버튼 비율·카드 밝기·배지 색채·선명도 시각 특징을 고속 추출한다.
-     */
     fun extractVisualFeatures(bitmap: Bitmap?): VisualFeatureSummary {
         if (bitmap == null || bitmap.isRecycled || bitmap.width < 16 || bitmap.height < 16) {
             return VisualFeatureSummary(capturedBitmapAvailable = false)
@@ -196,19 +216,15 @@ object OrderDeepLearningEngine {
                 val y = (r * 299 + g * 587 + b * 114) / 1000
                 luma[idx] = y
 
-                // 카카오 T 픽커 수락 버튼 청록(#16A394 ~ #1FB5A3) 계열 픽셀 검출
                 if (g >= 110 && g <= 220 && b >= 100 && b <= 205 && (g - r) >= 24 && (b - r) >= 14) {
                     tealCount++
                 }
-                // 흰색/밝은 오더카드 배경 픽셀 검출
                 if (y >= 205 && abs(r - g) < 22 && abs(g - b) < 22) {
                     lightCardCount++
                 }
-                // 급송/긴급 빨강·주황 배지 픽셀
                 if (r >= 185 && g <= 120 && b <= 110 && (r - g) >= 65) {
                     redAmberCount++
                 }
-                // 반나절/제휴 파랑·시안 배지 픽셀
                 if (b >= 175 && r <= 125 && (b - r) >= 50) {
                     blueCyanCount++
                 }
@@ -241,9 +257,6 @@ object OrderDeepLearningEngine {
         }
     }
 
-    /**
-     * 16차원 멀티모달 특징 벡터 생성
-     */
     fun buildFeatureVector(input: OrderFeatureInput): DoubleArray {
         val price = (input.priceWon ?: 0).coerceAtLeast(0)
         val hasValidPrice = if (price >= 100) 1.0 else 0.0
@@ -275,30 +288,26 @@ object OrderDeepLearningEngine {
         val stabilityScore = (input.consecutiveFrames.coerceIn(0, 4) / 4.0)
         val sourceCrossCheck = if (input.isOcrSource && input.visual.capturedBitmapAvailable) 0.95 else 0.72
 
-        val raw = doubleArrayOf(
-            hasValidPrice,                                  // 0: 유효 단가 여부
-            normalizedPriceLog,                             // 1: 로그 정규화 단가
-            priceSourceStrength,                            // 2: 단가 출처 강도
-            if (input.hasLiteralQuickBadge) 1.0 else 0.2,   // 3: '퀵' 배지 직접 확인
-            quickTypeStrength,                              // 4: 퀵 세부 유형 강도
-            cargoPresent,                                   // 5: 물품 크기 확인
-            buttonScore,                                    // 6: 수락 버튼 실좌표 검증
-            singleScreenScore,                              // 7: 단일 카드 여부
-            cleanRowScore,                                  // 8: 행 혼입 없음
-            stabilityScore,                                 // 9: 연속 프레임 안정도
-            input.visual.tealAcceptColorRatio.toDouble(),   // 10: 캡처 청록 수락버튼 색채 밀도
-            input.visual.cardWhiteLuminanceRatio.toDouble(),// 11: 캡처 카드 밝기 대비
-            input.visual.badgeRedAmberRatio.toDouble(),     // 12: 캡처 급송/긴급 배지 색채
-            input.visual.badgeBlueCyanRatio.toDouble(),     // 13: 캡처 반나절/퀵 배지 색채
-            input.visual.edgeSharpness.toDouble(),          // 14: 캡처 선명도
-            sourceCrossCheck                                // 15: 접근성+OCR 교차 신뢰도
+        return doubleArrayOf(
+            hasValidPrice,
+            normalizedPriceLog,
+            priceSourceStrength,
+            if (input.hasLiteralQuickBadge) 1.0 else 0.2,
+            quickTypeStrength,
+            cargoPresent,
+            buttonScore,
+            singleScreenScore,
+            cleanRowScore,
+            stabilityScore,
+            input.visual.tealAcceptColorRatio.toDouble(),
+            input.visual.cardWhiteLuminanceRatio.toDouble(),
+            input.visual.badgeRedAmberRatio.toDouble(),
+            input.visual.badgeBlueCyanRatio.toDouble(),
+            input.visual.edgeSharpness.toDouble(),
+            sourceCrossCheck
         )
-        return raw
     }
 
-    /**
-     * 현재 학습된 온디바이스 신경망으로 오더 신뢰도 보정값과 최종 점수를 추론한다.
-     */
     fun predictAndCalibrate(
         baseConfidenceScore: Int,
         input: OrderFeatureInput
@@ -309,11 +318,9 @@ object OrderDeepLearningEngine {
             val similarity = computePositiveCentroidSimilarityLocked(x)
             val sampleCount = samples.size
 
-            // 학습 표본이 쌓일수록 신경망 가중치 반영 비중(0.25 -> 1.0)을 점진적으로 상향
             val maturity = min(1.0, 0.20 + sampleCount * 0.06)
             val combinedNeural = (prob * 0.72 + similarity * 0.28).coerceIn(0.0, 1.0)
 
-            // 중립선 0.55 기준: 확실한 학습 패턴은 최대 +16점 보정, 오탐 유사 패턴은 최대 -16점 감점
             val rawDelta = ((combinedNeural - 0.55) * 34.0 * maturity).roundToInt()
             val clampedDelta = rawDelta.coerceIn(-16, 16)
             val calibrated = (baseConfidenceScore + clampedDelta).coerceIn(0, 100)
@@ -330,15 +337,27 @@ object OrderDeepLearningEngine {
     }
 
     /**
-     * 긴급 퀵 오더가 감지되었을 때 화면 사진 1장을 저장하고 즉시 온디바이스 딥러닝(역전파 + 리플레이)을 수행한다.
+     * 퀵 오더 카드가 표출될 때 내부 캡처 + 실제 휴대폰 갤러리(MediaStore) 자동 저장 + 온디바이스 딥러닝 수행.
      */
     fun recordAndLearnUrgentCapture(
         context: Context?,
         fingerprint: String,
         input: OrderFeatureInput,
         capturedBitmap: Bitmap?,
-        isTruePositiveLabel: Boolean = true
+        isTruePositiveLabel: Boolean = true,
+        category: String = "URGENT",
+        saveToGallery: Boolean = true,
+        outcomeReason: String = ""
     ): EngineStats {
+        if (context != null) {
+            ensureLoaded(context)
+        }
+        val normalizedCat = when (category) {
+            "CHECK", "CONFIRM" -> "CONFIRM"
+            "SMALL_PRICE", "MICRO" -> "MICRO"
+            "UNVERIFIED" -> "UNVERIFIED"
+            else -> "URGENT"
+        }
         val visual = if (capturedBitmap != null) {
             extractVisualFeatures(capturedBitmap)
         } else {
@@ -346,14 +365,19 @@ object OrderDeepLearningEngine {
         }
         val enrichedInput = input.copy(visual = visual)
         val imagePath = if (context != null && capturedBitmap != null) {
-            saveCaptureBitmap(context, capturedBitmap, fingerprint)
+            saveCaptureBitmap(context, capturedBitmap, fingerprint, normalizedCat)
+        } else {
+            null
+        }
+        val savedGalleryPath = if (context != null && capturedBitmap != null && saveToGallery) {
+            saveBitmapToGallery(context, capturedBitmap, normalizedCat, enrichedInput.priceWon)
         } else {
             null
         }
 
         synchronized(lock) {
             val x = buildFeatureVector(enrichedInput)
-            val label = if (isTruePositiveLabel) 1.0 else 0.0
+            val label = if (normalizedCat == "UNVERIFIED") 0.0 else if (isTruePositiveLabel) 1.0 else 0.0
             val beforeProb = forwardLocked(x).output
 
             val record = CaptureSampleRecord(
@@ -368,15 +392,20 @@ object OrderDeepLearningEngine {
                 label = label,
                 visualTealRatio = visual.tealAcceptColorRatio,
                 visualSharpness = visual.edgeSharpness,
-                predictedProb = beforeProb
+                predictedProb = beforeProb,
+                category = normalizedCat,
+                priceSourceLabel = enrichedInput.priceSourceLabel.ifBlank { "수락버튼 단가" },
+                galleryPath = savedGalleryPath,
+                outcomeReason = outcomeReason.ifBlank { AlertSampleLogger.categoryLabelKo(normalizedCat) }
             )
 
-            // 동일 fingerprint가 이미 최근에 학습되었다면 중복 누적 방지
             val existingIdx = samples.indexOfLast { it.fingerprint == fingerprint }
             if (existingIdx >= 0) {
                 samples[existingIdx] = record
             } else {
                 samples.add(record)
+                totalLifetimeCaptured += 1
+                categoryCounts[normalizedCat] = (categoryCounts[normalizedCat] ?: 0) + 1
                 while (samples.size > MAX_STORED_CAPTURES) {
                     val removed = samples.removeAt(0)
                     removed.imagePath?.let { path ->
@@ -387,8 +416,11 @@ object OrderDeepLearningEngine {
                     }
                 }
             }
+            if (savedGalleryPath != null) {
+                gallerySavedCount += 1
+                lastGalleryPath = savedGalleryPath
+            }
 
-            // 온라인 역전파 + 경험 리플레이 (신규 표본 3회 + 과거 표본 최대 12개 미니배치)
             var lossAccum = 0.0
             var lossCount = 0
             repeat(3) {
@@ -435,8 +467,106 @@ object OrderDeepLearningEngine {
     }
 
     /**
-     * 사용자가 저장된 캡처 표본에 대해 "정확함" 또는 "오탐" 피드백을 줄 때 가중치를 즉시 재학습한다.
+     * 실제 휴대폰 갤러리(`Pictures/QuickCall_Orders`)에 캡처 JPEG를 자동 저장한다.
+     * - Android 10+(Q): MediaStore Scoped Storage (별도 저장소 권한 팝업 없이 즉시 저장)
+     * - Android 9 이하: 공용 Pictures 폴더 + MediaScannerConnection 즉시 색인
      */
+    fun saveBitmapToGallery(
+        context: Context,
+        bitmap: Bitmap,
+        category: String,
+        priceWon: Int?
+    ): String? {
+        return try {
+            val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
+            val priceTag = priceWon?.takeIf { it > 0 }?.toString() ?: "0"
+            val fileName = "quickcall_${category}_${stamp}_${priceTag}.jpg"
+            val relativePath = "${Environment.DIRECTORY_PICTURES}/$GALLERY_ALBUM_NAME"
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, relativePath)
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }
+                val resolver = context.contentResolver
+                val collection: Uri = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                val itemUri = resolver.insert(collection, values) ?: return null
+                val savedOk = resolver.openOutputStream(itemUri)?.use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)
+                } ?: false
+                if (!savedOk) {
+                    resolver.delete(itemUri, null, null)
+                    return null
+                }
+                values.clear()
+                values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                resolver.update(itemUri, values, null, null)
+                "$relativePath/$fileName"
+            } else {
+                @Suppress("DEPRECATION")
+                val pubDir = File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+                    GALLERY_ALBUM_NAME
+                )
+                if (!pubDir.exists()) pubDir.mkdirs()
+                val outFile = File(pubDir, fileName)
+                FileOutputStream(outFile).use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)
+                }
+                MediaScannerConnection.scanFile(
+                    context,
+                    arrayOf(outFile.absolutePath),
+                    arrayOf("image/jpeg"),
+                    null
+                )
+                "$relativePath/$fileName"
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * 분석 파일(JSON / CSV)을 휴대폰 Downloads 폴더에 직접 저장하고 표시용 경로를 반환한다.
+     */
+    fun saveTextToDownloads(
+        context: Context,
+        fileName: String,
+        mimeType: String,
+        content: String
+    ): Pair<Uri?, String?> {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                    put(MediaStore.Downloads.MIME_TYPE, mimeType)
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val resolver = context.contentResolver
+                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                if (uri != null) {
+                    resolver.openOutputStream(uri)?.use { out ->
+                        out.write(content.toByteArray(Charsets.UTF_8))
+                    }
+                    values.clear()
+                    values.put(MediaStore.Downloads.IS_PENDING, 0)
+                    resolver.update(uri, values, null, null)
+                    return uri to "Downloads/$fileName"
+                }
+            }
+            val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
+            if (!dir.exists()) dir.mkdirs()
+            val file = File(dir, fileName)
+            file.writeText(content, Charsets.UTF_8)
+            Uri.fromFile(file) to file.absolutePath
+        } catch (_: Exception) {
+            null to null
+        }
+    }
+
     fun applyUserFeedback(context: Context?, sampleId: String, isTruePositive: Boolean): EngineStats {
         synchronized(lock) {
             val idx = samples.indexOfFirst { it.id == sampleId }
@@ -462,12 +592,19 @@ object OrderDeepLearningEngine {
         }
     }
 
-    fun getStats(): EngineStats = synchronized(lock) { buildStatsLocked() }
+    fun getStats(context: Context? = null): EngineStats {
+        if (context != null) ensureLoaded(context)
+        return synchronized(lock) { buildStatsLocked() }
+    }
 
     fun getRecentSamples(limit: Int = 20): List<CaptureSampleRecord> = synchronized(lock) {
         samples.takeLast(limit).reversed()
     }
 
+    /**
+     * 온디바이스 딥러닝 가중치, 앱 내부 캡처, 누적 통계 및 판정 로그를 초기화한다.
+     * (주의: 실제 휴대폰 갤러리 `Pictures/QuickCall_Orders` 원본 사진은 안전하게 보존된다.)
+     */
     fun resetAll(context: Context? = null): EngineStats {
         synchronized(lock) {
             samples.forEach { rec ->
@@ -482,7 +619,14 @@ object OrderDeepLearningEngine {
             trainedSteps = 0
             recentLoss = 0.22
             lastBoostPoints = 0
+            totalLifetimeCaptured = 0
+            gallerySavedCount = 0
             lastCapturePath = null
+            lastGalleryPath = null
+            categoryCounts["URGENT"] = 0
+            categoryCounts["CONFIRM"] = 0
+            categoryCounts["MICRO"] = 0
+            categoryCounts["UNVERIFIED"] = 0
             initDeterministicWeightsLocked()
             if (context != null) {
                 try {
@@ -497,6 +641,177 @@ object OrderDeepLearningEngine {
         }
     }
 
+    /**
+     * 시뮬레이터와 1:1 동일한 전문 JSON 분석 리포트를 생성한다.
+     */
+    fun buildProfessionalAnalyticsReportJson(context: Context, appVersion: String): String {
+        ensureLoaded(context)
+        val snap = getStats()
+        val evalLogs = AlertSampleLogger.getAllSamples(context)
+        val clsStats = AlertSampleLogger.computeClassificationStats(context)
+        val proposal = AlertSampleLogger.computeThresholdProposal(context)
+        val isoFmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSZ", Locale.US)
+        val timeFmt = SimpleDateFormat("HH:mm:ss", Locale.KOREA)
+
+        val avgTeal = synchronized(lock) {
+            if (samples.isEmpty()) 0 else ((samples.map { it.visualTealRatio }.average()) * 100).roundToInt()
+        }
+        val avgSharp = synchronized(lock) {
+            if (samples.isEmpty()) 0 else ((samples.map { it.visualSharpness }.average()) * 100).roundToInt()
+        }
+
+        val root = JSONObject().apply {
+            put("schemaVersion", "2.7.0")
+            put("appVersion", appVersion)
+            put("generatedAt", isoFmt.format(Date()))
+            put("environment", "ANDROID_DEVICE_ON_DEVICE")
+            put("privacy", "외부 서버 전송 0% · 기기 내부 전용 저장소 + 사용자 갤러리(Pictures/$GALLERY_ALBUM_NAME)")
+            put("model", JSONObject().apply {
+                put("architecture", "MLP 16 -> 12 -> 8 -> 1 (LeakyReLU + BCE + L2 + Experience Replay)")
+                put("estimatedAccuracyPct", snap.estimatedAccuracyPct)
+                put("recentLoss", String.format(Locale.US, "%.4f", snap.recentLoss).toDouble())
+                put("trainedSteps", snap.trainedSteps)
+                put("lastBoostPoints", snap.lastBoostPoints)
+                put("totalLifetimeCaptured", snap.totalLifetimeCaptured)
+                put("storedCaptureCount", snap.capturedCount)
+                put("gallerySavedCount", snap.gallerySavedCount)
+                put("lastGalleryPath", snap.lastGalleryPath ?: JSONObject.NULL)
+                put("positiveCount", snap.positiveCount)
+                put("negativeCount", snap.negativeCount)
+                put("avgTealAcceptButtonPct", avgTeal)
+                put("avgImageSharpnessPct", avgSharp)
+            })
+            put("classificationSummary", JSONObject().apply {
+                put("totalEvaluated", clsStats.totalEvaluated)
+                put("urgentCount", clsStats.urgentCount)
+                put("confirmCount", clsStats.confirmCount)
+                put("microCount", clsStats.microCount)
+                put("unverifiedCount", clsStats.unverifiedCount)
+                put("filteredTotal", clsStats.filteredCount)
+                put("cumulativeDlCategoryCounts", JSONObject().apply {
+                    snap.categoryCounts.forEach { (k, v) -> put(k, v) }
+                })
+                put("filteredReasons", JSONArray().apply {
+                    for (r in clsStats.filteredReasons) {
+                        put(JSONObject().apply {
+                            put("reasonCode", r.reasonCode)
+                            put("reasonKo", r.reasonKo)
+                            put("count", r.count)
+                            put("lastPriceWon", r.lastPriceWon ?: JSONObject.NULL)
+                            put("lastTime", if (r.lastTimeMs > 0L) timeFmt.format(Date(r.lastTimeMs)) else "")
+                        })
+                    }
+                })
+            })
+            put("thresholdProposal", JSONObject().apply {
+                put("sampleCount", proposal.sampleCount)
+                put("minRequired", AlertSampleLogger.PROPOSAL_MIN_SAMPLES)
+                put("ready", proposal.isReady)
+                put("summaryKo", proposal.summaryKo)
+            })
+            put("capturedLearningSamples", JSONArray().apply {
+                val recents = synchronized(lock) { samples.toList().reversed() }
+                for (s in recents) {
+                    put(JSONObject().apply {
+                        put("id", s.id)
+                        put("timestamp", timeFmt.format(Date(s.timestampMs)))
+                        put("category", s.category)
+                        put("categoryKo", AlertSampleLogger.categoryLabelKo(s.category))
+                        put("quickTypeLabel", s.quickTypeLabel)
+                        put("cargoLabel", s.cargoLabel)
+                        put("priceWon", s.priceWon ?: JSONObject.NULL)
+                        put("priceSourceLabel", s.priceSourceLabel)
+                        put("gallerySaved", !s.galleryPath.isNullOrBlank())
+                        put("galleryPath", s.galleryPath ?: "")
+                        put("labelKo", if (s.label >= 0.5) "정확함(양성)" else "오탐(음성)")
+                        put("predictedProbPct", (s.predictedProb * 100.0).roundToInt())
+                        put("visualTealPct", (s.visualTealRatio * 100f).roundToInt())
+                        put("visualSharpnessPct", (s.visualSharpness * 100f).roundToInt())
+                        put("outcomeReason", s.outcomeReason)
+                    })
+                }
+            })
+            put("evaluatedAndFilteredLogs", JSONArray().apply {
+                for (e in evalLogs.reversed()) {
+                    put(JSONObject().apply {
+                        put("time", timeFmt.format(Date(e.timestampMs)))
+                        put("category", e.category)
+                        put("categoryKo", AlertSampleLogger.categoryLabelKo(e.category))
+                        put("isFiltered", AlertSampleLogger.isFiltered(e))
+                        put("priceWon", e.priceWon ?: JSONObject.NULL)
+                        put("confidenceScore", e.confidenceScore)
+                        put("confidenceGrade", e.confidenceGrade)
+                        put("outputMode", e.outputMode)
+                        put("outputModeKo", AlertSampleLogger.outputModeLabelKo(e.outputMode))
+                        put("reasonCode", e.reasonCode)
+                        put("reasonKo", AlertSampleLogger.reasonLabelKo(e.reasonCode, e.detail))
+                        put("detail", e.detail)
+                        put("source", e.source)
+                    })
+                }
+            })
+        }
+        return root.toString(2)
+    }
+
+    /**
+     * 엑셀에서 바로 한글 깨짐 없이 열 수 있는 UTF-8 BOM CSV 분석 리포트를 생성한다.
+     */
+    fun buildProfessionalAnalyticsCsv(context: Context): String {
+        ensureLoaded(context)
+        fun esc(v: Any?): String {
+            val s = v?.toString() ?: ""
+            return "\"${s.replace("\"", "\"\"")}\""
+        }
+        val timeFmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.KOREA)
+        val sb = StringBuilder()
+        sb.append('\uFEFF')
+        sb.append(
+            listOf("기록구분", "시각", "분류", "걸러짐여부", "단가(원)", "신뢰도(%)", "등급", "출력모드", "사유코드", "직관적사유(한글)", "상세/경로", "출처")
+                .joinToString(",") { esc(it) }
+        ).append('\n')
+
+        val evalLogs = AlertSampleLogger.getAllSamples(context).reversed()
+        for (r in evalLogs) {
+            sb.append(
+                listOf(
+                    "판정로그",
+                    timeFmt.format(Date(r.timestampMs)),
+                    AlertSampleLogger.categoryLabelKo(r.category),
+                    if (AlertSampleLogger.isFiltered(r)) "걸러짐" else "통과",
+                    r.priceWon ?: "",
+                    r.confidenceScore,
+                    r.confidenceGrade,
+                    AlertSampleLogger.outputModeLabelKo(r.outputMode),
+                    r.reasonCode,
+                    AlertSampleLogger.reasonLabelKo(r.reasonCode, r.detail),
+                    r.detail,
+                    r.source
+                ).joinToString(",") { esc(it) }
+            ).append('\n')
+        }
+        val recents = synchronized(lock) { samples.toList().reversed() }
+        for (s in recents) {
+            sb.append(
+                listOf(
+                    "DL캡처",
+                    timeFmt.format(Date(s.timestampMs)),
+                    AlertSampleLogger.categoryLabelKo(s.category),
+                    if (s.label >= 0.5) "양성학습" else "오탐보정",
+                    s.priceWon ?: "",
+                    (s.predictedProb * 100.0).roundToInt(),
+                    if (s.label >= 0.5) "정확함" else "오탐",
+                    if (!s.galleryPath.isNullOrBlank()) "갤러리저장" else "내부저장",
+                    s.priceSourceLabel,
+                    s.outcomeReason,
+                    "${s.quickTypeLabel} ${s.cargoLabel} · ${s.galleryPath ?: s.imagePath ?: ""}",
+                    "ON_DEVICE_DL"
+                ).joinToString(",") { esc(it) }
+            ).append('\n')
+        }
+        return sb.toString()
+    }
+
     private fun getCaptureDirectory(context: Context): File {
         val base = context.getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: context.filesDir
         return File(base, CAPTURE_DIR_NAME).apply {
@@ -504,16 +819,20 @@ object OrderDeepLearningEngine {
         }
     }
 
-    private fun saveCaptureBitmap(context: Context, bitmap: Bitmap, fingerprint: String): String? {
+    private fun saveCaptureBitmap(
+        context: Context,
+        bitmap: Bitmap,
+        fingerprint: String,
+        category: String
+    ): String? {
         return try {
             val dir = getCaptureDirectory(context)
             val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
             val safeFp = fingerprint.replace(Regex("[^a-zA-Z0-9_-]"), "").take(12).ifBlank { "order" }
-            val file = File(dir, "urgent_${stamp}_${safeFp}.jpg")
+            val file = File(dir, "${category.lowercase(Locale.US)}_${stamp}_${safeFp}.jpg")
             FileOutputStream(file).use { out ->
                 bitmap.compress(Bitmap.CompressFormat.JPEG, 82, out)
             }
-            // 오래된 이미지 정리 (최대 MAX_STORED_CAPTURES 장 유지)
             val files = dir.listFiles()?.sortedByDescending { it.lastModified() }.orEmpty()
             if (files.size > MAX_STORED_CAPTURES) {
                 files.drop(MAX_STORED_CAPTURES).forEach { it.delete() }
@@ -544,11 +863,9 @@ object OrderDeepLearningEngine {
         for (i in 0 until HIDDEN1_DIM) {
             var sum = b1[i]
             val row = w1[i]
-            for (j in 0 until FEATURE_DIM) {
-                sum += row[j] * x[j]
-            }
+            for (j in 0 until FEATURE_DIM) sum += row[j] * x[j]
             h1Pre[i] = sum
-            h1[i] = if (sum > 0.0) sum else 0.05 * sum // LeakyReLU
+            h1[i] = if (sum > 0.0) sum else 0.05 * sum
         }
 
         val h2Pre = DoubleArray(HIDDEN2_DIM)
@@ -556,19 +873,14 @@ object OrderDeepLearningEngine {
         for (i in 0 until HIDDEN2_DIM) {
             var sum = b2[i]
             val row = w2[i]
-            for (j in 0 until HIDDEN1_DIM) {
-                sum += row[j] * h1[j]
-            }
+            for (j in 0 until HIDDEN1_DIM) sum += row[j] * h1[j]
             h2Pre[i] = sum
             h2[i] = if (sum > 0.0) sum else 0.05 * sum
         }
 
         var logit = b3
-        for (i in 0 until HIDDEN2_DIM) {
-            logit += w3[i] * h2[i]
-        }
-        val out = sigmoid(logit)
-        return ForwardCache(h1Pre, h1, h2Pre, h2, logit, out)
+        for (i in 0 until HIDDEN2_DIM) logit += w3[i] * h2[i]
+        return ForwardCache(h1Pre, h1, h2Pre, h2, logit, sigmoid(logit))
     }
 
     private fun trainOneStepLocked(x: DoubleArray, target: Double): Double {
@@ -576,36 +888,29 @@ object OrderDeepLearningEngine {
         val eps = 1e-7
         val p = cache.output.coerceIn(eps, 1.0 - eps)
         val loss = -(target * ln(p) + (1.0 - target) * ln(1.0 - p))
-
-        // Output gradient (BCE + Sigmoid)
         val dLogit = cache.output - target
 
         val dH2 = DoubleArray(HIDDEN2_DIM)
         for (i in 0 until HIDDEN2_DIM) {
             dH2[i] = dLogit * w3[i]
-            val gradW3 = dLogit * cache.h2[i] + L2_DECAY * w3[i]
-            w3[i] -= LEARNING_RATE * gradW3
+            w3[i] -= LEARNING_RATE * (dLogit * cache.h2[i] + L2_DECAY * w3[i])
         }
         b3 -= LEARNING_RATE * dLogit
 
         val dH1 = DoubleArray(HIDDEN1_DIM)
         for (i in 0 until HIDDEN2_DIM) {
-            val actDeriv = if (cache.h2Pre[i] > 0.0) 1.0 else 0.05
-            val delta2 = dH2[i] * actDeriv
+            val delta2 = dH2[i] * (if (cache.h2Pre[i] > 0.0) 1.0 else 0.05)
             for (j in 0 until HIDDEN1_DIM) {
                 dH1[j] += delta2 * w2[i][j]
-                val gradW2 = delta2 * cache.h1[j] + L2_DECAY * w2[i][j]
-                w2[i][j] -= LEARNING_RATE * gradW2
+                w2[i][j] -= LEARNING_RATE * (delta2 * cache.h1[j] + L2_DECAY * w2[i][j])
             }
             b2[i] -= LEARNING_RATE * delta2
         }
 
         for (i in 0 until HIDDEN1_DIM) {
-            val actDeriv = if (cache.h1Pre[i] > 0.0) 1.0 else 0.05
-            val delta1 = dH1[i] * actDeriv
+            val delta1 = dH1[i] * (if (cache.h1Pre[i] > 0.0) 1.0 else 0.05)
             for (j in 0 until FEATURE_DIM) {
-                val gradW1 = delta1 * x[j] + L2_DECAY * w1[i][j]
-                w1[i][j] -= LEARNING_RATE * gradW1
+                w1[i][j] -= LEARNING_RATE * (delta1 * x[j] + L2_DECAY * w1[i][j])
             }
             b1[i] -= LEARNING_RATE * delta1
         }
@@ -618,13 +923,9 @@ object OrderDeepLearningEngine {
         if (positives.isEmpty()) return 0.72
         val centroid = DoubleArray(FEATURE_DIM)
         for (s in positives) {
-            for (i in 0 until FEATURE_DIM) {
-                centroid[i] += s.features[i]
-            }
+            for (i in 0 until FEATURE_DIM) centroid[i] += s.features[i]
         }
-        for (i in 0 until FEATURE_DIM) {
-            centroid[i] /= positives.size.toDouble()
-        }
+        for (i in 0 until FEATURE_DIM) centroid[i] /= positives.size.toDouble()
         var dot = 0.0
         var normA = 0.0
         var normB = 0.0
@@ -641,33 +942,42 @@ object OrderDeepLearningEngine {
         if (samples.isEmpty()) return 84
         var correct = 0
         for (s in samples) {
-            val p = forwardLocked(s.features).output
-            val pred = if (p >= 0.5) 1.0 else 0.0
+            val pred = if (forwardLocked(s.features).output >= 0.5) 1.0 else 0.0
             if (pred == s.label) correct++
         }
-        val empirical = (correct.toDouble() / samples.size.toDouble())
-        val basePrior = 0.84
+        val empirical = correct.toDouble() / samples.size.toDouble()
         val blendWeight = min(0.85, samples.size / 12.0)
-        val blended = basePrior * (1.0 - blendWeight) + empirical * blendWeight
-        return (blended * 100.0).roundToInt().coerceIn(55, 99)
+        return ((0.84 * (1.0 - blendWeight) + empirical * blendWeight) * 100.0).roundToInt().coerceIn(55, 99)
     }
 
     private fun buildStatsLocked(): EngineStats = EngineStats(
         capturedCount = samples.size,
+        totalLifetimeCaptured = max(totalLifetimeCaptured, samples.size),
+        gallerySavedCount = gallerySavedCount,
         positiveCount = samples.count { it.label >= 0.5 },
+        negativeCount = samples.count { it.label < 0.5 },
         trainedSteps = trainedSteps,
         estimatedAccuracyPct = computeEstimatedAccuracyLocked(),
         recentLoss = recentLoss,
         lastBoostPoints = lastBoostPoints,
-        lastCapturePath = lastCapturePath
+        lastCapturePath = lastCapturePath,
+        lastGalleryPath = lastGalleryPath,
+        categoryCounts = categoryCounts.toMap()
     )
 
     private fun saveWeightsLocked(file: File) {
+        val catJson = JSONObject().apply {
+            categoryCounts.forEach { (k, v) -> put(k, v) }
+        }
         val root = JSONObject().apply {
             put("trainedSteps", trainedSteps)
             put("recentLoss", recentLoss)
             put("lastBoostPoints", lastBoostPoints)
+            put("totalLifetimeCaptured", totalLifetimeCaptured)
+            put("gallerySavedCount", gallerySavedCount)
             put("lastCapturePath", lastCapturePath ?: "")
+            put("lastGalleryPath", lastGalleryPath ?: "")
+            put("categoryCounts", catJson)
             put("b3", b3)
             put("w3", JSONArray().apply { w3.forEach { put(it) } })
             put("b2", JSONArray().apply { b2.forEach { put(it) } })
@@ -688,7 +998,15 @@ object OrderDeepLearningEngine {
         trainedSteps = root.optInt("trainedSteps", 0)
         recentLoss = root.optDouble("recentLoss", 0.22)
         lastBoostPoints = root.optInt("lastBoostPoints", 0)
+        totalLifetimeCaptured = root.optInt("totalLifetimeCaptured", 0)
+        gallerySavedCount = root.optInt("gallerySavedCount", 0)
         lastCapturePath = root.optString("lastCapturePath", "").ifBlank { null }
+        lastGalleryPath = root.optString("lastGalleryPath", "").ifBlank { null }
+        root.optJSONObject("categoryCounts")?.let { cc ->
+            for (key in listOf("URGENT", "CONFIRM", "MICRO", "UNVERIFIED")) {
+                categoryCounts[key] = cc.optInt(key, categoryCounts[key] ?: 0)
+            }
+        }
         b3 = root.optDouble("b3", b3)
         root.optJSONArray("w3")?.let { arr ->
             for (i in 0 until min(HIDDEN2_DIM, arr.length())) w3[i] = arr.optDouble(i, w3[i])
@@ -728,6 +1046,10 @@ object OrderDeepLearningEngine {
                 put("visualTealRatio", s.visualTealRatio.toDouble())
                 put("visualSharpness", s.visualSharpness.toDouble())
                 put("predictedProb", s.predictedProb)
+                put("category", s.category)
+                put("priceSourceLabel", s.priceSourceLabel)
+                put("galleryPath", s.galleryPath ?: "")
+                put("outcomeReason", s.outcomeReason)
                 put("features", JSONArray().apply { s.features.forEach { put(it) } })
             })
         }
@@ -756,7 +1078,11 @@ object OrderDeepLearningEngine {
                     label = o.optDouble("label", 1.0),
                     visualTealRatio = o.optDouble("visualTealRatio", 0.22).toFloat(),
                     visualSharpness = o.optDouble("visualSharpness", 0.72).toFloat(),
-                    predictedProb = o.optDouble("predictedProb", 0.85)
+                    predictedProb = o.optDouble("predictedProb", 0.85),
+                    category = o.optString("category", "URGENT"),
+                    priceSourceLabel = o.optString("priceSourceLabel", "수락버튼 단가"),
+                    galleryPath = o.optString("galleryPath", "").ifBlank { null },
+                    outcomeReason = o.optString("outcomeReason", "")
                 )
             )
         }
