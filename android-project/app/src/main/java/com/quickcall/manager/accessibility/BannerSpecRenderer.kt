@@ -655,10 +655,10 @@ object BannerSpecRenderer {
             }
         }
 
-        // 외곽 래퍼 (드롭 글로우 후광 + 4모서리 회전 프레넬 비콘이 클리핑되지 않도록 패딩 확보)
-        val wrapPadH = if (m.isNarrow) 8 else 10
-        val wrapPadTop = if (m.isNarrow) 9 else 11
-        val wrapPadBot = if (m.isNarrow) 7 else 9
+        // 외곽 래퍼 (드롭 글로우 후광 + 4모서리 360° 회전 레이저 비콘이 클리핑되지 않도록 패딩 확보)
+        val wrapPadH = if (m.isNarrow) 10 else 12
+        val wrapPadTop = if (m.isNarrow) 16 else 18
+        val wrapPadBot = if (m.isNarrow) 20 else 24
         val wrapper = FrameLayout(context).apply {
             clipChildren = false
             clipToPadding = false
@@ -1096,8 +1096,15 @@ object BannerSpecRenderer {
             )
         )
 
-        // 4모서리 회전 프레넬 경광 비콘 오버레이 (.qac-bkc)
-        val cornerFlashView = CornerFlashOverlayView(context, calm).apply {
+        // 4모서리 흰·적색 경광등 + 360° 회전 레이저 비콘 오버레이 (.qac-bkc)
+        val cornerFlashView = CornerFlashOverlayView(
+            context = context,
+            calm = calm,
+            cardPadHPx = wrapPadH * d,
+            cardPadTopPx = wrapPadTop * d,
+            cardPadBotPx = wrapPadBot * d,
+            isNarrow = m.isNarrow
+        ).apply {
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
@@ -2416,19 +2423,50 @@ object BannerSpecRenderer {
     }
 
     /**
-     * 미니멀 티타늄 코너 마이크로 인디케이터 (불필요한 십자가 글린트/회전 덩어리 완전 제거)
+     * 4모서리 흰·적색 경광등 돔 + 360° 회전 레이저 빔 오버레이 (.qac-bkc/.qac-bz/.qac-bd 1:1 재현)
+     * - 화면 내부 색칠/틴트 없이 배너 각 모서리 경광등과 회전 레이저만 선명하게 렌더링
+     * - 순수 하드웨어 가속 그라데이션만 사용해 WindowManager 오버레이 100% 안전
      */
-    private class CornerFlashOverlayView(context: Context, private val calm: Boolean) : View(context) {
+    private class CornerFlashOverlayView(
+        context: Context,
+        private val calm: Boolean,
+        private val cardPadHPx: Float,
+        private val cardPadTopPx: Float,
+        private val cardPadBotPx: Float,
+        private val isNarrow: Boolean
+    ) : View(context) {
         private var phase = 0f
         private var settled = calm
         private val addMode = PorterDuffXfermode(PorterDuff.Mode.ADD)
+        private val conePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            xfermode = addMode
+        }
+        private val laserGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            xfermode = addMode
+        }
+        private val laserCorePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            xfermode = addMode
+        }
         private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
             xfermode = addMode
         }
-        private val jewelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+        }
+        private val domePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
         }
+        private val specPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+        }
+        private val beamRect = RectF()
+        private val rotMatrix = Matrix()
 
         fun updatePhase(p: Float) {
             if (settled) return
@@ -2446,25 +2484,144 @@ object BannerSpecRenderer {
             val h = height.toFloat()
             if (w <= 0f || h <= 0f) return
             val d = resources.displayMetrics.density
-            val off = 10f * d
-            drawCornerJewel(canvas, w - off, off, phase, d)
-            drawCornerJewel(canvas, off, h - off, (phase + 0.5f).mod(1f), d)
+
+            val cardLeft = cardPadHPx
+            val cardTop = cardPadTopPx
+            val cardRight = (w - cardPadHPx).coerceAtLeast(cardLeft + 24f * d)
+            val cardBottom = (h - cardPadBotPx).coerceAtLeast(cardTop + 24f * d)
+
+            // 시뮬레이터 .qac-bk 4모서리 좌표 + 위상 오프셋 (0s, -0.3s, -0.6s, -0.9s / 1.1s)
+            drawCornerBeacon(canvas, cardLeft + 6f * d, cardTop + 6f * d, 0.00f, +1f, d)
+            drawCornerBeacon(canvas, cardRight - 2f * d, cardTop + 2f * d, 0.27f, -1f, d)
+            drawCornerBeacon(canvas, cardLeft + 2f * d, cardBottom - 2f * d, 0.55f, -1f, d)
+            drawCornerBeacon(canvas, cardRight - 6f * d, cardBottom - 6f * d, 0.82f, +1f, d)
         }
 
-        private fun drawCornerJewel(canvas: Canvas, cx: Float, cy: Float, p: Float, d: Float) {
-            val pulse = if (settled) 0.45f else (0.50f + 0.50f * (0.5f + 0.5f * sin(p * Math.PI * 2.0).toFloat()))
-            val haloR = 6.5f * d * (0.85f + 0.25f * pulse)
-            val haloA = ((if (settled) 36f else 88f) * pulse).roundToInt().coerceIn(18, 110)
+        private fun drawCornerBeacon(
+            canvas: Canvas,
+            cx: Float,
+            cy: Float,
+            cornerOffset: Float,
+            rotDir: Float,
+            d: Float
+        ) {
+            val localPhase = (phase + cornerOffset).mod(1f)
+            if (!settled) {
+                val beamR = if (isNarrow) 78f * d else 96f * d
+                val redDeg = rotDir * localPhase * 360f
+                val whiteDeg = rotDir * ((localPhase + 0.5f).mod(1f)) * 360f
+                drawRotatingLaser(canvas, cx, cy, redDeg, beamR, isRed = true, d = d)
+                drawRotatingLaser(canvas, cx, cy, whiteDeg, beamR, isRed = false, d = d)
+            }
+
+            // 모서리 흰/적 교대 경광 돔 (.qac-bd)
+            val isWhitePulse = !settled && localPhase < 0.5f
+            val domeColor = if (isWhitePulse) 0xFFFFFFFF.toInt() else 0xFFFF2A3D.toInt()
+            val haloColorA = if (isWhitePulse) 0xB8FFFFFF.toInt() else 0xCCFF2A3D.toInt()
+            val haloColorMid = if (isWhitePulse) 0x48FFFFFF else 0x52FF2A3D
+            val haloR = (if (settled) 9f else 15f) * d
+
             haloPaint.shader = RadialGradient(
                 cx, cy, haloR,
-                intArrayOf(Color.argb(haloA, 255, 64, 82), Color.TRANSPARENT),
-                floatArrayOf(0f, 1f),
+                intArrayOf(haloColorA, haloColorMid, Color.TRANSPARENT),
+                floatArrayOf(0f, 0.38f, 1f),
                 Shader.TileMode.CLAMP
             )
             canvas.drawCircle(cx, cy, haloR, haloPaint)
             haloPaint.shader = null
-            jewelPaint.color = Color.argb((140 + 100 * pulse).roundToInt().coerceIn(120, 245), 255, 210, 216)
-            canvas.drawCircle(cx, cy, 1.15f * d, jewelPaint)
+
+            val domeR = 6.2f * d
+            rimPaint.color = 0xFF000000.toInt()
+            rimPaint.strokeWidth = 2.4f * d
+            canvas.drawCircle(cx, cy, domeR + 0.8f * d, rimPaint)
+
+            rimPaint.color = 0xFF1A2028.toInt()
+            rimPaint.strokeWidth = 1.4f * d
+            canvas.drawCircle(cx, cy, domeR + 0.3f * d, rimPaint)
+
+            domePaint.shader = RadialGradient(
+                cx - 1.3f * d,
+                cy - 1.3f * d,
+                domeR * 1.15f,
+                intArrayOf(Color.WHITE, domeColor, 0xFF1A0206.toInt()),
+                floatArrayOf(0f, 0.50f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawCircle(cx, cy, domeR, domePaint)
+            domePaint.shader = null
+
+            if (!settled) {
+                val spec = SweepGradient(
+                    cx, cy,
+                    intArrayOf(Color.WHITE, 0x99FF2A3D.toInt(), Color.TRANSPARENT, Color.TRANSPARENT),
+                    floatArrayOf(0f, 0.12f, 0.22f, 1f)
+                )
+                rotMatrix.setRotate(localPhase * 360f * rotDir, cx, cy)
+                spec.setLocalMatrix(rotMatrix)
+                specPaint.shader = spec
+                canvas.drawCircle(cx, cy, domeR * 0.88f, specPaint)
+                specPaint.shader = null
+            }
+        }
+
+        private fun drawRotatingLaser(
+            canvas: Canvas,
+            cx: Float,
+            cy: Float,
+            angleDeg: Float,
+            beamR: Float,
+            isRed: Boolean,
+            d: Float
+        ) {
+            canvas.save()
+            canvas.translate(cx, cy)
+            canvas.rotate(angleDeg)
+
+            // 1) 80° 부채꼴 광원 스윕 콘
+            beamRect.set(-beamR, -beamR, beamR, beamR)
+            val coneColors = if (isRed) {
+                intArrayOf(0x5CFF2A3D, 0x26FF2A3D, 0x0AFF2A3D, Color.TRANSPARENT)
+            } else {
+                intArrayOf(0x54FFFFFF, 0x24FFFFFF, 0x08FFFFFF, Color.TRANSPARENT)
+            }
+            conePaint.shader = RadialGradient(
+                0f, 0f, beamR,
+                coneColors,
+                floatArrayOf(0f, 0.22f, 0.62f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawArc(beamRect, -76f, 76f, true, conePaint)
+            conePaint.shader = null
+
+            // 2) 외곽 컬러 레이저 글로우 빔
+            val rayLen = beamR * 1.12f
+            laserGlowPaint.strokeWidth = (if (isRed) 4.4f else 3.8f) * d
+            laserGlowPaint.shader = LinearGradient(
+                0f, 0f, rayLen, 0f,
+                if (isRed) {
+                    intArrayOf(0xEEFF2A3D.toInt(), 0x88FF2A3D.toInt(), 0x24FF2A3D, Color.TRANSPARENT)
+                } else {
+                    intArrayOf(0xEEFFFFFF.toInt(), 0x88FFFFFF.toInt(), 0x24FFFFFF, Color.TRANSPARENT)
+                },
+                floatArrayOf(0f, 0.26f, 0.68f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawLine(0f, 0f, rayLen, 0f, laserGlowPaint)
+            laserGlowPaint.shader = null
+
+            // 3) 중심부 고휘도 화이트 레이저 코어
+            val coreLen = beamR * 1.04f
+            laserCorePaint.strokeWidth = (if (isRed) 1.5f else 1.8f) * d
+            laserCorePaint.shader = LinearGradient(
+                0f, 0f, coreLen, 0f,
+                intArrayOf(Color.WHITE, 0xD8FFFFFF.toInt(), 0x40FFFFFF, Color.TRANSPARENT),
+                floatArrayOf(0f, 0.24f, 0.66f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawLine(0f, 0f, coreLen, 0f, laserCorePaint)
+            laserCorePaint.shader = null
+
+            canvas.restore()
         }
     }
 

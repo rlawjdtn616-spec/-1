@@ -6,20 +6,33 @@ export interface VersionHistoryEntry {
   summaryInline: string;
 }
 
-export const APP_VERSION = '2.5.0';
-export const APP_VERSION_CODE = 22;
+export const APP_VERSION = '2.6.0';
+export const APP_VERSION_CODE = 23;
 export const APK_LATEST_FILENAME = `QuickCallManager-v${APP_VERSION}-debug.apk`;
 export const ZIP_LATEST_FILENAME = `QuickCallManager_v${APP_VERSION}_GalaxyZFold5.zip`;
 
 export const VERSION_CHANGELOG_INLINE =
-  'v2.5.0(화면 내부 색칠만 완전 제거 · 테두리 & 사이렌 경광등 유지): 모든 알림(긴급·확인·소액·불확실)에서 화면 내부를 물들이는 색칠/틴트만 완전히 제거하고, 화면 외곽 테두리 경보 띠·카드 외곽 광채·8모듈 사이렌 경광등과 v2.5.0 기능은 그대로 유지';
+  'v2.6.0(기준단가 동적 연동 · 확인/소액/불확실 표출시간 & 폭주방지 · 소액 기준금액 자유변경 · 화면꺼짐 소액 ON/OFF · 자동터치 속도/1~3회 연속터치 · 수락하기 기준단가 필수 검증)';
 
 export const VERSION_HISTORY: VersionHistoryEntry[] = [
+  {
+    version: '2.6.0',
+    versionCode: 23,
+    date: '2026-12-26',
+    summaryInline: VERSION_CHANGELOG_INLINE,
+    changes: [
+      '확인(CONFIRM)·소액(MICRO)·불확실(UNVERIFIED) 배너 표출 시간(5초~5분 12단계) 개별 설정 및 소액·불확실 폭주 방지(엄격·표준·여유 프리셋 & 차단 카운트) 신설',
+      '소액 퀵 기준 금액 자유 변경(기본 6,000원) 및 기준단가(minPriceWon) 동적 연동: 기준단가를 변경하면 긴급알림·단가 조건이 즉시 연동되며, 기존 3조건 및 단가포함 3조건 규칙을 그대로 유지',
+      '화면 꺼짐(AOD) 시 긴급알림을 제외한 소액 퀵 알림만 독립적으로 켜고 끄는 스위치 추가 및 패턴 잠금 상태 OS 제약 안내 반영',
+      '자동터치 정밀 제어: 속도 프리셋 4단계(초고속·빠름·평균·안전) + 수락 버튼 감지 시 1~3회 연속터치 ON/OFF 추가, 수락/수락하기 버튼 모두 기존 조건 + 기준단가 충족 시에만 터치하도록 엄격화',
+    ],
+  },
   {
     version: '2.5.0',
     versionCode: 22,
     date: '2026-12-24',
-    summaryInline: VERSION_CHANGELOG_INLINE,
+    summaryInline:
+      'v2.5.0(화면 내부 색칠만 완전 제거 · 테두리 & 사이렌 경광등 유지): 모든 알림(긴급·확인·소액·불확실)에서 화면 내부를 물들이는 색칠/틴트만 완전히 제거하고, 화면 외곽 테두리 경보 띠·카드 외곽 광채·8모듈 사이렌 경광등과 v2.5.0 기능은 그대로 유지',
     changes: [
       '터치 통과 및 자동터치 최우선 보장(QuickCallAccessibilityService): 소액(MICRO)·확인(CONFIRM)·불확실(UNVERIFIED) 배너는 FLAG_NOT_TOUCHABLE을 유지하여 화면 터치를 절대 막지 않으며, 자동터치(dispatchGesture) 실행 직전 동기 강제 통과 처리로 모든 알림보다 항상 우선 실행',
       '화면 내부 색칠(틴트)만 완전 제거 · 테두리/사이렌 경광등 유지: 긴급·확인·소액·불확실 모든 알림에서 화면 내부를 덮는 색칠/비네팅/플래시와 카드 내부 붉은 틴트를 완전히 제거하는 대신, 화면 외곽 테두리 경보 띠(ScreenEdgeBandView/.qac-rim)·카드 외곽 광채(OuterGlowHaloView)·8모듈 사이렌 경광등·스포트라이트 콘은 그대로 유지',

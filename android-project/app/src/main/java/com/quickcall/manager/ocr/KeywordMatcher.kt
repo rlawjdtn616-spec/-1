@@ -291,6 +291,8 @@ object KeywordMatcher {
         priceSatisfied: Boolean = true,
         primaryPriceWon: Int? = null,
         minPriceThresholdWon: Int = PriceParser.DEFAULT_MIN_PRICE_WON,
+        priceFilterEnabled: Boolean = true,
+        smallPriceThresholdWon: Int = PriceParser.DEFAULT_MIN_PRICE_WON,
         nowEpochMs: Long = System.currentTimeMillis(),
         recordCooldown: Boolean = true,
         excludedKeywords: Set<String> = emptySet(),
@@ -309,6 +311,8 @@ object KeywordMatcher {
             priceSatisfied = priceSatisfied,
             primaryPriceWon = primaryPriceWon,
             minPriceThresholdWon = minPriceThresholdWon,
+            priceFilterEnabled = priceFilterEnabled,
+            smallPriceThresholdWon = smallPriceThresholdWon,
             nowEpochMs = nowEpochMs,
             recordCooldown = recordCooldown,
             excludedKeywords = excludedKeywords,
@@ -336,6 +340,8 @@ object KeywordMatcher {
         priceSatisfied: Boolean,
         primaryPriceWon: Int?,
         minPriceThresholdWon: Int,
+        priceFilterEnabled: Boolean = true,
+        smallPriceThresholdWon: Int = PriceParser.DEFAULT_MIN_PRICE_WON,
         nowEpochMs: Long,
         recordCooldown: Boolean,
         excludedKeywords: Set<String> = emptySet(),
@@ -354,6 +360,8 @@ object KeywordMatcher {
             priceSatisfied = priceSatisfied,
             primaryPriceWon = primaryPriceWon,
             minPriceThresholdWon = minPriceThresholdWon,
+            priceFilterEnabled = priceFilterEnabled,
+            smallPriceThresholdWon = smallPriceThresholdWon,
             nowEpochMs = nowEpochMs,
             recordCooldown = recordCooldown,
             excludedKeywords = excludedKeywords,
@@ -375,6 +383,8 @@ object KeywordMatcher {
         priceSatisfied: Boolean,
         primaryPriceWon: Int?,
         minPriceThresholdWon: Int,
+        priceFilterEnabled: Boolean,
+        smallPriceThresholdWon: Int,
         nowEpochMs: Long,
         recordCooldown: Boolean,
         excludedKeywords: Set<String>,
@@ -481,9 +491,16 @@ object KeywordMatcher {
             "$stableBody|${quickTypeClassification.displayLabel}|${matchedCargo.joinToString(",")}|${primaryPriceWon ?: 0}"
         )
 
-        val mandatoryOver6000 = primaryPriceWon != null && primaryPriceWon >= PriceParser.DEFAULT_MIN_PRICE_WON
-        val customPriceThresholdMet = primaryPriceWon != null && primaryPriceWon >= minPriceThresholdWon
-        val isCheckPriceMet = mandatoryOver6000 || (priceSatisfied && customPriceThresholdMet)
+        val effectiveMinPriceWon = if (minPriceThresholdWon > 0) {
+            minPriceThresholdWon
+        } else {
+            PriceParser.DEFAULT_MIN_PRICE_WON
+        }
+        val urgentPriceMet = primaryPriceWon != null && primaryPriceWon >= effectiveMinPriceWon
+        val belowMinPriceWhenFilterOn = priceFilterEnabled &&
+            primaryPriceWon != null &&
+            primaryPriceWon < minPriceThresholdWon
+        val isCheckPriceMet = urgentPriceMet || (!priceFilterEnabled && priceSatisfied)
         val hasLiteralQuick = visibleCheckKeywords.contains("퀵")
         val hasAnyQuickOrder = hasLiteralQuick || quickTypeClassification.hasQuickBadge
         val hasAcceptWord = buttonVerified || visibleCheckKeywords.contains("수락")
@@ -498,21 +515,24 @@ object KeywordMatcher {
         val effectiveCheckScreenCount = if (isSameActiveScreenContext) checkCountInActiveScreen else 0
         val effectiveSmallPriceScreenCount = if (isSameActiveScreenContext) smallPriceCountInActiveScreen else 0
 
-        // 소액 퀵 판별: 6,000원 미만 모든 금액(100원 ~ 5,999원) + 실제 퀵 + 수락/수락하기 버튼
-        val isSmallPriceWon = primaryPriceWon != null && primaryPriceWon in 100 until PriceParser.DEFAULT_MIN_PRICE_WON
+        // 소액 퀵 판별: 사용자 설정 소액 기준 금액(기본 6,000원) 미만 + 기준단가 미만 + 실제 퀵 + 수락/수락하기 버튼
+        val effectiveSmallThreshold = smallPriceThresholdWon.coerceAtLeast(100)
+        val isSmallPriceWon = primaryPriceWon != null &&
+            primaryPriceWon in 100 until effectiveSmallThreshold &&
+            (!priceFilterEnabled || primaryPriceWon < minPriceThresholdWon)
         val isSmallPriceQuickOrder = !quickTypeClassification.isNonQuickService &&
             !isBlacklistFound &&
             hasAnyQuickOrder &&
             hasAcceptWord &&
             isSmallPriceWon
 
-        // 긴급알람 후보 키워드 판정
+        // 긴급알람 후보 키워드 판정 (기준단가 및 단가 포함 3조건 연동)
         val urgentMatchedCandidates = mutableListOf<String>()
         for (candidate in URGENT_CANDIDATE_KEYWORDS) {
             val hasCandidate = when (candidate) {
                 "퀵" -> hasLiteralQuick || quickTypeClassification.hasQuickBadge
                 "초소형", "소형", "중형" -> {
-                    if (isDetailSheet && !hasCheckPrice6000OrMore(primaryPriceWon)) {
+                    if (isDetailSheet && !urgentPriceMet) {
                         matchedCargo.contains(candidate)
                     } else {
                         allCargoOnCard.contains(candidate)
@@ -522,7 +542,7 @@ object KeywordMatcher {
                 else -> {
                     val detectedTypeMatch = quickTypeClassification.detectedTypes.any { it.shortLabel == candidate } ||
                         visibleCheckKeywords.contains(candidate)
-                    if (isDetailSheet && !hasCheckPrice6000OrMore(primaryPriceWon)) {
+                    if (isDetailSheet && !urgentPriceMet) {
                         val subTypeEnum = QuickType.fromShortLabel(candidate)
                         detectedTypeMatch && (subTypeEnum == null || enabledQuickTypes.contains(subTypeEnum))
                     } else {
@@ -536,20 +556,24 @@ object KeywordMatcher {
         }
 
         val detailSheetFilterMatched = if (isDetailSheet) {
-            conditionMatched || mandatoryOver6000
+            conditionMatched || urgentPriceMet
         } else {
             true
         }
 
-        val totalUrgentItemCount = (if (mandatoryOver6000) 1 else 0) + urgentMatchedCandidates.size
-        val hasThreeOrMoreUrgentItems = hasAnyQuickOrder && detailSheetFilterMatched && totalUrgentItemCount >= 3
-        val has6000PlusQuick = hasAnyQuickOrder && mandatoryOver6000
+        val totalUrgentItemCount = (if (urgentPriceMet) 1 else 0) + urgentMatchedCandidates.size
+        val hasThreeOrMoreUrgentItems = !belowMinPriceWhenFilterOn &&
+            hasAnyQuickOrder &&
+            detailSheetFilterMatched &&
+            totalUrgentItemCount >= 3
+        val hasMinPriceQuick = hasAnyQuickOrder && urgentPriceMet
 
-        // 6,000원 이상인 모든 퀵 건은 무조건 단가/긴급알람 충족
+        // 기준단가 이상 퀵 또는 단가 미만 차단 없이 3조건 충족 시 긴급알람
         val isEmergencyMatched = !quickTypeClassification.isNonQuickService &&
             !isBlacklistFound &&
             !isSmallPriceQuickOrder &&
-            (has6000PlusQuick || hasThreeOrMoreUrgentItems)
+            !belowMinPriceWhenFilterOn &&
+            (hasMinPriceQuick || hasThreeOrMoreUrgentItems)
 
         val orderCodeMatch = ORDER_CODE_REGEX.find(normalized)?.value
         val stableOrderTokenSignature = canonicalTokens
@@ -609,7 +633,7 @@ object KeywordMatcher {
         // - 상세 시트('수락하기' 화면)는 사용자 검색어 기준 일치 또는 6,000원 이상 시 울림
         // - 소액 퀵 알람일 때도 알림 조건(퀵 + 수락 + 검색어 등)이 맞으면 확인알람도 함께 뜸!
         val subKeywordsPresent = visibleCheckKeywords.filter { CHECK_SUB_KEYWORDS.contains(it) }
-        val detailCheckAllowed = if (isDetailSheet && !mandatoryOver6000) {
+        val detailCheckAllowed = if (isDetailSheet && !urgentPriceMet) {
             val anySelectedSub = quickTypeClassification.detectedTypes.any { enabledQuickTypes.contains(it) } ||
                 matchedCargo.isNotEmpty() ||
                 (allCargoOnCard.isEmpty() && enabledQuickTypes.contains(QuickType.GENERAL))
@@ -772,8 +796,8 @@ object KeywordMatcher {
         )
     }
 
-    private fun hasCheckPrice6000OrMore(primaryPriceWon: Int?): Boolean =
-        primaryPriceWon != null && primaryPriceWon >= PriceParser.DEFAULT_MIN_PRICE_WON
+    private fun hasCheckPriceThresholdOrMore(primaryPriceWon: Int?, thresholdWon: Int): Boolean =
+        primaryPriceWon != null && primaryPriceWon >= thresholdWon
 
     private fun isOrderAlreadyRecorded(
         cache: Map<String, AlertRecord>,

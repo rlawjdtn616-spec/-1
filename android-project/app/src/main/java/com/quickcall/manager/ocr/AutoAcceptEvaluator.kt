@@ -4,6 +4,7 @@ import android.graphics.PointF
 import android.graphics.Rect
 import com.google.mlkit.vision.text.Text
 import com.quickcall.manager.model.AcceptButtonVerification
+import com.quickcall.manager.model.AutoTouchSpeedMode
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -145,9 +146,11 @@ object AutoAcceptEvaluator {
                 priceEval.meetsCondition
     }
 
-    fun nextHumanTouchDelayMs(): Long = Random.nextLong(330L, 565L)
+    fun nextHumanTouchDelayMs(mode: AutoTouchSpeedMode = AutoTouchSpeedMode.AVERAGE): Long =
+        Random.nextLong(mode.minDelayMs, mode.maxDelayMs + 1L)
 
-    fun nextHumanStrokeDurationMs(): Long = Random.nextLong(65L, 110L)
+    fun nextHumanStrokeDurationMs(mode: AutoTouchSpeedMode = AutoTouchSpeedMode.AVERAGE): Long =
+        Random.nextLong(mode.minStrokeMs, mode.maxStrokeMs + 1L)
 
     fun pickHumanTapPoint(rect: Rect): PointF {
         val marginX = min(6, max(1, rect.width() / 6))
@@ -183,6 +186,7 @@ object AutoAcceptEvaluator {
         blacklistEnabled: Boolean = false,
         blacklistExceptionPriceWon: Int = 25000,
         smallPriceAlarmEnabled: Boolean = true,
+        smallPriceThresholdWon: Int = PriceParser.DEFAULT_MIN_PRICE_WON,
         excludeOverlayRects: List<Rect> = emptyList()
     ): CardEvaluationBundle {
         val buttonStatus = ButtonDetector.detectAcceptButton(
@@ -201,6 +205,9 @@ object AutoAcceptEvaluator {
                     enabledQuickTypes = enabledQuickTypes,
                     enabledCargoKeywords = enabledCargoKeywords,
                     priceSatisfied = false,
+                    minPriceThresholdWon = minPriceWon,
+                    priceFilterEnabled = priceFilterEnabled,
+                    smallPriceThresholdWon = smallPriceThresholdWon,
                     nowEpochMs = now,
                     recordCooldown = false,
                     excludedKeywords = excludedKeywords,
@@ -262,6 +269,8 @@ object AutoAcceptEvaluator {
                 priceSatisfied = priceEval.meetsCondition,
                 primaryPriceWon = priceEval.primaryPriceWon,
                 minPriceThresholdWon = minPriceWon,
+                priceFilterEnabled = priceFilterEnabled,
+                smallPriceThresholdWon = smallPriceThresholdWon,
                 nowEpochMs = now,
                 recordCooldown = !blockedByAssignment,
                 excludedKeywords = excludedKeywords,
@@ -340,7 +349,8 @@ object AutoAcceptEvaluator {
             excludedKeywords = excludedKeywords,
             blacklistEnabled = blacklistEnabled,
             blacklistExceptionPriceWon = blacklistExceptionPriceWon,
-            smallPriceAlarmEnabled = smallPriceAlarmEnabled
+            smallPriceAlarmEnabled = smallPriceAlarmEnabled,
+            smallPriceThresholdWon = smallPriceThresholdWon
         )
         return bundle
     }
@@ -366,7 +376,8 @@ object AutoAcceptEvaluator {
         excludedKeywords: Set<String> = emptySet(),
         blacklistEnabled: Boolean = false,
         blacklistExceptionPriceWon: Int = 25000,
-        smallPriceAlarmEnabled: Boolean = true
+        smallPriceAlarmEnabled: Boolean = true,
+        smallPriceThresholdWon: Int = PriceParser.DEFAULT_MIN_PRICE_WON
     ): CardEvaluationBundle {
         if (nodes.isEmpty() || screenWidthPx <= 0 || screenHeightPx <= 0) {
             return emptyBundle("접근성 화면 노드가 비어 있습니다.")
@@ -395,6 +406,9 @@ object AutoAcceptEvaluator {
                     enabledQuickTypes = enabledQuickTypes,
                     enabledCargoKeywords = enabledCargoKeywords,
                     priceSatisfied = false,
+                    minPriceThresholdWon = minPriceWon,
+                    priceFilterEnabled = priceFilterEnabled,
+                    smallPriceThresholdWon = smallPriceThresholdWon,
                     nowEpochMs = now,
                     recordCooldown = false,
                     excludedKeywords = excludedKeywords,
@@ -516,6 +530,8 @@ object AutoAcceptEvaluator {
                 priceSatisfied = priceEval.meetsCondition,
                 primaryPriceWon = priceEval.primaryPriceWon,
                 minPriceThresholdWon = minPriceWon,
+                priceFilterEnabled = priceFilterEnabled,
+                smallPriceThresholdWon = smallPriceThresholdWon,
                 nowEpochMs = now,
                 recordCooldown = !blockedByAssignment,
                 excludedKeywords = excludedKeywords,
@@ -596,7 +612,8 @@ object AutoAcceptEvaluator {
             excludedKeywords = excludedKeywords,
             blacklistEnabled = blacklistEnabled,
             blacklistExceptionPriceWon = blacklistExceptionPriceWon,
-            smallPriceAlarmEnabled = smallPriceAlarmEnabled
+            smallPriceAlarmEnabled = smallPriceAlarmEnabled,
+            smallPriceThresholdWon = smallPriceThresholdWon
         )
     }
 
@@ -628,7 +645,8 @@ object AutoAcceptEvaluator {
         excludedKeywords: Set<String> = emptySet(),
         blacklistEnabled: Boolean = false,
         blacklistExceptionPriceWon: Int = 25000,
-        smallPriceAlarmEnabled: Boolean = true
+        smallPriceAlarmEnabled: Boolean = true,
+        smallPriceThresholdWon: Int = PriceParser.DEFAULT_MIN_PRICE_WON
     ): CardEvaluationBundle {
         val segments = buildOrderSegments(
             geoItems = geoItems,
@@ -657,6 +675,8 @@ object AutoAcceptEvaluator {
                 priceSatisfied = priceEval.meetsCondition,
                 primaryPriceWon = priceEval.primaryPriceWon,
                 minPriceThresholdWon = minPriceWon,
+                priceFilterEnabled = priceFilterEnabled,
+                smallPriceThresholdWon = smallPriceThresholdWon,
                 nowEpochMs = now,
                 recordCooldown = !blockedByAssignment,
                 excludedKeywords = excludedKeywords,
@@ -743,6 +763,8 @@ object AutoAcceptEvaluator {
                 priceSatisfied = segPrice.meetsCondition,
                 primaryPriceWon = segPrice.primaryPriceWon,
                 minPriceThresholdWon = minPriceWon,
+                priceFilterEnabled = priceFilterEnabled,
+                smallPriceThresholdWon = smallPriceThresholdWon,
                 nowEpochMs = now,
                 recordCooldown = false,
                 excludedKeywords = excludedKeywords,
@@ -806,6 +828,8 @@ object AutoAcceptEvaluator {
                 priceSatisfied = segEval.priceEval.meetsCondition,
                 primaryPriceWon = segEval.priceEval.primaryPriceWon,
                 minPriceThresholdWon = minPriceWon,
+                priceFilterEnabled = priceFilterEnabled,
+                smallPriceThresholdWon = smallPriceThresholdWon,
                 nowEpochMs = now,
                 recordCooldown = !blockedByAssignment,
                 excludedKeywords = excludedKeywords,

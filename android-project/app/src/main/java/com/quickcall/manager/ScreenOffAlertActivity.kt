@@ -19,6 +19,7 @@ import android.view.animation.LinearInterpolator
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.quickcall.manager.accessibility.BannerSpecRenderer
+import com.quickcall.manager.accessibility.QuickCallAccessibilityService
 import com.quickcall.manager.alert.ScreenOffOrderBridge
 import com.quickcall.manager.databinding.ActivityScreenOffAlertBinding
 import com.quickcall.manager.model.AlarmCategory
@@ -75,6 +76,11 @@ class ScreenOffAlertActivity : AppCompatActivity() {
         val payload = ScreenOffOrderBridge.getPayload(payloadId)
         if (payload == null) {
             finish()
+            return
+        }
+        val directOpenAndFinish = intent?.getBooleanExtra(ScreenOffOrderBridge.EXTRA_DIRECT_OPEN_AND_FINISH, false) == true
+        if (directOpenAndFinish) {
+            handleDirectUnlockedOpenAndFinish(payload)
             return
         }
         activePayload = payload
@@ -370,6 +376,51 @@ class ScreenOffAlertActivity : AppCompatActivity() {
         activePayload?.id?.let { ScreenOffOrderBridge.removePayload(it) }
         ScreenOffOrderBridge.cancelWakeNotification(this)
         finish()
+    }
+
+    private fun handleDirectUnlockedOpenAndFinish(payload: ScreenOffOrderBridge.ScreenOffPayload) {
+        ScreenOffOrderBridge.armUnlockAutoTouch()
+        QuickCallAccessibilityService.getInstance()?.onUnlockedScreenWakeForOrder(payload.packageName)
+
+        val openTargetAndExit = {
+            try {
+                when {
+                    payload.contentIntent != null -> payload.contentIntent.send()
+                    !payload.isTest -> {
+                        packageManager.getLaunchIntentForPackage(payload.packageName)?.let { launch ->
+                            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            startActivity(launch)
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+            ScreenOffOrderBridge.removePayload(payload.id)
+            ScreenOffOrderBridge.cancelWakeNotification(this)
+            finish()
+        }
+
+        val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && km != null && km.isKeyguardLocked && !km.isDeviceLocked) {
+            km.requestDismissKeyguard(
+                this,
+                object : KeyguardManager.KeyguardDismissCallback() {
+                    override fun onDismissSucceeded() {
+                        openTargetAndExit()
+                    }
+
+                    override fun onDismissCancelled() {
+                        finish()
+                    }
+
+                    override fun onDismissError() {
+                        openTargetAndExit()
+                    }
+                }
+            )
+        } else {
+            openTargetAndExit()
+        }
     }
 
     override fun onDestroy() {

@@ -52,6 +52,7 @@ import { playAlertSound, stopAlertSound } from '../utils/alertCenterAudio';
 import {
   ALERT_CENTER_SOUNDS,
   ALERT_COOLDOWN_OPTIONS,
+  ALERT_DISPLAY_DURATION_OPTIONS,
 } from '../data/alertCenterSounds';
 import { APP_VERSION, VERSION_CHANGELOG_INLINE } from '../data/appVersion';
 
@@ -197,10 +198,76 @@ export function Fold5Simulator() {
   const [screenOffWakeEnabled, setScreenOffWakeEnabled] = useState<boolean>(true);
   const [screenOffAutoAcceptAction, setScreenOffAutoAcceptAction] = useState<boolean>(true);
   const [screenOffAutoOpenOnWake, setScreenOffAutoOpenOnWake] = useState<boolean>(false);
+  const [screenOffUnlockedDirectAccept, setScreenOffUnlockedDirectAccept] = useState<boolean>(true);
+  const [screenOffSimLockMode, setScreenOffSimLockMode] = useState<'unlocked' | 'secure'>('unlocked');
+  const [screenOffSmallPriceEnabled, setScreenOffSmallPriceEnabled] = useState<boolean>(true);
   const [screenOffPhase, setScreenOffPhase] = useState<null | 'pill' | 'woken'>(null);
   const [screenOffAutoAccepted, setScreenOffAutoAccepted] = useState<boolean>(false);
   const [screenOffCountdown, setScreenOffCountdown] = useState<number>(30);
   const screenOffWakeTimerRef = useRef<number | null>(null);
+
+  const runScreenOffSimulation = () => {
+    if (screenOffWakeTimerRef.current) {
+      window.clearTimeout(screenOffWakeTimerRef.current);
+      screenOffWakeTimerRef.current = null;
+    }
+    if (screenOffPhase !== null) {
+      setScreenOffPhase(null);
+      setScreenOffAutoAccepted(false);
+      return;
+    }
+    setScreenOffPhase('pill');
+    setScreenOffAutoAccepted(false);
+    setScreenOffCountdown(Math.max(5, Math.min(300, urgentOptions.displaySeconds)));
+    appendLog('[화면 꺼짐 AOD] 검은 화면 상단 알림 캡슐 수신: "카카오 T 픽커 - 8,700원 오더 수락"', 'detect');
+    if (!screenOffListenerEnabled) {
+      appendLog('[화면 꺼짐 감지 OFF] 알림 접근 감지가 꺼져 있어 화면을 깨우지 않습니다.', 'info');
+      return;
+    }
+    screenOffWakeTimerRef.current = window.setTimeout(() => {
+      if (screenOffSimLockMode === 'unlocked' && screenOffUnlockedDirectAccept && autoTouchEnabled) {
+        if (screenOffWakeEnabled) {
+          setScreenOffPhase(null);
+          setSimulatedActiveApp('카카오 T 픽커');
+          setFloatingCardAssigned(false);
+          exhaustedCardKeyRef.current = '';
+          setScenarioId(SIMULATOR_SCENARIOS[0].id);
+          if (runState !== 'running') setRunState('running');
+          if (urgentSoundEnabled) {
+            playAlertSound({
+              soundIndex: urgentOptions.soundIndex,
+              repeat: urgentOptions.soundRepeat,
+              onCycleStart: (ts) => setAudioCycleStartPerfMs(ts),
+            });
+          }
+          appendLog(
+            '[잠금해제 즉시 자동수락] 잠금 없음·해제 상태 확인 -> 화면 깨움 + 카카오 T 픽커 즉시 열기 + 자동터치 최우선 실행',
+            'click'
+          );
+        } else {
+          appendLog('[화면 깨우기 OFF] 자동 화면 깨우기가 꺼져 있어 AOD 상태를 유지합니다.', 'info');
+        }
+        return;
+      }
+      if (screenOffAutoAcceptAction) {
+        setScreenOffAutoAccepted(true);
+        appendLog('[화면 꺼짐 자동수락] 알림 자체 [수락] 버튼 PendingIntent 즉시 실행 완료 (8,700원)', 'click');
+      }
+      if (screenOffWakeEnabled) {
+        setScreenOffPhase('woken');
+        if (urgentSoundEnabled) {
+          playAlertSound({
+            soundIndex: urgentOptions.soundIndex,
+            repeat: urgentOptions.soundRepeat,
+            onCycleStart: (ts) => setAudioCycleStartPerfMs(ts),
+          });
+        }
+        appendLog('[화면 깨우기] WakeLock + fullScreenIntent 발령 → 잠금화면 전술 HUD 표시됨', 'detect');
+      } else {
+        appendLog('[화면 깨우기 OFF] 자동 화면 깨우기가 꺼져 있어 검은 AOD 상태를 유지합니다.', 'info');
+      }
+    }, 950);
+  };
   useEffect(() => {
     return () => {
       if (screenOffWakeTimerRef.current) window.clearTimeout(screenOffWakeTimerRef.current);
@@ -242,6 +309,24 @@ export function Fold5Simulator() {
   const [checkFloodMaxInWindow, setCheckFloodMaxInWindow] = useState<number>(2);
   const [checkFloodBlockedCount, setCheckFloodBlockedCount] = useState<number>(0);
 
+  const [smallPriceFloodGuardEnabled, setSmallPriceFloodGuardEnabled] = useState<boolean>(true);
+  const [smallPriceFloodCooldownMs, setSmallPriceFloodCooldownMs] = useState<number>(2500);
+  const [smallPriceFloodMaxInWindow, setSmallPriceFloodMaxInWindow] = useState<number>(2);
+  const [smallPriceFloodBlockedCount, setSmallPriceFloodBlockedCount] = useState<number>(0);
+
+  const [unverifiedFloodGuardEnabled, setUnverifiedFloodGuardEnabled] = useState<boolean>(true);
+  const [unverifiedFloodCooldownMs, setUnverifiedFloodCooldownMs] = useState<number>(3000);
+  const [unverifiedFloodMaxInWindow, setUnverifiedFloodMaxInWindow] = useState<number>(1);
+  const [unverifiedFloodBlockedCount, setUnverifiedFloodBlockedCount] = useState<number>(0);
+
+  const [confirmDisplaySeconds, setConfirmDisplaySeconds] = useState<number>(30);
+  const [smallPriceDisplaySeconds, setSmallPriceDisplaySeconds] = useState<number>(30);
+  const [unverifiedDisplaySeconds, setUnverifiedDisplaySeconds] = useState<number>(20);
+
+  const [autoTouchSpeedMode, setAutoTouchSpeedMode] = useState<'INSTANT' | 'FAST' | 'AVERAGE' | 'SAFE'>('AVERAGE');
+  const [autoTouchBurstEnabled, setAutoTouchBurstEnabled] = useState<boolean>(false);
+  const [autoTouchBurstCount, setAutoTouchBurstCount] = useState<number>(2);
+
   const [checkCooldownSeconds, setCheckCooldownSeconds] = useState<number>(30);
   const [smallPriceCooldownSeconds, setSmallPriceCooldownSeconds] = useState<number>(30);
   const [categoryCooldownRemain, setCategoryCooldownRemain] = useState<{
@@ -263,6 +348,8 @@ export function Fold5Simulator() {
   const [priceFilterEnabled, setPriceFilterEnabled] = useState<boolean>(true);
   const [minPriceWon, setMinPriceWon] = useState<number>(6000);
   const [minPriceInput, setMinPriceInput] = useState<string>('6000');
+  const [smallPriceThresholdWon, setSmallPriceThresholdWon] = useState<number>(6000);
+  const [smallPriceThresholdInput, setSmallPriceThresholdInput] = useState<string>('6000');
 
   const [blacklistEnabled, setBlacklistEnabled] = useState<boolean>(true);
   const [excludedKeywordsInput, setExcludedKeywordsInput] = useState<string>('생수, 케이크');
@@ -290,6 +377,7 @@ export function Fold5Simulator() {
     screenBandEnabled: true,
     bandGlow: 1.0,
     displaySeconds: 15,
+    keepBannerAfterAccept: true,
     calmMode: false,
     autoCaptureLearningEnabled: true,
     ledPattern: 'x',
@@ -358,7 +446,7 @@ export function Fold5Simulator() {
     {
       id: 1,
       time: nowTimeString(),
-      message: `시뮬레이터 준비됨 (v${APP_VERSION} · 폭주 제한 설정 · 상태바 시간줄 배치 · 배너 겹침 차단 · 실기기 디자인 통일)`,
+      message: `시뮬레이터 준비됨 (v${APP_VERSION} · 확인/소액/불확실 표출시간·폭주방지 · 가변 단가 연동 · 자동터치 속도/연속터치 · 화면꺼짐 소액 제어)`,
       kind: 'info',
     },
   ]);
@@ -382,6 +470,10 @@ export function Fold5Simulator() {
   const urgentSoundTimestampsRef = useRef<number[]>([]);
   const lastCheckSoundAtRef = useRef<number>(0);
   const checkSoundTimestampsRef = useRef<number[]>([]);
+  const lastSmallPriceSoundAtRef = useRef<number>(0);
+  const smallPriceSoundTimestampsRef = useRef<number[]>([]);
+  const lastUnverifiedSoundAtRef = useRef<number>(0);
+  const unverifiedSoundTimestampsRef = useRef<number[]>([]);
   const lastCategoryRingAtRef = useRef<{ URGENT: number; CHECK: number; SMALL_PRICE: number }>({
     URGENT: 0,
     CHECK: 0,
@@ -479,6 +571,60 @@ export function Fold5Simulator() {
     }
     lastCheckSoundAtRef.current = now;
     checkSoundTimestampsRef.current = [...recent, now];
+    return true;
+  };
+
+  const canEmitSmallPriceWithFloodGuard = (sourceLabel: string): boolean => {
+    if (!smallPriceFloodGuardEnabled) {
+      return true;
+    }
+    const now = Date.now();
+    const recent = smallPriceSoundTimestampsRef.current.filter((ts) => now - ts <= 20_000);
+    smallPriceSoundTimestampsRef.current = recent;
+    const withinCooldown =
+      lastSmallPriceSoundAtRef.current > 0 && now - lastSmallPriceSoundAtRef.current < smallPriceFloodCooldownMs;
+    const exceedsWindowCap = recent.length >= smallPriceFloodMaxInWindow;
+    if (withinCooldown || exceedsWindowCap) {
+      const cdLabel = `${(smallPriceFloodCooldownMs / 1000).toFixed(1).replace(/\.0$/, '')}초 쿨다운`;
+      setSmallPriceFloodBlockedCount((prev) => {
+        const next = prev + 1;
+        appendLog(
+          `🛡️ [소액 폭주 차단 #${next}] ${sourceLabel} (${withinCooldown ? cdLabel : `20초 ${smallPriceFloodMaxInWindow}건 상한`})`,
+          'info'
+        );
+        return next;
+      });
+      return false;
+    }
+    lastSmallPriceSoundAtRef.current = now;
+    smallPriceSoundTimestampsRef.current = [...recent, now];
+    return true;
+  };
+
+  const canEmitUnverifiedWithFloodGuard = (sourceLabel: string): boolean => {
+    if (!unverifiedFloodGuardEnabled) {
+      return true;
+    }
+    const now = Date.now();
+    const recent = unverifiedSoundTimestampsRef.current.filter((ts) => now - ts <= 20_000);
+    unverifiedSoundTimestampsRef.current = recent;
+    const withinCooldown =
+      lastUnverifiedSoundAtRef.current > 0 && now - lastUnverifiedSoundAtRef.current < unverifiedFloodCooldownMs;
+    const exceedsWindowCap = recent.length >= unverifiedFloodMaxInWindow;
+    if (withinCooldown || exceedsWindowCap) {
+      const cdLabel = `${(unverifiedFloodCooldownMs / 1000).toFixed(1).replace(/\.0$/, '')}초 쿨다운`;
+      setUnverifiedFloodBlockedCount((prev) => {
+        const next = prev + 1;
+        appendLog(
+          `🛡️ [불확실 폭주 차단 #${next}] ${sourceLabel} (${withinCooldown ? cdLabel : `20초 ${unverifiedFloodMaxInWindow}건 상한`})`,
+          'info'
+        );
+        return next;
+      });
+      return false;
+    }
+    lastUnverifiedSoundAtRef.current = now;
+    unverifiedSoundTimestampsRef.current = [...recent, now];
     return true;
   };
 
@@ -649,6 +795,9 @@ export function Fold5Simulator() {
           setAudioCycleStartPerfMs(0);
           setUrgentShowIntro(false);
           setUrgentSettling(false);
+          window.setTimeout(() => {
+            setBannerAlerts((ba) => (ba.urgent ? { ...ba, urgent: null } : ba));
+          }, 0);
         }
         return remaining;
       });
@@ -847,10 +996,12 @@ export function Fold5Simulator() {
       );
       const hasAnyQuick = hasLiteralQuick || qt.hasQuickBadge;
 
-      const pe = evaluatePricesFromOcrLines(rowCheckLines, 6000, true);
+      const pe = evaluatePricesFromOcrLines(rowCheckLines, minPriceWon, priceFilterEnabled);
       const bestPrice = pe.primaryPrice ?? (pe.prices.length > 0 ? pe.prices[0] : null);
-      const hasPrice6000Plus =
-        (bestPrice !== null && bestPrice >= 6000) || pe.prices.some((p) => p >= 6000);
+      const urgentPriceMet =
+        priceFilterEnabled &&
+        ((bestPrice !== null && bestPrice >= minPriceWon) || pe.prices.some((p) => p >= minPriceWon));
+      const belowMinPriceWhenFilterOn = priceFilterEnabled && bestPrice !== null && !urgentPriceMet;
       const priceLabel = bestPrice !== null ? `${pe.primarySourceLabel} ${formatWon(bestPrice)}` : '단가 미인식';
 
       const allCargoRow = matchCargoSizesFromText(joined);
@@ -872,7 +1023,7 @@ export function Fold5Simulator() {
         : undefined;
       const isBlacklisted = !!blacklistedWord;
       const isBlacklistExceptionHighProfit =
-        isBlacklisted && hasPrice6000Plus && bestPrice !== null && bestPrice >= blacklistExceptionPriceWon;
+        isBlacklisted && (urgentPriceMet || !priceFilterEnabled) && bestPrice !== null && bestPrice >= blacklistExceptionPriceWon;
 
       if (isBlacklisted && !isBlacklistExceptionHighProfit) {
         return {
@@ -907,38 +1058,39 @@ export function Fold5Simulator() {
       }
 
       const hasAcceptWord = joined.includes('수락') && !joined.includes('상세보기');
-      const isSmallPrice = bestPrice !== null && bestPrice >= 100 && bestPrice < 6000;
+      const isSmallPrice = bestPrice !== null && bestPrice >= 100 && bestPrice < smallPriceThresholdWon;
       const smallPriceEligible = hasAnyQuick && hasAcceptWord && isSmallPrice && !isBlacklisted;
       const smallPriceReason = smallPriceEligible
-        ? `소액 퀵 수락 · ${formatWon(bestPrice!)}`
+        ? `소액 퀵 수락 · ${formatWon(bestPrice!)} (< ${formatWon(smallPriceThresholdWon)})`
         : null;
 
-      // 1. 긴급알람: 6,000원 이상 모든 퀵 무조건 OR (상세 시트는 검색어 기준 적용) 퀵 + 후보 3가지 이상
+      // 1. 긴급알람: 기준단가(minPriceWon) 연동 + 3조건/단가포함 3조건 유지
       const urgentPool = ['퀵', '반나절', '급송', '예약', '착불', '비즈', '제휴', '초소형', '소형', '중형'] as const;
       const matchedUrgentPool = urgentPool.filter((term) => {
         if (term === '퀵') return hasAnyQuick;
         if (term === '초소형' || term === '소형' || term === '중형') {
-          if (isDetailSheet && !hasPrice6000Plus) return matchedCargoRow.includes(term);
+          if (isDetailSheet && !urgentPriceMet) return matchedCargoRow.includes(term);
           return term === '소형' ? /(?<!초)소형/.test(joined) : joined.includes(term);
         }
         if (term === '착불') return joined.includes('착불');
         const typeMatch = qt.types.includes(term as QuickTypeId) || joined.includes(term);
-        if (isDetailSheet && !hasPrice6000Plus) {
+        if (isDetailSheet && !urgentPriceMet) {
           return typeMatch && enabledQuickTypes.includes(term as QuickTypeId);
         }
         return typeMatch;
       });
-      const totalUrgentItems = matchedUrgentPool.length + (hasPrice6000Plus ? 1 : 0);
-      const detailUrgentAllowed = !isDetailSheet || hasPrice6000Plus || detailFilterMatched;
+      const totalUrgentItems = matchedUrgentPool.length + (urgentPriceMet ? 1 : 0);
+      const detailUrgentAllowed = !isDetailSheet || urgentPriceMet || detailFilterMatched;
       const urgentEligible =
         hasAnyQuick &&
         !smallPriceEligible &&
-        (hasPrice6000Plus || (detailUrgentAllowed && totalUrgentItems >= 3));
+        !belowMinPriceWhenFilterOn &&
+        (urgentPriceMet || (detailUrgentAllowed && totalUrgentItems >= 3));
       const urgentReason = urgentEligible
-        ? `${matchedUrgentPool.join('·')}${hasPrice6000Plus ? ` + ${bestPrice ? formatWon(bestPrice) : '6,000원 이상'}` : ''}`
+        ? `${matchedUrgentPool.join('·')}${urgentPriceMet ? ` + ${bestPrice ? formatWon(bestPrice) : `${formatWon(minPriceWon)}+`}` : ''}`
         : null;
 
-      // 2. 확인알람: '퀵' 글자 + ('수락'/'수락하기' OR 6,000원 이상), 소액 건도 검색어·수락 조건 맞으면 동시 발동
+      // 2. 확인알람: '퀵' 글자 + ('수락'/'수락하기' OR 기준단가 이상)
       const subKeywords = ['제휴', '비즈', '예약', '착불', '급송', '반나절', '초소형', '소형', '중형', '수락'] as const;
       const matchedSubs = subKeywords.filter((term) => {
         if (term === '소형') return /(?<!초)소형/.test(joined);
@@ -947,16 +1099,16 @@ export function Fold5Simulator() {
       });
       const detailCheckAllowed =
         !isDetailSheet ||
-        hasPrice6000Plus ||
+        urgentPriceMet ||
         qtMatched ||
         matchedCargoRow.length > 0 ||
         (allCargoRow.length === 0 && enabledQuickTypes.includes('일반'));
-      const checkEligible = hasLiteralQuick && detailCheckAllowed && (hasAcceptWord || hasPrice6000Plus);
+      const checkEligible = hasLiteralQuick && detailCheckAllowed && (hasAcceptWord || urgentPriceMet);
       let checkReason: string | null = null;
       if (checkEligible) {
         const parts: string[] = ['퀵', ...matchedSubs];
-        if (hasPrice6000Plus) {
-          parts.push(bestPrice ? formatWon(bestPrice) : '6,000원 이상');
+        if (urgentPriceMet) {
+          parts.push(bestPrice ? formatWon(bestPrice) : `${formatWon(minPriceWon)}+`);
         }
         checkReason = Array.from(new Set(parts)).join(' + ');
       }
@@ -1004,6 +1156,9 @@ export function Fold5Simulator() {
     blacklistExceptionPriceWon,
     enabledQuickTypes,
     enabledCargoKeywords,
+    priceFilterEnabled,
+    minPriceWon,
+    smallPriceThresholdWon,
   ]);
 
   const urgentAlertEval = alertEvaluations.urgent;
@@ -1105,8 +1260,17 @@ export function Fold5Simulator() {
       alertedSessionKeysRef.current.clear();
       dismissedOrderIdsRef.current.clear();
       reAlertedOrderIdsRef.current.clear();
-      setBannerAlerts({ urgent: null, check: null, smallPrice: null });
-      setSpecBanners([]);
+      const preserveUrgentAfterAccept = isAssignedScreen && urgentOptions.keepBannerAfterAccept;
+      if (preserveUrgentAfterAccept) {
+        setBannerAlerts((prev) => ({ urgent: prev.urgent, check: null, smallPrice: null }));
+        setSpecBanners((prev) => {
+          const nowTs = Date.now();
+          return prev.filter((b) => b.kind === 'URGENT' && (!b.expiresAtMs || nowTs < b.expiresAtMs));
+        });
+      } else {
+        setBannerAlerts({ urgent: null, check: null, smallPrice: null });
+        setSpecBanners([]);
+      }
     }
 
     const fingerprint = [
@@ -1128,6 +1292,12 @@ export function Fold5Simulator() {
       summaryLabel,
       conditionMatched,
       priceFilterEnabled ? minPriceWon : 0,
+      smallPriceThresholdWon,
+      confirmDisplaySeconds,
+      smallPriceDisplaySeconds,
+      unverifiedDisplaySeconds,
+      urgentOptions.keepBannerAfterAccept,
+      screenOffSmallPriceEnabled,
       blacklistEnabled,
       excludedKeywords.join(','),
       blacklistExceptionPriceWon,
@@ -1146,16 +1316,76 @@ export function Fold5Simulator() {
     setClickConsumedForFrame(false);
 
     if (scenario.isFloatingCardInteractive && floatingCardAssigned) {
-      setBannerAlerts({ urgent: null, check: null, smallPrice: null });
-      setSpecBanners([]);
-      setClickStatusMessage('배정 화면("픽업지로 출발해 주세요")으로 전환 완료');
+      if (urgentOptions.keepBannerAfterAccept) {
+        const nowTs = Date.now();
+        setBannerAlerts((prev) => ({ urgent: prev.urgent, check: null, smallPrice: null }));
+        setSpecBanners((prev) =>
+          prev
+            .filter((b) => b.kind === 'URGENT' && (!b.expiresAtMs || nowTs < b.expiresAtMs))
+            .map((b) =>
+              b.acceptedHold
+                ? b
+                : {
+                    ...b,
+                    acceptedHold: true,
+                    metaText: b.metaText.includes('자동수락 완료')
+                      ? b.metaText
+                      : `${b.metaText} · 자동수락 완료(표출시간까지 유지)`,
+                  }
+            )
+        );
+        setClickStatusMessage(
+          `배정 화면 전환 완료 · 수락 후에도 설정 시간(${urgentOptions.displaySeconds}초)까지 긴급 배너 유지`
+        );
+        appendLog(
+          `⏱️ [수락 후 배너 유지] 수락 완료 후에도 설정 표출시간(${urgentOptions.displaySeconds}초)까지 긴급 배너 유지 후 자동 종료`,
+          'info'
+        );
+      } else {
+        clearUrgentLifecycleTimers();
+        stopAlertSound();
+        setAudioCycleStartPerfMs(0);
+        setUrgentShowIntro(false);
+        setUrgentSettling(false);
+        setBannerAlerts({ urgent: null, check: null, smallPrice: null });
+        setSpecBanners([]);
+        setClickStatusMessage('배정 화면("픽업지로 출발해 주세요")으로 전환 완료');
+      }
       return;
     }
 
     if (isAssignedScreen) {
-      setBannerAlerts({ urgent: null, check: null, smallPrice: null });
-      setSpecBanners([]);
-      setClickStatusMessage('내 오더 / 배정 완료 화면 — 알람·자동터치 차단됨');
+      if (urgentOptions.keepBannerAfterAccept) {
+        const nowTs = Date.now();
+        setBannerAlerts((prev) => ({ urgent: prev.urgent, check: null, smallPrice: null }));
+        setSpecBanners((prev) =>
+          prev
+            .filter((b) => b.kind === 'URGENT' && (!b.expiresAtMs || nowTs < b.expiresAtMs))
+            .map((b) =>
+              b.acceptedHold
+                ? b
+                : {
+                    ...b,
+                    acceptedHold: true,
+                    metaText: b.metaText.includes('배정 완료')
+                      ? b.metaText
+                      : `${b.metaText} · 배정 완료(표출시간까지 유지)`,
+                  }
+            )
+        );
+        setClickStatusMessage(
+          `내 오더 / 배정 완료 화면 — 추가 알람·터치 차단됨 (긴급 배너는 설정 시간까지 유지)`
+        );
+      } else {
+        clearUrgentLifecycleTimers();
+        stopAlertSound();
+        setAudioCycleStartPerfMs(0);
+        setUrgentShowIntro(false);
+        setUrgentSettling(false);
+        setBannerAlerts({ urgent: null, check: null, smallPrice: null });
+        setSpecBanners([]);
+        setClickStatusMessage('내 오더 / 배정 완료 화면 — 알람·자동터치 차단됨');
+      }
       appendLog(`[${quickTypeInfo.displayLabel}] 이미 배정된 '내 오더' 화면으로 알람·터치를 차단했습니다.`, 'info');
       return;
     }
@@ -1190,9 +1420,11 @@ export function Fold5Simulator() {
     const urgentRows = urgentAlarmEnabled && isUrgentAppAllowed
       ? orderedRows.filter((r) => r.urgentEligible)
       : [];
-    const smallPriceRows = smallPriceAlarmEnabled && isSmallPriceAppAllowed
-      ? orderedRows.filter((r) => r.smallPriceEligible && !r.urgentEligible)
-      : [];
+    const screenOffSmallPriceBlocked = scenario.isScreenOffPopup && !screenOffSmallPriceEnabled;
+    const smallPriceRows =
+      smallPriceAlarmEnabled && isSmallPriceAppAllowed && !screenOffSmallPriceBlocked
+        ? orderedRows.filter((r) => r.smallPriceEligible && !r.urgentEligible)
+        : [];
     const checkRows = checkAlarmEnabled && isCheckAppAllowed
       ? orderedRows.filter((r) => r.checkEligible)
       : [];
@@ -1396,7 +1628,7 @@ export function Fold5Simulator() {
             );
           }
         }
-      } else if (smallPriceAlarmEnabled && isSmallPriceAppAllowed && row.smallPriceEligible) {
+      } else if (smallPriceAlarmEnabled && isSmallPriceAppAllowed && !screenOffSmallPriceBlocked && row.smallPriceEligible) {
         const isLow = conf.grade === '낮음';
         const isMid = conf.grade === '중간';
         const f4Skipped = !isLow && !isMid && hasAnyUrgentThisCycle;
@@ -1412,6 +1644,15 @@ export function Fold5Simulator() {
                 ? 'BURST_MODE'
                 : 'PASS';
 
+        if (isLow && !canEmitUnverifiedWithFloodGuard(row.rowSummary)) {
+          return;
+        }
+        const smallPriceAudioAllowed =
+          !isLow &&
+          !vibrateOnly &&
+          canEmitSmallPriceWithFloodGuard(row.rowSummary) &&
+          canEmitWithCategoryCooldown('SMALL_PRICE', row.rowSummary);
+
         nextSpecList.push({
           id: `${rowKeyBase}|MICRO`,
           orderId: rowKeyBase,
@@ -1423,10 +1664,10 @@ export function Fold5Simulator() {
           confidenceScore: conf.score,
           confidenceGrade: conf.grade,
           vibrateOnly,
-          silentOnly: isLow,
+          silentOnly: isLow || (!vibrateOnly && !smallPriceAudioAllowed),
           prioritySoundSkipped: f4Skipped,
           startedAtMs: batchNowMs,
-          expiresAtMs: batchNowMs + Math.min(urgentDisplayMs, 30_000),
+          expiresAtMs: batchNowMs + (isLow ? unverifiedDisplaySeconds : smallPriceDisplaySeconds) * 1000,
         });
         const sKey = `${rowKeyBase}|small|${row.smallPriceReason}|${confidenceSimMode}|${burstModeSim}`;
         if (!alertedSessionKeysRef.current.has(sKey)) {
@@ -1445,7 +1686,7 @@ export function Fold5Simulator() {
             `🟢 소액 퀵 알람${modeTag} [${row.rowSummary} · ${row.priceLabel}] (${conf.score}% · ${reasonCode})`,
             'detect'
           );
-          if (!isLow && !vibrateOnly && canEmitWithCategoryCooldown('SMALL_PRICE', row.rowSummary)) {
+          if (smallPriceAudioAllowed) {
             cues.push({
               kind: 'SMALL_PRICE',
               profile: smallPriceSoundProfile,
@@ -1472,6 +1713,9 @@ export function Fold5Simulator() {
                 ? 'BURST_MODE'
                 : 'PASS';
 
+        if (isLow && !canEmitUnverifiedWithFloodGuard(row.checkReason ?? '불확실알림')) {
+          return;
+        }
         const checkAudioAllowed =
           !isLow &&
           !vibrateOnly &&
@@ -1492,7 +1736,7 @@ export function Fold5Simulator() {
           silentOnly: isLow || (!vibrateOnly && !checkAudioAllowed),
           prioritySoundSkipped: f4Skipped,
           startedAtMs: batchNowMs,
-          expiresAtMs: batchNowMs + Math.min(urgentDisplayMs, 45_000),
+          expiresAtMs: batchNowMs + (isLow ? unverifiedDisplaySeconds : confirmDisplaySeconds) * 1000,
         });
         const cKey = `${rowKeyBase}|check|${row.checkReason}|${confidenceSimMode}|${burstModeSim}`;
         if (!alertedSessionKeysRef.current.has(cKey)) {
@@ -1618,6 +1862,13 @@ export function Fold5Simulator() {
     priceEval,
     priceFilterEnabled,
     minPriceWon,
+    smallPriceThresholdWon,
+    confirmDisplaySeconds,
+    smallPriceDisplaySeconds,
+    unverifiedDisplaySeconds,
+    urgentOptions.keepBannerAfterAccept,
+    urgentOptions.displaySeconds,
+    screenOffSmallPriceEnabled,
     alarmEnabled,
     ocrAlarmEnabled,
     urgentAlarmEnabled,
@@ -1700,9 +1951,17 @@ export function Fold5Simulator() {
         }, 300);
 
         const modePrefix = isStandaloneA11yActive ? '접근성 단독' : 'OCR+접근성';
-        const tapMsg = `[${modePrefix} 자동 터치 ${nextCount}/15회] (${tapXPx}, ${tapYPx}) 검정 원 위치 터치`;
+        const speedLabel =
+          autoTouchSpeedMode === 'INSTANT'
+            ? '초고속'
+            : autoTouchSpeedMode === 'FAST'
+              ? '빠름'
+              : autoTouchSpeedMode === 'AVERAGE'
+                ? '평균'
+                : '안전';
+        const tapMsg = `[${modePrefix} ${speedLabel}${autoTouchBurstEnabled && nextCount <= autoTouchBurstCount ? `·연속${nextCount}/${autoTouchBurstCount}` : ''} 터치 ${nextCount}/15회] (${tapXPx}, ${tapYPx}) 검정 원 위치 터치`;
         setClickStatusMessage(tapMsg);
-        setAutoTouchStatusMessage(`자동 터치 작동 중 · ${nextCount}/15회 ('수락' 사라질 때까지 유지)`);
+        setAutoTouchStatusMessage(`자동 터치 작동 중 (${speedLabel}) · ${nextCount}/15회 ('수락' 사라질 때까지 유지)`);
         appendLog(tapMsg, 'click');
 
         if (scenario.isFloatingCardInteractive) {
@@ -1718,12 +1977,29 @@ export function Fold5Simulator() {
           }
         }
 
-        const humanInterval = Math.round(330 + Math.random() * 230);
+        const isBurstStep = autoTouchBurstEnabled && nextCount < autoTouchBurstCount;
+        const humanInterval = isBurstStep
+          ? 35
+          : autoTouchSpeedMode === 'INSTANT'
+            ? Math.round(45 + Math.random() * 40)
+            : autoTouchSpeedMode === 'FAST'
+              ? Math.round(120 + Math.random() * 60)
+              : autoTouchSpeedMode === 'AVERAGE'
+                ? Math.round(320 + Math.random() * 160)
+                : Math.round(500 + Math.random() * 200);
         scheduleHumanTap(humanInterval);
       }, delayMs);
     };
 
-    scheduleHumanTap(120);
+    const initialDelayMs =
+      autoTouchSpeedMode === 'INSTANT'
+        ? Math.round(Math.random() * 25)
+        : autoTouchSpeedMode === 'FAST'
+          ? Math.round(90 + Math.random() * 70)
+          : autoTouchSpeedMode === 'AVERAGE'
+            ? Math.round(280 + Math.random() * 160)
+            : Math.round(460 + Math.random() * 220);
+    scheduleHumanTap(initialDelayMs);
 
     return () => {
       cancelled = true;
@@ -1733,6 +2009,7 @@ export function Fold5Simulator() {
     };
   }, [
     isRecognitionActive,
+    isAutoTouchAllowedActive,
     isStandaloneA11yActive,
     autoTouchEnabled,
     accessibilityConnected,
@@ -1748,6 +2025,9 @@ export function Fold5Simulator() {
     scenario.isFloatingCardInteractive,
     floatingCardAssigned,
     floatingDelayedAcceptMode,
+    autoTouchSpeedMode,
+    autoTouchBurstEnabled,
+    autoTouchBurstCount,
   ]);
 
   const toggleQuickType = (id: QuickTypeId) => {
@@ -1837,7 +2117,15 @@ export function Fold5Simulator() {
     if (!Number.isFinite(parsed) || parsed < 0) return;
     lastAlertedOrderKeyRef.current = '';
     setMinPriceWon(parsed);
-    appendLog(`알림 최소 단가 기준 변경: ${formatWon(parsed)} 이상`, 'info');
+    appendLog(`알림·자동터치 최소 단가 기준 변경: ${formatWon(parsed)} 이상`, 'info');
+  };
+
+  const handleApplySmallPriceThreshold = () => {
+    const parsed = Number.parseInt(smallPriceThresholdInput.replace(/,/g, ''), 10);
+    if (!Number.isFinite(parsed) || parsed < 1000) return;
+    lastAlertedOrderKeyRef.current = '';
+    setSmallPriceThresholdWon(parsed);
+    appendLog(`소액 퀵 기준 금액 변경: ${formatWon(parsed)} 미만`, 'info');
   };
 
   const handleStartOcr = () => {
@@ -1917,7 +2205,7 @@ export function Fold5Simulator() {
         <div className="flex items-start sm:items-center gap-2.5">
           <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5 sm:mt-0" />
           <span>
-            <strong>폴드5 실기기 v{APP_VERSION} 업데이트</strong> — 긴급알림 폭주 제한 설정(엄격·표준·여유), 자동터치 배너의 <strong>맨 위 시간·배터리 상태바 줄</strong> 배치(앱 화면 침범 0%), 인트로·경보·HUD 간 <strong>중복 겹침 완전 제거</strong>, Android 실기기 배너 디자인과 시뮬레이터 1:1 통일을 반영했습니다. (Kotlin 소스를 Android Studio에서 다시 빌드하면 v{APP_VERSION}으로 바로 반영됩니다.)
+            <strong>폴드5 실기기 v{APP_VERSION} 업데이트</strong> — 확인·소액·불확실 <strong>배너 표출 시간(5초~5분)</strong> 및 <strong>소액·불확실 폭주 방지</strong>, <strong>소액 기준 금액(기본 6,000원) 자유 설정</strong>, <strong>기준단가(긴급알림+자동터치) 동적 연동</strong>, <strong>화면 꺼짐 시 소액 알림 퀵 ON/OFF</strong>, <strong>자동터치 속도(초고속·빠름·평균·안전)·1~3회 연속터치</strong>를 실기기 Android 앱과 1:1 통일 반영했습니다.
           </span>
         </div>
       </div>
@@ -1974,44 +2262,7 @@ export function Fold5Simulator() {
 
               <button
                 type="button"
-                onClick={() => {
-                  if (screenOffWakeTimerRef.current) {
-                    window.clearTimeout(screenOffWakeTimerRef.current);
-                    screenOffWakeTimerRef.current = null;
-                  }
-                  if (screenOffPhase !== null) {
-                    setScreenOffPhase(null);
-                    setScreenOffAutoAccepted(false);
-                    return;
-                  }
-                  setScreenOffPhase('pill');
-                  setScreenOffAutoAccepted(false);
-                  setScreenOffCountdown(Math.max(5, Math.min(300, urgentOptions.displaySeconds)));
-                  appendLog('[화면 꺼짐 AOD] 검은 화면 상단 알림 캡슐 수신: "카카오 T 픽커 - 8,700원 오더 수락"', 'detect');
-                  if (!screenOffListenerEnabled) {
-                    appendLog('[화면 꺼짐 감지 OFF] 알림 접근 감지가 꺼져 있어 화면을 깨우지 않습니다.', 'info');
-                    return;
-                  }
-                  screenOffWakeTimerRef.current = window.setTimeout(() => {
-                    if (screenOffAutoAcceptAction) {
-                      setScreenOffAutoAccepted(true);
-                      appendLog('[화면 꺼짐 자동수락] 알림 자체 [수락] 버튼 PendingIntent 즉시 실행 완료 (8,700원)', 'click');
-                    }
-                    if (screenOffWakeEnabled) {
-                      setScreenOffPhase('woken');
-                      if (urgentSoundEnabled) {
-                        playAlertSound({
-                          soundIndex: urgentOptions.soundIndex,
-                          repeat: urgentOptions.soundRepeat,
-                          onCycleStart: (ts) => setAudioCycleStartPerfMs(ts),
-                        });
-                      }
-                      appendLog('[화면 깨우기] WakeLock + fullScreenIntent 발령 → 잠금화면 전술 HUD 표시됨', 'detect');
-                    } else {
-                      appendLog('[화면 깨우기 OFF] 자동 화면 깨우기가 꺼져 있어 검은 AOD 상태를 유지합니다.', 'info');
-                    }
-                  }, 1100);
-                }}
+                onClick={runScreenOffSimulation}
                 className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap shrink-0 min-h-[40px] border ${
                   screenOffPhase !== null
                     ? 'bg-rose-600 text-white border-rose-600 hover:bg-rose-700'
@@ -2661,7 +2912,9 @@ export function Fold5Simulator() {
                       <div className="text-[10.5px] text-slate-400 text-center leading-relaxed">
                         {screenOffListenerEnabled
                           ? screenOffWakeEnabled
-                            ? '알림 접근 감지 중… 곧 화면을 깨우고 수락 HUD를 표시합니다'
+                            ? screenOffSimLockMode === 'unlocked' && screenOffUnlockedDirectAccept
+                              ? '잠금해제 상태 감지 · 화면을 깨우고 바로 오더 화면 열어 자동수락 진행 중…'
+                              : '알림 접근 감지 중… 곧 화면을 깨우고 잠금화면 HUD를 표시합니다'
                             : '알림 감지됨 (자동 화면 깨우기 OFF — AOD 유지)'
                           : '알림 접근 감지가 꺼져 있습니다'}
                       </div>
@@ -2669,6 +2922,17 @@ export function Fold5Simulator() {
                         <button
                           type="button"
                           onClick={() => {
+                            if (screenOffSimLockMode === 'unlocked' && screenOffUnlockedDirectAccept && autoTouchEnabled) {
+                              if (screenOffWakeTimerRef.current) window.clearTimeout(screenOffWakeTimerRef.current);
+                              setScreenOffPhase(null);
+                              setSimulatedActiveApp('카카오 T 픽커');
+                              setFloatingCardAssigned(false);
+                              exhaustedCardKeyRef.current = '';
+                              setScenarioId(SIMULATOR_SCENARIOS[0].id);
+                              if (runState !== 'running') setRunState('running');
+                              appendLog('[잠금해제 즉시 자동수락] 지금 화면 깨우기 -> 오더 화면 즉시 열기 & 자동터치 실행', 'click');
+                              return;
+                            }
                             setScreenOffPhase('woken');
                             if (urgentSoundEnabled) {
                               playAlertSound({
@@ -2773,17 +3037,20 @@ export function Fold5Simulator() {
                           type="button"
                           onClick={() => {
                             stopAlertSound();
+                            setSimulatedActiveApp('카카오 T 픽커');
+                            setFloatingCardAssigned(false);
+                            exhaustedCardKeyRef.current = '';
+                            setScenarioId(SIMULATOR_SCENARIOS[0].id);
+                            if (runState !== 'running') setRunState('running');
                             appendLog(
-                              screenOffAutoOpenOnWake
-                                ? '[잠금해제 연동] 카카오 T 픽커 열기 + 60초 접근성 자동터치 최우선 재개'
-                                : '[화면 깨우고 열기] requestDismissKeyguard() 실행 → 60초 자동터치 연동 대기',
+                              '[확인 후 수락으로 이동] 잠금해제 → 카카오 T 픽커 화면 열기 + 60초 접근성 자동터치 최우선 실행',
                               'click'
                             );
                             setScreenOffPhase(null);
                           }}
                           className="w-full py-2 rounded-xl bg-[#22D3EE] hover:bg-[#06b6d4] text-[#050811] text-[11.5px] font-black transition-colors"
                         >
-                          화면 깨우고 알림 열기 (수락 이동)
+                          확인 후 수락으로 이동 (앱 열기·자동터치)
                         </button>
                         <button
                           type="button"
@@ -2798,8 +3065,8 @@ export function Fold5Simulator() {
                       </div>
 
                       <p className="text-[9.5px] text-slate-500 text-center leading-snug">
-                        보안 잠금(PIN·지문) 시 전체 앱 열기는 기기 인증 후 이동하며,
-                        알림 자체 [수락] 버튼은 잠금해제 없이 즉시 실행됩니다.
+                        ① 알림 [수락] 즉시 실행: 푸시에 [수락] 버튼이 있을 때 잠금해제 없이 즉시 수락 ·{' '}
+                        ② 확인 후 수락 이동: 잠금해제 후 앱을 열어 60초 자동터치 실행
                       </p>
                     </div>
                   )}
@@ -3240,7 +3507,7 @@ export function Fold5Simulator() {
                 화면 꺼짐(AOD) 오더 감지 · 깨우기
               </div>
               <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-[10px] font-bold">
-                실기기 v2.1.0 연동
+                실기기 v{APP_VERSION} 연동
               </span>
             </div>
             <p className="text-[11px] text-slate-400 leading-snug">
@@ -3283,40 +3550,88 @@ export function Fold5Simulator() {
                 />
                 <span>깨움 시 자동 열기(60초 터치)</span>
               </label>
+              <label className="sm:col-span-2 flex items-center gap-2 rounded-lg border border-cyan-700/70 bg-[#0B1C2E] px-2.5 py-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={screenOffUnlockedDirectAccept}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setScreenOffUnlockedDirectAccept(checked);
+                    appendLog(
+                      checked
+                        ? '잠금해제(잠금없음·Extend Unlock) 화면꺼짐 시 즉시 깨워 자동수락 켜짐'
+                        : '잠금해제 화면꺼짐 즉시 자동수락 꺼짐',
+                      'info'
+                    );
+                  }}
+                  className="accent-cyan-400"
+                />
+                <span className="text-cyan-200 font-semibold">
+                  잠금해제(잠금없음·Extend Unlock) 시 깨우자마자 바로 자동수락
+                </span>
+              </label>
+              <label className="sm:col-span-2 flex items-center gap-2 rounded-lg border border-teal-800/70 bg-[#0E1A2A] px-2.5 py-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={screenOffSmallPriceEnabled}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setScreenOffSmallPriceEnabled(checked);
+                    appendLog(
+                      checked
+                        ? '화면 꺼짐 시 소액 알림 퀵 허용됨'
+                        : '화면 꺼짐 시 소액 알림 퀵 차단됨 (긴급알림만 깨움)',
+                      'info'
+                    );
+                  }}
+                  className="accent-teal-400"
+                />
+                <span className="text-teal-200 font-semibold">
+                  화면 꺼짐 시 소액 알림 퀵 ON/OFF (긴급알림 제외 · {formatWon(smallPriceThresholdWon)} 미만)
+                </span>
+              </label>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+              <button
+                type="button"
+                onClick={() => setScreenOffSimLockMode('unlocked')}
+                className={`py-1.5 px-2 rounded-lg border font-bold transition-colors ${
+                  screenOffSimLockMode === 'unlocked'
+                    ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
+                    : 'bg-[#0E1629] border-slate-800 text-slate-400 hover:text-white'
+                }`}
+              >
+                잠금없음·해제됨 (바로 자동수락)
+              </button>
+              <button
+                type="button"
+                onClick={() => setScreenOffSimLockMode('secure')}
+                className={`py-1.5 px-2 rounded-lg border font-bold transition-colors ${
+                  screenOffSimLockMode === 'secure'
+                    ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                    : 'bg-[#0E1629] border-slate-800 text-slate-400 hover:text-white'
+                }`}
+              >
+                PIN·패턴 보안잠금 (HUD 표시)
+              </button>
             </div>
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  if (screenOffWakeTimerRef.current) window.clearTimeout(screenOffWakeTimerRef.current);
-                  setScreenOffPhase('pill');
-                  setScreenOffAutoAccepted(false);
-                  setScreenOffCountdown(Math.max(5, Math.min(300, urgentOptions.displaySeconds)));
-                  if (screenOffListenerEnabled) {
-                    screenOffWakeTimerRef.current = window.setTimeout(() => {
-                      if (screenOffAutoAcceptAction) setScreenOffAutoAccepted(true);
-                      if (screenOffWakeEnabled) {
-                        setScreenOffPhase('woken');
-                        if (urgentSoundEnabled) {
-                          playAlertSound({
-                            soundIndex: urgentOptions.soundIndex,
-                            repeat: urgentOptions.soundRepeat,
-                            onCycleStart: (ts) => setAudioCycleStartPerfMs(ts),
-                          });
-                        }
-                      }
-                    }, 1100);
-                  }
-                }}
+                onClick={runScreenOffSimulation}
                 className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-[#050811] text-xs font-black transition-colors"
               >
                 <Moon className="w-3.5 h-3.5" />
-                화면 꺼짐 오더 시뮬 실행
+                {screenOffSimLockMode === 'unlocked'
+                  ? '화면 꺼짐→깨움·즉시 자동수락 시뮬'
+                  : '화면 꺼짐→잠금화면 HUD 시뮬'}
               </button>
             </div>
             <div className="flex items-start gap-1.5 text-[10px] text-slate-400">
               <Lock className="w-3 h-3 shrink-0 mt-0.5 text-amber-400" />
-              <span>보안 잠금(PIN·지문) 시 전체 앱 열기는 기기 인증이 필요하며, 알림 자체 [수락] 버튼은 잠금해제 없이 실행됩니다.</span>
+              <span>
+                잠금 없음/스와이프/Extend Unlock 상태에서는 알림 수신 즉시 화면을 깨우고 오더 화면을 열어 바로 자동수락합니다. 패턴·PIN 보안 잠금 상태에서는 알림 자체 [수락] 버튼만 잠금해제 없이 즉시 실행됩니다.
+              </span>
             </div>
           </div>
 
@@ -3397,7 +3712,9 @@ export function Fold5Simulator() {
             <div className={alarmCardFilter === 'all' || alarmCardFilter === 'urgent' ? 'rounded-lg border border-red-200 bg-red-50/70 p-2.5 space-y-2' : 'hidden'}>
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <div className="text-xs font-bold text-red-900">1. 긴급알람 (6,000원+ 무조건 · 3조건+)</div>
+                  <div className="text-xs font-bold text-red-900">
+                    1. 긴급알람 ({priceFilterEnabled ? `${formatWon(minPriceWon)}+` : '기준단가 끔'} · 3조건+)
+                  </div>
                   <div className="text-[11px] text-slate-600">다중 오더 시 단가 높은 순서대로 건당 1회씩만 알림</div>
                 </div>
                 <button
@@ -3691,15 +4008,40 @@ export function Fold5Simulator() {
                     ))}
                   </select>
                 </div>
+                <div className="pt-1 border-t border-blue-100 flex flex-wrap items-center justify-between gap-1.5">
+                  <span className="text-[10.5px] font-bold text-blue-900">
+                    확인 배너 표출 시간: {formatUrgentDurationLabel(confirmDisplaySeconds)}
+                  </span>
+                  <select
+                    aria-label="확인 배너 표출 시간 선택"
+                    value={confirmDisplaySeconds}
+                    onChange={(e) => {
+                      const sec = Number(e.target.value);
+                      setConfirmDisplaySeconds(sec);
+                      appendLog(`확인 배너 표출 시간 변경: ${sec}초`, 'info');
+                    }}
+                    className="h-7 px-2 rounded border border-blue-300 bg-white text-[11px] font-semibold text-slate-800"
+                  >
+                    {ALERT_DISPLAY_DURATION_OPTIONS.map((sec) => (
+                      <option key={`cdur-${sec}`} value={sec}>
+                        {formatUrgentDurationLabel(sec)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
             </div>
 
-            {/* 3. 소액 퀵 수락 알람 (독립 스위치 · 알림음 · 쿨타임 · 적용 앱) */}
+            {/* 3. 소액 퀵 수락 알람 (기준 금액 변경 · 폭주 제한 · 표출 시간 · 쿨타임 · 적용 앱) */}
             <div className={alarmCardFilter === 'all' || alarmCardFilter === 'small' ? 'rounded-lg border border-teal-200 bg-teal-50/70 p-2.5 space-y-2' : 'hidden'}>
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <div className="text-xs font-bold text-teal-900">3. 소액 퀵 알람 (6,000원 미만 전체)</div>
-                  <div className="text-[11px] text-slate-600">3,000원대·4,000원대 등 모든 6,000원 미만 + 검색어 시 확인알람 동시 표출</div>
+                  <div className="text-xs font-bold text-teal-900">
+                    3. 소액 퀵 알람 ({formatWon(smallPriceThresholdWon)} 미만 전체)
+                  </div>
+                  <div className="text-[11px] text-slate-600">
+                    기본 6,000원 (자유 변경) 미만 + 검색어 시 확인알람 동시 표출
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -3779,25 +4121,269 @@ export function Fold5Simulator() {
                   })}
                 </div>
               )}
-              <div className="pt-1 border-t border-teal-200/80 flex flex-wrap items-center justify-between gap-1.5">
-                <span className="text-[10.5px] font-bold text-teal-900">
-                  소액 쿨타임 (울린 후 억제):{' '}
-                  {smallPriceCooldownSeconds === 0 ? '끔' : formatUrgentDurationLabel(smallPriceCooldownSeconds)}
-                  {categoryCooldownRemain.SMALL_PRICE > 0 && ` (남음 ${categoryCooldownRemain.SMALL_PRICE}초)`}
+              {/* 소액 퀵 기준 금액 자유 설정 */}
+              <div className="rounded border border-teal-200 bg-white/80 p-2 space-y-1.5">
+                <div className="flex items-center justify-between text-[10.5px]">
+                  <span className="font-bold text-teal-900">소액 퀵 기준 금액 (기본 6,000원)</span>
+                  <span className="font-mono font-bold text-teal-700">{formatWon(smallPriceThresholdWon)} 미만</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="number"
+                    min={1000}
+                    step={500}
+                    value={smallPriceThresholdInput}
+                    onChange={(e) => setSmallPriceThresholdInput(e.target.value)}
+                    aria-label="소액 퀵 기준 금액(원)"
+                    className="flex-1 h-8 px-2.5 rounded border border-teal-200 bg-white text-xs font-mono tabular-nums text-slate-900"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleApplySmallPriceThreshold}
+                    className="h-8 px-3 rounded border border-teal-600 bg-teal-700 text-white text-[11px] font-bold hover:bg-teal-800 whitespace-nowrap"
+                  >
+                    금액 적용
+                  </button>
+                </div>
+              </div>
+
+              {/* 소액 폭주 제한 설정 */}
+              <div className="rounded border border-teal-200 bg-white/80 p-2 space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10.5px]">
+                  <span className="font-bold text-teal-900">
+                    소액알람 폭주 제한 · 차단 {smallPriceFloodBlockedCount}건
+                  </span>
+                  <span className="font-mono text-teal-700">
+                    {smallPriceFloodGuardEnabled
+                      ? `${(smallPriceFloodCooldownMs / 1000).toFixed(1).replace(/\.0$/, '')}초 · 20초 ${smallPriceFloodMaxInWindow}건`
+                      : '해제됨'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setSmallPriceFloodGuardEnabled((v) => !v)}
+                    className={`px-1.5 py-1 rounded text-[10px] font-bold border ${
+                      smallPriceFloodGuardEnabled
+                        ? 'bg-teal-700 text-white border-teal-700'
+                        : 'bg-white text-slate-600 border-slate-300'
+                    }`}
+                  >
+                    {smallPriceFloodGuardEnabled ? '폭주 제한 ON' : '폭주 제한 OFF'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSmallPriceFloodGuardEnabled(true);
+                      setSmallPriceFloodCooldownMs(4000);
+                      setSmallPriceFloodMaxInWindow(1);
+                    }}
+                    className={`px-1.5 py-1 rounded text-[10px] font-semibold border ${
+                      smallPriceFloodGuardEnabled && smallPriceFloodCooldownMs >= 3500
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-white text-slate-700 border-slate-300'
+                    }`}
+                  >
+                    엄격 4초·1건
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSmallPriceFloodGuardEnabled(true);
+                      setSmallPriceFloodCooldownMs(2500);
+                      setSmallPriceFloodMaxInWindow(2);
+                    }}
+                    className={`px-1.5 py-1 rounded text-[10px] font-semibold border ${
+                      smallPriceFloodGuardEnabled && smallPriceFloodCooldownMs === 2500 && smallPriceFloodMaxInWindow === 2
+                        ? 'bg-teal-600 text-white border-teal-600'
+                        : 'bg-white text-slate-700 border-slate-300'
+                    }`}
+                  >
+                    표준 2.5초·2건
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSmallPriceFloodGuardEnabled(true);
+                      setSmallPriceFloodCooldownMs(1200);
+                      setSmallPriceFloodMaxInWindow(4);
+                    }}
+                    className={`px-1.5 py-1 rounded text-[10px] font-semibold border ${
+                      smallPriceFloodGuardEnabled && smallPriceFloodCooldownMs <= 1500
+                        ? 'bg-cyan-700 text-white border-cyan-700'
+                        : 'bg-white text-slate-700 border-slate-300'
+                    }`}
+                  >
+                    여유 1.2초·4건
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSmallPriceFloodBlockedCount(0);
+                      smallPriceSoundTimestampsRef.current = [];
+                      lastSmallPriceSoundAtRef.current = 0;
+                    }}
+                    className="px-1.5 py-1 rounded text-[10px] font-semibold border border-slate-300 bg-white text-slate-700"
+                  >
+                    차단 초기화
+                  </button>
+                </div>
+              </div>
+
+              <div className="pt-1 border-t border-teal-200/80 space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <span className="text-[10.5px] font-bold text-teal-900">
+                    소액 쿨타임 (울린 후 억제):{' '}
+                    {smallPriceCooldownSeconds === 0 ? '끔' : formatUrgentDurationLabel(smallPriceCooldownSeconds)}
+                    {categoryCooldownRemain.SMALL_PRICE > 0 && ` (남음 ${categoryCooldownRemain.SMALL_PRICE}초)`}
+                  </span>
+                  <select
+                    aria-label="소액 퀵 알람 쿨타임 선택"
+                    value={smallPriceCooldownSeconds}
+                    onChange={(e) => {
+                      const sec = Number(e.target.value);
+                      setSmallPriceCooldownSeconds(sec);
+                      appendLog(`소액 퀵 쿨타임 변경: ${sec === 0 ? '끔' : `${sec}초`}`, 'info');
+                    }}
+                    className="h-7 px-2 rounded border border-teal-300 bg-white text-[11px] font-semibold text-slate-800"
+                  >
+                    {ALERT_COOLDOWN_OPTIONS.map((sec) => (
+                      <option key={`scd-${sec}`} value={sec}>
+                        {sec === 0 ? '쿨타임 끔 (0초)' : `${formatUrgentDurationLabel(sec)}`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <span className="text-[10.5px] font-bold text-teal-900">
+                    소액 배너 표출 시간: {formatUrgentDurationLabel(smallPriceDisplaySeconds)}
+                  </span>
+                  <select
+                    aria-label="소액 배너 표출 시간 선택"
+                    value={smallPriceDisplaySeconds}
+                    onChange={(e) => {
+                      const sec = Number(e.target.value);
+                      setSmallPriceDisplaySeconds(sec);
+                      appendLog(`소액 배너 표출 시간 변경: ${sec}초`, 'info');
+                    }}
+                    className="h-7 px-2 rounded border border-teal-300 bg-white text-[11px] font-semibold text-slate-800"
+                  >
+                    {ALERT_DISPLAY_DURATION_OPTIONS.map((sec) => (
+                      <option key={`sdur-${sec}`} value={sec}>
+                        {formatUrgentDurationLabel(sec)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            {/* 4. 불확실(저신뢰) 배너 · 표출 시간 · 폭주 방지 */}
+            <div className={alarmCardFilter === 'all' ? 'rounded-lg border border-amber-200 bg-amber-50/70 p-2.5 space-y-2' : 'hidden'}>
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-bold text-amber-950">4. 불확실(저신뢰) 배너 · 표출 시간 · 폭주 방지</div>
+                  <div className="text-[11px] text-slate-600">신뢰도 낮음(UNVERIFIED) 무음 배너의 표출 시간 및 폭주 억제</div>
+                </div>
+              </div>
+              <div className="rounded border border-amber-200 bg-white/80 p-2 space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10.5px]">
+                  <span className="font-bold text-amber-950">
+                    불확실 배너 폭주 제한 · 차단 {unverifiedFloodBlockedCount}건
+                  </span>
+                  <span className="font-mono text-amber-800">
+                    {unverifiedFloodGuardEnabled
+                      ? `${(unverifiedFloodCooldownMs / 1000).toFixed(1).replace(/\.0$/, '')}초 · 20초 ${unverifiedFloodMaxInWindow}건`
+                      : '해제됨'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setUnverifiedFloodGuardEnabled((v) => !v)}
+                    className={`px-1.5 py-1 rounded text-[10px] font-bold border ${
+                      unverifiedFloodGuardEnabled
+                        ? 'bg-amber-600 text-white border-amber-600'
+                        : 'bg-white text-slate-600 border-slate-300'
+                    }`}
+                  >
+                    {unverifiedFloodGuardEnabled ? '폭주 제한 ON' : '폭주 제한 OFF'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUnverifiedFloodGuardEnabled(true);
+                      setUnverifiedFloodCooldownMs(4000);
+                      setUnverifiedFloodMaxInWindow(1);
+                    }}
+                    className={`px-1.5 py-1 rounded text-[10px] font-semibold border ${
+                      unverifiedFloodGuardEnabled && unverifiedFloodCooldownMs >= 3500
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-white text-slate-700 border-slate-300'
+                    }`}
+                  >
+                    엄격 4초·1건
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUnverifiedFloodGuardEnabled(true);
+                      setUnverifiedFloodCooldownMs(3000);
+                      setUnverifiedFloodMaxInWindow(1);
+                    }}
+                    className={`px-1.5 py-1 rounded text-[10px] font-semibold border ${
+                      unverifiedFloodGuardEnabled && unverifiedFloodCooldownMs === 3000 && unverifiedFloodMaxInWindow === 1
+                        ? 'bg-amber-700 text-white border-amber-700'
+                        : 'bg-white text-slate-700 border-slate-300'
+                    }`}
+                  >
+                    표준 3초·1건
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUnverifiedFloodGuardEnabled(true);
+                      setUnverifiedFloodCooldownMs(1500);
+                      setUnverifiedFloodMaxInWindow(3);
+                    }}
+                    className={`px-1.5 py-1 rounded text-[10px] font-semibold border ${
+                      unverifiedFloodGuardEnabled && unverifiedFloodCooldownMs <= 1600
+                        ? 'bg-blue-700 text-white border-blue-700'
+                        : 'bg-white text-slate-700 border-slate-300'
+                    }`}
+                  >
+                    여유 1.5초·3건
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUnverifiedFloodBlockedCount(0);
+                      unverifiedSoundTimestampsRef.current = [];
+                      lastUnverifiedSoundAtRef.current = 0;
+                    }}
+                    className="px-1.5 py-1 rounded text-[10px] font-semibold border border-slate-300 bg-white text-slate-700"
+                  >
+                    차단 초기화
+                  </button>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-amber-200/80">
+                <span className="text-[10.5px] font-bold text-amber-950">
+                  불확실 배너 표출 시간: {formatUrgentDurationLabel(unverifiedDisplaySeconds)}
                 </span>
                 <select
-                  aria-label="소액 퀵 알람 쿨타임 선택"
-                  value={smallPriceCooldownSeconds}
+                  aria-label="불확실 배너 표출 시간 선택"
+                  value={unverifiedDisplaySeconds}
                   onChange={(e) => {
                     const sec = Number(e.target.value);
-                    setSmallPriceCooldownSeconds(sec);
-                    appendLog(`소액 퀵 쿨타임 변경: ${sec === 0 ? '끔' : `${sec}초`}`, 'info');
+                    setUnverifiedDisplaySeconds(sec);
+                    appendLog(`불확실 배너 표출 시간 변경: ${sec}초`, 'info');
                   }}
-                  className="h-7 px-2 rounded border border-teal-300 bg-white text-[11px] font-semibold text-slate-800"
+                  className="h-7 px-2 rounded border border-amber-300 bg-white text-[11px] font-semibold text-slate-800"
                 >
-                  {ALERT_COOLDOWN_OPTIONS.map((sec) => (
-                    <option key={`scd-${sec}`} value={sec}>
-                      {sec === 0 ? '쿨타임 끔 (0초)' : `${formatUrgentDurationLabel(sec)}`}
+                  {ALERT_DISPLAY_DURATION_OPTIONS.map((sec) => (
+                    <option key={`udur-${sec}`} value={sec}>
+                      {formatUrgentDurationLabel(sec)}
                     </option>
                   ))}
                 </select>
@@ -3996,6 +4582,76 @@ export function Fold5Simulator() {
                   >
                     차단 초기화
                   </button>
+                </div>
+              </div>
+
+              {/* 자동터치 속도 & 1~3회 연속터치 옵션 */}
+              <div className="rounded-md border border-teal-300 bg-white/85 p-2.5 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-slate-900">
+                    수락 자동터치 속도 &amp; 연속터치 (기존 조건 + 기준단가 {priceFilterEnabled ? `${formatWon(minPriceWon)}+` : '제한끔'} 일치 시만)
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1">
+                  {(
+                    [
+                      { id: 'INSTANT', label: '초고속 (즉시)' },
+                      { id: 'FAST', label: '빠름 (0.1초)' },
+                      { id: 'AVERAGE', label: '평균 (0.35초)' },
+                      { id: 'SAFE', label: '안전 (0.55초)' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setAutoTouchSpeedMode(opt.id);
+                        appendLog(`자동터치 속도 변경: ${opt.label}`, 'info');
+                      }}
+                      className={`px-2 py-1.5 rounded text-[10.5px] font-bold border transition-colors ${
+                        autoTouchSpeedMode === opt.id
+                          ? 'bg-teal-700 text-white border-teal-700 shadow-sm'
+                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-teal-100">
+                  <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-800 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={autoTouchBurstEnabled}
+                      onChange={(e) => {
+                        const on = e.target.checked;
+                        setAutoTouchBurstEnabled(on);
+                        appendLog(on ? `초기 연속터치 ON (${autoTouchBurstCount}회)` : '초기 연속터치 OFF', 'info');
+                      }}
+                      className="accent-teal-600"
+                    />
+                    <span>수락 버튼 감지 시 1~3회 연속터치</span>
+                  </label>
+                  <div className="flex items-center gap-1">
+                    {[1, 2, 3].map((cnt) => (
+                      <button
+                        key={cnt}
+                        type="button"
+                        disabled={!autoTouchBurstEnabled}
+                        onClick={() => {
+                          setAutoTouchBurstCount(cnt);
+                          appendLog(`초기 연속터치 횟수: ${cnt}회`, 'info');
+                        }}
+                        className={`px-2 py-1 rounded text-[10.5px] font-bold border transition-colors disabled:opacity-40 ${
+                          autoTouchBurstCount === cnt && autoTouchBurstEnabled
+                            ? 'bg-slate-900 text-white border-slate-900'
+                            : 'bg-white text-slate-700 border-slate-300'
+                        }`}
+                      >
+                        {cnt}회
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
             </div>

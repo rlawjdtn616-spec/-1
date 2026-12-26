@@ -1,5 +1,6 @@
 package com.quickcall.manager.alert
 
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -35,6 +36,17 @@ object ScreenOffOrderBridge {
     const val CHANNEL_ID_SCREEN_OFF_WAKE = "quickcall_screen_off_wake_v1"
     const val NOTIFICATION_ID_SCREEN_OFF_WAKE = 4100
     const val EXTRA_PAYLOAD_ID = "extra_screen_off_payload_id"
+    const val EXTRA_DIRECT_OPEN_AND_FINISH = "extra_screen_off_direct_open_and_finish"
+
+    fun isUnlockedOrSwipeOnly(context: Context): Boolean {
+        val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager ?: return true
+        return !km.isDeviceLocked
+    }
+
+    fun isAlreadyUnlocked(context: Context): Boolean {
+        val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager ?: return true
+        return !km.isKeyguardLocked && !km.isDeviceLocked
+    }
 
     private const val DEDUP_WINDOW_MS = 8_000L
     private const val PAYLOAD_TTL_MS = 180_000L
@@ -271,7 +283,8 @@ object ScreenOffOrderBridge {
         context: Context,
         payload: ScreenOffPayload,
         autoWake: Boolean = true,
-        playSound: Boolean = true
+        playSound: Boolean = true,
+        directOpenAndFinish: Boolean = false
     ) {
         val appCtx = context.applicationContext
         storePayload(payload)
@@ -328,6 +341,7 @@ object ScreenOffOrderBridge {
                 Intent.FLAG_ACTIVITY_CLEAR_TOP or
                 Intent.FLAG_ACTIVITY_NO_USER_ACTION
             putExtra(EXTRA_PAYLOAD_ID, payload.id)
+            putExtra(EXTRA_DIRECT_OPEN_AND_FINISH, directOpenAndFinish)
         }
 
         val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE

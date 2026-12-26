@@ -68,7 +68,8 @@ data class DetectionEvent(
     val detectedAtEpochMs: Long = 0L,
     val screenFingerprint: String = "",
     val acceptButton: AcceptButtonVerification = AcceptButtonVerification(),
-    val clickConsumed: Boolean = false
+    val clickConsumed: Boolean = false,
+    val conditionMatched: Boolean = true
 )
 
 data class DetectionLogEntry(
@@ -81,10 +82,14 @@ data class QuickCallUiState(
     val runState: OcrRunState = OcrRunState.IDLE,
     val displayGeometry: DisplayGeometry = DisplayGeometry(),
     val minPriceWon: Int = PriceParser.DEFAULT_MIN_PRICE_WON,
+    val smallPriceThresholdWon: Int = PriceParser.DEFAULT_MIN_PRICE_WON,
     val priceFilterEnabled: Boolean = true,
     val alarmEnabled: Boolean = true,
     val ocrAlarmEnabled: Boolean = true,
     val autoTouchEnabled: Boolean = false,
+    val autoTouchSpeedMode: AutoTouchSpeedMode = AutoTouchSpeedMode.AVERAGE,
+    val autoTouchBurstEnabled: Boolean = false,
+    val autoTouchBurstCount: Int = 2,
     val autoTouchBannerMode: AutoTouchBannerMode = AutoTouchBannerMode.STATUS_BAR,
     val autoTouchBannerMinimized: Boolean = true,
     val urgentFloodGuardEnabled: Boolean = true,
@@ -95,6 +100,14 @@ data class QuickCallUiState(
     val checkFloodCooldownMs: Long = 2_500L,
     val checkFloodMaxInWindow: Int = 2,
     val checkFloodBlockedCount: Int = 0,
+    val smallPriceFloodGuardEnabled: Boolean = true,
+    val smallPriceFloodCooldownMs: Long = 2_500L,
+    val smallPriceFloodMaxInWindow: Int = 2,
+    val smallPriceFloodBlockedCount: Int = 0,
+    val unverifiedFloodGuardEnabled: Boolean = true,
+    val unverifiedFloodCooldownMs: Long = 3_000L,
+    val unverifiedFloodMaxInWindow: Int = 1,
+    val unverifiedFloodBlockedCount: Int = 0,
     val autoTouchStatusMessage: String = "자동 터치 꺼짐 (알림 + 수동 확인 클릭 모드)",
     val enabledQuickTypes: Set<QuickType> = QuickType.ALL_TYPES.toSet(),
     val enabledCargoKeywords: Set<String> = KeywordMatcher.CARGO_KEYWORDS.toSet(),
@@ -141,6 +154,10 @@ data class QuickCallUiState(
     val urgentScreenBandEnabled: Boolean = true,
     val urgentBandGlow: Float = 1.0f,
     val urgentDisplaySeconds: Int = 60,
+    val urgentKeepBannerAfterAccept: Boolean = true,
+    val confirmDisplaySeconds: Int = 30,
+    val smallPriceDisplaySeconds: Int = 30,
+    val unverifiedDisplaySeconds: Int = 20,
     val urgentCooldownSeconds: Int = 30,
     val checkCooldownSeconds: Int = 30,
     val smallPriceCooldownSeconds: Int = 30,
@@ -171,8 +188,10 @@ data class QuickCallUiState(
     val confidenceTestMode: String = "auto",
     val screenOffListenerEnabled: Boolean = true,
     val screenOffWakeEnabled: Boolean = true,
+    val screenOffSmallPriceEnabled: Boolean = true,
     val screenOffAutoAcceptAction: Boolean = true,
     val screenOffAutoOpenOnWake: Boolean = false,
+    val screenOffUnlockedDirectAccept: Boolean = true,
     val logs: List<DetectionLogEntry> = emptyList()
 )
 
@@ -202,6 +221,27 @@ enum class UrgentAlertStyle(val prefValue: String, val labelKo: String) {
     }
 }
 
+enum class AutoTouchSpeedMode(
+    val prefValue: String,
+    val labelKo: String,
+    val shortLabel: String,
+    val minDelayMs: Long,
+    val maxDelayMs: Long,
+    val minStrokeMs: Long,
+    val maxStrokeMs: Long
+) {
+    INSTANT("INSTANT", "즉시 초고속 (0~25ms)", "즉시초고속", 0L, 25L, 32L, 42L),
+    FAST("FAST", "고속 (90~160ms)", "고속", 90L, 160L, 45L, 60L),
+    AVERAGE("AVERAGE", "평균 (280~440ms)", "평균", 280L, 440L, 68L, 88L),
+    SAFE("SAFE", "안전 (460~680ms)", "안전", 460L, 680L, 88L, 115L);
+
+    companion object {
+        fun fromPref(value: String?): AutoTouchSpeedMode {
+            return entries.firstOrNull { it.prefValue == value } ?: AVERAGE
+        }
+    }
+}
+
 enum class AlarmCategory {
     URGENT,
     CHECK,
@@ -209,10 +249,10 @@ enum class AlarmCategory {
 }
 
 object QuickCallStateRepository {
-    const val APP_VERSION = "2.5.0"
-    const val APP_VERSION_CODE = 22
+    const val APP_VERSION = "2.6.0"
+    const val APP_VERSION_CODE = 23
     const val VERSION_CHANGELOG_INLINE =
-        "v2.5.0 기준: 화면 내부 색칠만 완전 제거 · 테두리 경보 띠·사이렌 경광등·옵시디언 HUD·자동터치 최우선 유지"
+        "v2.6.0: 기준단가 연동 긴급·수락하기 조건 일치, 소액 기준금액 자유변경(기본 6,000원), 확인/소액/불확실 배너 표출시간·폭주방지, 화면꺼짐 소액 분리, 자동터치 속도·1~3회 연속터치"
 
     private val _uiState = MutableStateFlow(QuickCallUiState())
     val uiState: StateFlow<QuickCallUiState> = _uiState.asStateFlow()
@@ -384,6 +424,86 @@ object QuickCallStateRepository {
         }
     }
 
+    fun setSmallPriceFloodLimit(
+        enabled: Boolean,
+        cooldownMs: Long,
+        maxInWindow: Int,
+        logChange: Boolean = true
+    ) {
+        val safeCooldown = cooldownMs.coerceIn(500L, 15_000L)
+        val safeMax = maxInWindow.coerceIn(1, 10)
+        com.quickcall.manager.alert.AlertFilterGate.configureSmallPriceFloodLimit(enabled, safeCooldown, safeMax)
+        _uiState.update { current ->
+            val next = current.copy(
+                smallPriceFloodGuardEnabled = enabled,
+                smallPriceFloodCooldownMs = safeCooldown,
+                smallPriceFloodMaxInWindow = safeMax
+            )
+            if (!logChange) return@update next
+            val msg = if (enabled) {
+                val secStr = String.format(Locale.US, "%.1f초", safeCooldown / 1000.0)
+                "소액알람 폭주 제한 설정: 켜짐 (최소 간격 $secStr · 20초 내 최대 ${safeMax}건)"
+            } else {
+                "소액알람 폭주 제한 설정: 꺼짐"
+            }
+            appendLogInternal(next, msg, isError = false)
+        }
+    }
+
+    fun resetSmallPriceFloodBlockedCount() {
+        com.quickcall.manager.alert.AlertFilterGate.resetSmallPriceFloodBlockedCount()
+        _uiState.update { current ->
+            val next = current.copy(smallPriceFloodBlockedCount = 0)
+            appendLogInternal(next, "소액알람 폭주 차단 기록 초기화됨", isError = false)
+        }
+    }
+
+    fun recordSmallPriceFloodBlocked(totalCount: Int) {
+        _uiState.update { current ->
+            current.copy(smallPriceFloodBlockedCount = totalCount)
+        }
+    }
+
+    fun setUnverifiedFloodLimit(
+        enabled: Boolean,
+        cooldownMs: Long,
+        maxInWindow: Int,
+        logChange: Boolean = true
+    ) {
+        val safeCooldown = cooldownMs.coerceIn(500L, 15_000L)
+        val safeMax = maxInWindow.coerceIn(1, 10)
+        com.quickcall.manager.alert.AlertFilterGate.configureUnverifiedFloodLimit(enabled, safeCooldown, safeMax)
+        _uiState.update { current ->
+            val next = current.copy(
+                unverifiedFloodGuardEnabled = enabled,
+                unverifiedFloodCooldownMs = safeCooldown,
+                unverifiedFloodMaxInWindow = safeMax
+            )
+            if (!logChange) return@update next
+            val msg = if (enabled) {
+                val secStr = String.format(Locale.US, "%.1f초", safeCooldown / 1000.0)
+                "불확실알람 폭주 제한 설정: 켜짐 (최소 간격 $secStr · 20초 내 최대 ${safeMax}건)"
+            } else {
+                "불확실알람 폭주 제한 설정: 꺼짐"
+            }
+            appendLogInternal(next, msg, isError = false)
+        }
+    }
+
+    fun resetUnverifiedFloodBlockedCount() {
+        com.quickcall.manager.alert.AlertFilterGate.resetUnverifiedFloodBlockedCount()
+        _uiState.update { current ->
+            val next = current.copy(unverifiedFloodBlockedCount = 0)
+            appendLogInternal(next, "불확실알람 폭주 차단 기록 초기화됨", isError = false)
+        }
+    }
+
+    fun recordUnverifiedFloodBlocked(totalCount: Int) {
+        _uiState.update { current ->
+            current.copy(unverifiedFloodBlockedCount = totalCount)
+        }
+    }
+
     fun updateAutoTouchProgress(statusMessage: String, logMessage: String? = null) {
         _uiState.update { current ->
             val next = current.copy(
@@ -409,9 +529,10 @@ object QuickCallStateRepository {
 
     fun setPriceRule(minPriceWon: Int, enabled: Boolean) {
         val safeMin = minPriceWon.coerceIn(0, 1_000_000)
+        com.quickcall.manager.alert.AlertFilterGate.configurePriceThresholds(safeMin, _uiState.value.smallPriceThresholdWon)
         _uiState.update { current ->
             val msg = if (enabled) {
-                "알림·자동터치 단가 기준 변경: ${PriceParser.formatWon(safeMin)} 이상"
+                "기준 단가 변경: ${PriceParser.formatWon(safeMin)} 이상 (긴급알람·수락/수락하기 자동터치 동시 연동)"
             } else {
                 "단가 기준 꺼짐 (유형·검색어 일치 시 실행)"
             }
@@ -419,6 +540,54 @@ object QuickCallStateRepository {
                 minPriceWon = safeMin,
                 priceFilterEnabled = enabled
             )
+            appendLogInternal(next, msg, isError = false)
+        }
+    }
+
+    fun setSmallPriceThresholdWon(thresholdWon: Int) {
+        val safeThreshold = thresholdWon.coerceIn(100, 1_000_000)
+        com.quickcall.manager.alert.AlertFilterGate.configurePriceThresholds(_uiState.value.minPriceWon, safeThreshold)
+        _uiState.update { current ->
+            val next = current.copy(smallPriceThresholdWon = safeThreshold)
+            appendLogInternal(
+                next,
+                "소액 퀵 기준 금액 변경: ${PriceParser.formatWon(safeThreshold)} 미만 (기본 6,000원)",
+                isError = false
+            )
+        }
+    }
+
+    fun setAutoTouchSpeedMode(mode: AutoTouchSpeedMode) {
+        _uiState.update { current ->
+            val next = current.copy(autoTouchSpeedMode = mode)
+            appendLogInternal(next, "자동터치 속도 옵션 변경: ${mode.labelKo}", isError = false)
+        }
+    }
+
+    fun setAutoTouchBurst(enabled: Boolean, count: Int = _uiState.value.autoTouchBurstCount) {
+        val safeCount = count.coerceIn(1, 3)
+        _uiState.update { current ->
+            val next = current.copy(
+                autoTouchBurstEnabled = enabled,
+                autoTouchBurstCount = safeCount
+            )
+            val msg = if (enabled) {
+                "자동터치 수락 감지 시 ${safeCount}회 연속터치 켜짐"
+            } else {
+                "자동터치 연속터치 꺼짐 (단일 속도 간격 유지)"
+            }
+            appendLogInternal(next, msg, isError = false)
+        }
+    }
+
+    fun setScreenOffSmallPriceEnabled(enabled: Boolean) {
+        _uiState.update { current ->
+            val next = current.copy(screenOffSmallPriceEnabled = enabled)
+            val msg = if (enabled) {
+                "화면 꺼짐 시 소액 퀵 알림 켜짐"
+            } else {
+                "화면 꺼짐 시 소액 퀵 알림 꺼짐 (긴급알람은 계속 작동)"
+            }
             appendLogInternal(next, msg, isError = false)
         }
     }
@@ -491,9 +660,9 @@ object QuickCallStateRepository {
     fun setAlarmCategoryEnabled(category: AlarmCategory, enabled: Boolean) {
         _uiState.update { current ->
             val (next, label) = when (category) {
-                AlarmCategory.URGENT -> current.copy(urgentAlarmEnabled = enabled) to "긴급알람 (6,000원+ / 3조건)"
+                AlarmCategory.URGENT -> current.copy(urgentAlarmEnabled = enabled) to "긴급알람 (${PriceParser.formatWon(current.minPriceWon)}+ / 3조건)"
                 AlarmCategory.CHECK -> current.copy(checkAlarmEnabled = enabled) to "확인알람 (검색어 기준)"
-                AlarmCategory.SMALL_PRICE -> current.copy(smallPriceAlarmEnabled = enabled) to "소액 퀵 알람 (6,000원 미만 전체)"
+                AlarmCategory.SMALL_PRICE -> current.copy(smallPriceAlarmEnabled = enabled) to "소액 퀵 알람 (${PriceParser.formatWon(current.smallPriceThresholdWon)} 미만)"
             }
             val msg = if (enabled) "$label 켜짐" else "$label 꺼짐"
             appendLogInternal(next, msg, isError = false)
@@ -604,6 +773,42 @@ object QuickCallStateRepository {
             val next = current.copy(urgentDisplaySeconds = valid)
             val label = formatDurationLabelKo(valid)
             appendLogInternal(next, "긴급 경보 표시 시간 변경: $label (다중 배너도 설정 시간 준수 · 만료 순 차례대로 닫힘)", isError = false)
+        }
+    }
+
+    fun setUrgentKeepBannerAfterAccept(enabled: Boolean) {
+        _uiState.update { current ->
+            val next = current.copy(urgentKeepBannerAfterAccept = enabled)
+            val msg = if (enabled) {
+                "수락 후에도 긴급 배너 설정 표출시간(${formatDurationLabelKo(next.urgentDisplaySeconds)})까지 유지 후 자동 종료 켜짐"
+            } else {
+                "수락 완료 시 긴급 배너 즉시 닫힘으로 변경됨"
+            }
+            appendLogInternal(next, msg, isError = false)
+        }
+    }
+
+    fun setConfirmDisplaySeconds(seconds: Int) {
+        val valid = seconds.coerceIn(5, 300)
+        _uiState.update { current ->
+            val next = current.copy(confirmDisplaySeconds = valid)
+            appendLogInternal(next, "확인 배너 표시 시간 변경: ${formatDurationLabelKo(valid)}", isError = false)
+        }
+    }
+
+    fun setSmallPriceDisplaySeconds(seconds: Int) {
+        val valid = seconds.coerceIn(5, 300)
+        _uiState.update { current ->
+            val next = current.copy(smallPriceDisplaySeconds = valid)
+            appendLogInternal(next, "소액 배너 표시 시간 변경: ${formatDurationLabelKo(valid)}", isError = false)
+        }
+    }
+
+    fun setUnverifiedDisplaySeconds(seconds: Int) {
+        val valid = seconds.coerceIn(5, 300)
+        _uiState.update { current ->
+            val next = current.copy(unverifiedDisplaySeconds = valid)
+            appendLogInternal(next, "불확실 배너 표시 시간 변경: ${formatDurationLabelKo(valid)}", isError = false)
         }
     }
 
@@ -766,6 +971,19 @@ object QuickCallStateRepository {
                 next,
                 if (enabled) "화면 깨움 시 오더 앱 자동 열기 및 잠금해제 자동터치 연동 켜짐"
                 else "화면 깨움 시 오더 앱 자동 열기 꺼짐 (버튼 누를 때 열기)",
+                isError = false
+            )
+        }
+    }
+
+    fun setScreenOffUnlockedDirectAccept(enabled: Boolean, logChange: Boolean = true) {
+        _uiState.update { current ->
+            val next = current.copy(screenOffUnlockedDirectAccept = enabled)
+            if (!logChange) return@update next
+            appendLogInternal(
+                next,
+                if (enabled) "잠금해제(잠금없음·Extend Unlock) 화면꺼짐 시 즉시 깨워 자동수락 켜짐"
+                else "잠금해제 화면꺼짐 즉시 자동수락 꺼짐 (잠금화면 HUD 표시 우선)",
                 isError = false
             )
         }
@@ -935,6 +1153,7 @@ object QuickCallStateRepository {
         urgentScreenBandEnabled: Boolean = true,
         urgentBandGlow: Float = 1.0f,
         urgentDisplaySeconds: Int = 60,
+        urgentKeepBannerAfterAccept: Boolean = true,
         urgentCalmMode: Boolean = false,
         urgentAutoCaptureLearningEnabled: Boolean = true,
         autoTouchBannerMinimized: Boolean = true,
@@ -971,18 +1190,40 @@ object QuickCallStateRepository {
         checkFloodGuardEnabled: Boolean = true,
         checkFloodCooldownMs: Long = 2_500L,
         checkFloodMaxInWindow: Int = 2,
+        smallPriceThresholdWon: Int = PriceParser.DEFAULT_MIN_PRICE_WON,
+        confirmDisplaySeconds: Int = 30,
+        smallPriceDisplaySeconds: Int = 30,
+        unverifiedDisplaySeconds: Int = 20,
+        smallPriceFloodGuardEnabled: Boolean = true,
+        smallPriceFloodCooldownMs: Long = 2_500L,
+        smallPriceFloodMaxInWindow: Int = 2,
+        unverifiedFloodGuardEnabled: Boolean = true,
+        unverifiedFloodCooldownMs: Long = 3_000L,
+        unverifiedFloodMaxInWindow: Int = 1,
         screenOffListenerEnabled: Boolean = true,
         screenOffWakeEnabled: Boolean = true,
+        screenOffSmallPriceEnabled: Boolean = true,
         screenOffAutoAcceptAction: Boolean = true,
-        screenOffAutoOpenOnWake: Boolean = false
+        screenOffAutoOpenOnWake: Boolean = false,
+        screenOffUnlockedDirectAccept: Boolean = true,
+        autoTouchSpeedMode: AutoTouchSpeedMode = AutoTouchSpeedMode.AVERAGE,
+        autoTouchBurstEnabled: Boolean = false,
+        autoTouchBurstCount: Int = 2
     ) {
         val safeCooldown = urgentFloodCooldownMs.coerceIn(500L, 15_000L)
         val safeMax = urgentFloodMaxInWindow.coerceIn(1, 10)
         val safeCheckCooldown = checkFloodCooldownMs.coerceIn(500L, 15_000L)
         val safeCheckMax = checkFloodMaxInWindow.coerceIn(1, 10)
+        val safeSmallFloodCooldown = smallPriceFloodCooldownMs.coerceIn(500L, 15_000L)
+        val safeSmallFloodMax = smallPriceFloodMaxInWindow.coerceIn(1, 10)
+        val safeUnverifiedFloodCooldown = unverifiedFloodCooldownMs.coerceIn(500L, 15_000L)
+        val safeUnverifiedFloodMax = unverifiedFloodMaxInWindow.coerceIn(1, 10)
+        val safeMinPrice = minPriceWon.coerceIn(0, 1_000_000)
+        val safeSmallThreshold = smallPriceThresholdWon.coerceIn(100, 1_000_000)
         val safeUrgentCd = urgentCooldownSeconds.coerceIn(0, 300)
         val safeCheckCd = checkCooldownSeconds.coerceIn(0, 300)
         val safeSmallCd = smallPriceCooldownSeconds.coerceIn(0, 300)
+        com.quickcall.manager.alert.AlertFilterGate.configurePriceThresholds(safeMinPrice, safeSmallThreshold)
         com.quickcall.manager.alert.AlertFilterGate.configureUrgentFloodLimit(
             urgentFloodGuardEnabled,
             safeCooldown,
@@ -992,6 +1233,16 @@ object QuickCallStateRepository {
             checkFloodGuardEnabled,
             safeCheckCooldown,
             safeCheckMax
+        )
+        com.quickcall.manager.alert.AlertFilterGate.configureSmallPriceFloodLimit(
+            smallPriceFloodGuardEnabled,
+            safeSmallFloodCooldown,
+            safeSmallFloodMax
+        )
+        com.quickcall.manager.alert.AlertFilterGate.configureUnverifiedFloodLimit(
+            unverifiedFloodGuardEnabled,
+            safeUnverifiedFloodCooldown,
+            safeUnverifiedFloodMax
         )
         com.quickcall.manager.alert.AlertFilterGate.configureCategoryCooldowns(
             urgentSeconds = safeUrgentCd,
@@ -1006,11 +1257,15 @@ object QuickCallStateRepository {
             current.copy(
                 enabledQuickTypes = quickTypes,
                 enabledCargoKeywords = cargoKeywords,
-                minPriceWon = minPriceWon.coerceIn(0, 1_000_000),
+                minPriceWon = safeMinPrice,
+                smallPriceThresholdWon = safeSmallThreshold,
                 priceFilterEnabled = priceFilterEnabled,
                 alarmEnabled = alarmEnabled,
                 ocrAlarmEnabled = ocrAlarmEnabled,
                 autoTouchEnabled = autoTouchEnabled,
+                autoTouchSpeedMode = autoTouchSpeedMode,
+                autoTouchBurstEnabled = autoTouchBurstEnabled,
+                autoTouchBurstCount = autoTouchBurstCount.coerceIn(1, 3),
                 autoTouchBannerMode = autoTouchBannerMode,
                 autoTouchBannerMinimized = autoTouchBannerMode != AutoTouchBannerMode.EXPANDED,
                 urgentFloodGuardEnabled = urgentFloodGuardEnabled,
@@ -1019,6 +1274,12 @@ object QuickCallStateRepository {
                 checkFloodGuardEnabled = checkFloodGuardEnabled,
                 checkFloodCooldownMs = safeCheckCooldown,
                 checkFloodMaxInWindow = safeCheckMax,
+                smallPriceFloodGuardEnabled = smallPriceFloodGuardEnabled,
+                smallPriceFloodCooldownMs = safeSmallFloodCooldown,
+                smallPriceFloodMaxInWindow = safeSmallFloodMax,
+                unverifiedFloodGuardEnabled = unverifiedFloodGuardEnabled,
+                unverifiedFloodCooldownMs = safeUnverifiedFloodCooldown,
+                unverifiedFloodMaxInWindow = safeUnverifiedFloodMax,
                 targetAllApps = effectiveAll,
                 targetAppPackages = if (effectiveAll) emptySet() else targetAppPackages,
                 targetAppSummary = if (effectiveAll) "모든 앱 (화면 전체)" else targetAppSummary,
@@ -1058,6 +1319,10 @@ object QuickCallStateRepository {
                 urgentScreenBandEnabled = urgentScreenBandEnabled,
                 urgentBandGlow = urgentBandGlow.coerceIn(0.2f, 1.0f),
                 urgentDisplaySeconds = urgentDisplaySeconds.coerceIn(5, 300),
+                urgentKeepBannerAfterAccept = urgentKeepBannerAfterAccept,
+                confirmDisplaySeconds = confirmDisplaySeconds.coerceIn(5, 300),
+                smallPriceDisplaySeconds = smallPriceDisplaySeconds.coerceIn(5, 300),
+                unverifiedDisplaySeconds = unverifiedDisplaySeconds.coerceIn(5, 300),
                 urgentCooldownSeconds = safeUrgentCd,
                 checkCooldownSeconds = safeCheckCd,
                 smallPriceCooldownSeconds = safeSmallCd,
@@ -1082,8 +1347,10 @@ object QuickCallStateRepository {
                 opticalModuleMask = opticalModuleMask and 0b11111111,
                 screenOffListenerEnabled = screenOffListenerEnabled,
                 screenOffWakeEnabled = screenOffWakeEnabled,
+                screenOffSmallPriceEnabled = screenOffSmallPriceEnabled,
                 screenOffAutoAcceptAction = screenOffAutoAcceptAction,
                 screenOffAutoOpenOnWake = screenOffAutoOpenOnWake,
+                screenOffUnlockedDirectAccept = screenOffUnlockedDirectAccept,
                 autoTouchStatusMessage = if (autoTouchEnabled) {
                     AUTO_TOUCH_WAITING_MSG
                 } else {

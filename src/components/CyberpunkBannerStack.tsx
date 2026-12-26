@@ -25,6 +25,7 @@ export interface CyberSpecBanner {
   prioritySoundSkipped?: boolean;
   dlBoostPoints?: number;
   isReAlert?: boolean;
+  acceptedHold?: boolean;
   startedAtMs?: number;
   expiresAtMs?: number;
 }

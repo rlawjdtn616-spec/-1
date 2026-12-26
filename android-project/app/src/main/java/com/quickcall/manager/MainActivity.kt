@@ -42,6 +42,7 @@ import com.quickcall.manager.alert.ScreenOffOrderBridge
 import com.quickcall.manager.databinding.ActivityMainBinding
 import com.quickcall.manager.model.AlarmCategory
 import com.quickcall.manager.model.AutoTouchBannerMode
+import com.quickcall.manager.model.AutoTouchSpeedMode
 import com.quickcall.manager.model.OcrRunState
 import com.quickcall.manager.model.QuickCallStateRepository
 import com.quickcall.manager.model.QuickCallUiState
@@ -254,6 +255,7 @@ class MainActivity : AppCompatActivity() {
         binding.cardUrgentAlarm.visibility = if (sub == "all" || sub == "urgent") View.VISIBLE else View.GONE
         binding.cardCheckAlarm.visibility = if (sub == "all" || sub == "check") View.VISIBLE else View.GONE
         binding.cardSmallAlarm.visibility = if (sub == "all" || sub == "small") View.VISIBLE else View.GONE
+        binding.cardUnverifiedAlarm.visibility = if (sub == "all") View.VISIBLE else View.GONE
 
         styleTabButton(
             binding.btnAlarmSubAll,
@@ -405,6 +407,7 @@ class MainActivity : AppCompatActivity() {
         val savedUrgentGlow = prefs.getFloat("urgent_band_glow", 1.0f).coerceIn(0.2f, 1.0f)
         val savedUrgentDurRaw = prefs.getInt("urgent_display_seconds", 60)
         val savedUrgentDur = savedUrgentDurRaw.coerceIn(5, 300)
+        val savedUrgentKeepAfterAccept = prefs.getBoolean("urgent_keep_banner_after_accept", true)
         val savedUrgentCalm = prefs.getBoolean("urgent_calm_mode", false)
         val savedUrgentAutoCapDl = prefs.getBoolean("urgent_auto_capture_dl_enabled", true)
         val savedHudMinimized = prefs.getBoolean("auto_touch_banner_minimized", true)
@@ -444,10 +447,25 @@ class MainActivity : AppCompatActivity() {
         val savedUrgentCooldownSec = prefs.getInt("urgent_cooldown_seconds", 30).coerceIn(0, 300)
         val savedCheckCooldownSec = prefs.getInt("check_cooldown_seconds", 30).coerceIn(0, 300)
         val savedSmallCooldownSec = prefs.getInt("small_price_cooldown_seconds", 30).coerceIn(0, 300)
+        val savedSmallThreshold = prefs.getInt("small_price_threshold_won", PriceParser.DEFAULT_MIN_PRICE_WON).coerceIn(100, 1_000_000)
+        val savedConfirmDur = prefs.getInt("confirm_display_seconds", 30).coerceIn(5, 300)
+        val savedSmallDur = prefs.getInt("small_price_display_seconds", 30).coerceIn(5, 300)
+        val savedUnverifiedDur = prefs.getInt("unverified_display_seconds", 20).coerceIn(5, 300)
+        val savedSmallFloodEnabled = prefs.getBoolean("small_price_flood_guard_enabled", true)
+        val savedSmallFloodCooldownMs = prefs.getLong("small_price_flood_cooldown_ms", 2_500L).coerceIn(500L, 15_000L)
+        val savedSmallFloodMaxInWin = prefs.getInt("small_price_flood_max_in_window", 2).coerceIn(1, 10)
+        val savedUnverifiedFloodEnabled = prefs.getBoolean("unverified_flood_guard_enabled", true)
+        val savedUnverifiedFloodCooldownMs = prefs.getLong("unverified_flood_cooldown_ms", 3_000L).coerceIn(500L, 15_000L)
+        val savedUnverifiedFloodMaxInWin = prefs.getInt("unverified_flood_max_in_window", 1).coerceIn(1, 10)
         val savedScreenOffListener = prefs.getBoolean("screen_off_listener_enabled", true)
         val savedScreenOffWake = prefs.getBoolean("screen_off_wake_enabled", true)
+        val savedScreenOffSmallPrice = prefs.getBoolean("screen_off_small_price_enabled", true)
         val savedScreenOffAutoAccept = prefs.getBoolean("screen_off_auto_accept_action", true)
         val savedScreenOffAutoOpen = prefs.getBoolean("screen_off_auto_open_on_wake", false)
+        val savedScreenOffUnlockedDirect = prefs.getBoolean("screen_off_unlocked_direct_accept", true)
+        val savedSpeedMode = AutoTouchSpeedMode.fromPref(prefs.getString("auto_touch_speed_mode", AutoTouchSpeedMode.AVERAGE.prefValue))
+        val savedBurstEnabled = prefs.getBoolean("auto_touch_burst_enabled", false)
+        val savedBurstCount = prefs.getInt("auto_touch_burst_count", 2).coerceIn(1, 3)
 
         QuickCallStateRepository.restoreFilterSelection(
             quickTypes = restoredQuickTypes,
@@ -490,6 +508,7 @@ class MainActivity : AppCompatActivity() {
             urgentScreenBandEnabled = savedUrgentBand,
             urgentBandGlow = savedUrgentGlow,
             urgentDisplaySeconds = savedUrgentDur,
+            urgentKeepBannerAfterAccept = savedUrgentKeepAfterAccept,
             urgentCalmMode = savedUrgentCalm,
             urgentAutoCaptureLearningEnabled = savedUrgentAutoCapDl,
             autoTouchBannerMinimized = savedHudMode != AutoTouchBannerMode.EXPANDED,
@@ -526,10 +545,25 @@ class MainActivity : AppCompatActivity() {
             checkFloodGuardEnabled = savedCheckFloodEnabled,
             checkFloodCooldownMs = savedCheckFloodCooldownMs,
             checkFloodMaxInWindow = savedCheckFloodMaxInWin,
+            smallPriceThresholdWon = savedSmallThreshold,
+            confirmDisplaySeconds = savedConfirmDur,
+            smallPriceDisplaySeconds = savedSmallDur,
+            unverifiedDisplaySeconds = savedUnverifiedDur,
+            smallPriceFloodGuardEnabled = savedSmallFloodEnabled,
+            smallPriceFloodCooldownMs = savedSmallFloodCooldownMs,
+            smallPriceFloodMaxInWindow = savedSmallFloodMaxInWin,
+            unverifiedFloodGuardEnabled = savedUnverifiedFloodEnabled,
+            unverifiedFloodCooldownMs = savedUnverifiedFloodCooldownMs,
+            unverifiedFloodMaxInWindow = savedUnverifiedFloodMaxInWin,
             screenOffListenerEnabled = savedScreenOffListener,
             screenOffWakeEnabled = savedScreenOffWake,
+            screenOffSmallPriceEnabled = savedScreenOffSmallPrice,
             screenOffAutoAcceptAction = savedScreenOffAutoAccept,
-            screenOffAutoOpenOnWake = savedScreenOffAutoOpen
+            screenOffAutoOpenOnWake = savedScreenOffAutoOpen,
+            screenOffUnlockedDirectAccept = savedScreenOffUnlockedDirect,
+            autoTouchSpeedMode = savedSpeedMode,
+            autoTouchBurstEnabled = savedBurstEnabled,
+            autoTouchBurstCount = savedBurstCount
         )
 
         binding.chipTypeGeneral.isChecked = restoredQuickTypes.contains(QuickType.GENERAL)
@@ -544,10 +578,12 @@ class MainActivity : AppCompatActivity() {
         binding.chipCargoMedium.isChecked = restoredCargo.contains("중형")
 
         binding.etMinPriceWon.setText(savedMinPrice.toString())
+        binding.etSmallPriceThresholdWon.setText(savedSmallThreshold.toString())
         binding.switchPriceFilter.isChecked = savedPriceEnabled
         binding.switchAlarmEnabled.isChecked = savedAlarmEnabled
         binding.switchOcrAlarm.isChecked = savedOcrAlarmEnabled
         binding.switchAutoTouch.isChecked = savedAutoTouch
+        binding.switchAutoTouchBurst.isChecked = savedBurstEnabled
         binding.switchTtsEnabled.isChecked = savedTtsEnabled
         binding.switchUrgentAlarmEnabled.isChecked = savedUrgentAlarm
         binding.switchUrgentSoundEnabled.isChecked = savedUrgentSoundEnabled
@@ -557,6 +593,8 @@ class MainActivity : AppCompatActivity() {
         binding.switchUrgentCalmMode.isChecked = savedUrgentCalm
         binding.switchUrgentFloodGuard.isChecked = savedFloodEnabled
         binding.switchCheckFloodGuard.isChecked = savedCheckFloodEnabled
+        binding.switchSmallPriceFloodGuard.isChecked = savedSmallFloodEnabled
+        binding.switchUnverifiedFloodGuard.isChecked = savedUnverifiedFloodEnabled
         binding.switchOpticalBarEnabled.isChecked = savedOptEnabled
         binding.switchOpticalLensEnabled.isChecked = savedOptLensEnabled
         binding.switchOpticalHazardStripe.isChecked = savedOptHazard
@@ -573,8 +611,10 @@ class MainActivity : AppCompatActivity() {
         binding.etBlacklistExceptionPrice.setText(savedBlacklistExceptionPrice.toString())
         binding.switchScreenOffListener.isChecked = savedScreenOffListener
         binding.switchScreenOffWake.isChecked = savedScreenOffWake
+        binding.switchScreenOffSmallPrice.isChecked = savedScreenOffSmallPrice
         binding.switchScreenOffAutoAcceptAction.isChecked = savedScreenOffAutoAccept
         binding.switchScreenOffAutoOpenOnWake.isChecked = savedScreenOffAutoOpen
+        binding.switchScreenOffUnlockedDirectAccept.isChecked = savedScreenOffUnlockedDirect
         restoringPrefs = false
     }
 
@@ -621,6 +661,7 @@ class MainActivity : AppCompatActivity() {
             .putBoolean("urgent_screen_band_enabled", state.urgentScreenBandEnabled)
             .putFloat("urgent_band_glow", state.urgentBandGlow)
             .putInt("urgent_display_seconds", state.urgentDisplaySeconds)
+            .putBoolean("urgent_keep_banner_after_accept", state.urgentKeepBannerAfterAccept)
             .putBoolean("urgent_calm_mode", state.urgentCalmMode)
             .putBoolean("urgent_auto_capture_dl_enabled", state.urgentAutoCaptureLearningEnabled)
             .putString("auto_touch_banner_mode", state.autoTouchBannerMode.prefValue)
@@ -654,13 +695,28 @@ class MainActivity : AppCompatActivity() {
             .putInt("urgent_cooldown_seconds", state.urgentCooldownSeconds)
             .putInt("check_cooldown_seconds", state.checkCooldownSeconds)
             .putInt("small_price_cooldown_seconds", state.smallPriceCooldownSeconds)
+            .putInt("small_price_threshold_won", state.smallPriceThresholdWon)
+            .putInt("confirm_display_seconds", state.confirmDisplaySeconds)
+            .putInt("small_price_display_seconds", state.smallPriceDisplaySeconds)
+            .putInt("unverified_display_seconds", state.unverifiedDisplaySeconds)
+            .putBoolean("small_price_flood_guard_enabled", state.smallPriceFloodGuardEnabled)
+            .putLong("small_price_flood_cooldown_ms", state.smallPriceFloodCooldownMs)
+            .putInt("small_price_flood_max_in_window", state.smallPriceFloodMaxInWindow)
+            .putBoolean("unverified_flood_guard_enabled", state.unverifiedFloodGuardEnabled)
+            .putLong("unverified_flood_cooldown_ms", state.unverifiedFloodCooldownMs)
+            .putInt("unverified_flood_max_in_window", state.unverifiedFloodMaxInWindow)
             .putBoolean("check_flood_guard_enabled", state.checkFloodGuardEnabled)
             .putLong("check_flood_cooldown_ms", state.checkFloodCooldownMs)
             .putInt("check_flood_max_in_window", state.checkFloodMaxInWindow)
             .putBoolean("screen_off_listener_enabled", state.screenOffListenerEnabled)
             .putBoolean("screen_off_wake_enabled", state.screenOffWakeEnabled)
+            .putBoolean("screen_off_small_price_enabled", state.screenOffSmallPriceEnabled)
             .putBoolean("screen_off_auto_accept_action", state.screenOffAutoAcceptAction)
             .putBoolean("screen_off_auto_open_on_wake", state.screenOffAutoOpenOnWake)
+            .putBoolean("screen_off_unlocked_direct_accept", state.screenOffUnlockedDirectAccept)
+            .putString("auto_touch_speed_mode", state.autoTouchSpeedMode.prefValue)
+            .putBoolean("auto_touch_burst_enabled", state.autoTouchBurstEnabled)
+            .putInt("auto_touch_burst_count", state.autoTouchBurstCount)
             .apply()
     }
 
@@ -773,6 +829,11 @@ class MainActivity : AppCompatActivity() {
         binding.switchUrgentCalmMode.setOnCheckedChangeListener { _, isChecked ->
             if (restoringPrefs) return@setOnCheckedChangeListener
             QuickCallStateRepository.setUrgentCalmMode(isChecked)
+            saveFilterPreferences()
+        }
+        binding.switchUrgentKeepAfterAccept.setOnCheckedChangeListener { _, isChecked ->
+            if (restoringPrefs) return@setOnCheckedChangeListener
+            QuickCallStateRepository.setUrgentKeepBannerAfterAccept(isChecked)
             saveFilterPreferences()
         }
         binding.switchOpticalBarEnabled.setOnCheckedChangeListener { _, isChecked ->
@@ -1033,11 +1094,24 @@ class MainActivity : AppCompatActivity() {
         binding.btnCheckCooldownSelect.setOnClickListener {
             showCooldownPickerDialog(AlarmCategory.CHECK)
         }
+        binding.btnCheckDisplayDurationSelect.setOnClickListener {
+            showDisplayDurationPickerDialog("CONFIRM")
+        }
 
         // 3. 소액 퀵 수락 알람 독립 설정
         binding.switchSmallPriceAlarm.setOnCheckedChangeListener { _, isChecked ->
             if (restoringPrefs) return@setOnCheckedChangeListener
             QuickCallStateRepository.setAlarmCategoryEnabled(AlarmCategory.SMALL_PRICE, isChecked)
+            saveFilterPreferences()
+        }
+        binding.btnApplySmallPriceThreshold.setOnClickListener {
+            val entered = binding.etSmallPriceThresholdWon.text?.toString()?.toIntOrNull()
+            if (entered == null || entered < 100) {
+                QuickCallStateRepository.addLog("올바른 소액 기준 금액(100원 이상 숫자)을 입력해 주세요.", isError = true)
+                return@setOnClickListener
+            }
+            QuickCallStateRepository.setSmallPriceThresholdWon(entered)
+            KeywordMatcher.resetDeduplication()
             saveFilterPreferences()
         }
         binding.switchSmallPriceSoundEnabled.setOnCheckedChangeListener { _, isChecked ->
@@ -1064,8 +1138,64 @@ class MainActivity : AppCompatActivity() {
             saveFilterPreferences()
             QuickCallAccessibilityService.getInstance()?.onTargetAppsChanged()
         }
+        binding.switchSmallPriceFloodGuard.setOnCheckedChangeListener { _, isChecked ->
+            if (restoringPrefs) return@setOnCheckedChangeListener
+            val cur = QuickCallStateRepository.uiState.value
+            QuickCallStateRepository.setSmallPriceFloodLimit(
+                enabled = isChecked,
+                cooldownMs = cur.smallPriceFloodCooldownMs,
+                maxInWindow = cur.smallPriceFloodMaxInWindow
+            )
+            saveFilterPreferences()
+        }
+        fun applySmallFloodPreset(cooldownMs: Long, maxInWin: Int) {
+            QuickCallStateRepository.setSmallPriceFloodLimit(
+                enabled = true,
+                cooldownMs = cooldownMs,
+                maxInWindow = maxInWin
+            )
+            saveFilterPreferences()
+        }
+        binding.btnSmallFloodStrict.setOnClickListener { applySmallFloodPreset(4_000L, 1) }
+        binding.btnSmallFloodStandard.setOnClickListener { applySmallFloodPreset(2_500L, 2) }
+        binding.btnSmallFloodRelaxed.setOnClickListener { applySmallFloodPreset(1_200L, 4) }
+        binding.btnSmallFloodResetCount.setOnClickListener {
+            QuickCallStateRepository.resetSmallPriceFloodBlockedCount()
+        }
         binding.btnSmallCooldownSelect.setOnClickListener {
             showCooldownPickerDialog(AlarmCategory.SMALL_PRICE)
+        }
+        binding.btnSmallDisplayDurationSelect.setOnClickListener {
+            showDisplayDurationPickerDialog("SMALL_PRICE")
+        }
+
+        // 4. 불확실(저신뢰) 배너 · 표출시간 · 폭주방지
+        binding.btnUnverifiedDisplayDurationSelect.setOnClickListener {
+            showDisplayDurationPickerDialog("UNVERIFIED")
+        }
+        binding.switchUnverifiedFloodGuard.setOnCheckedChangeListener { _, isChecked ->
+            if (restoringPrefs) return@setOnCheckedChangeListener
+            val cur = QuickCallStateRepository.uiState.value
+            QuickCallStateRepository.setUnverifiedFloodLimit(
+                enabled = isChecked,
+                cooldownMs = cur.unverifiedFloodCooldownMs,
+                maxInWindow = cur.unverifiedFloodMaxInWindow
+            )
+            saveFilterPreferences()
+        }
+        fun applyUnverifiedFloodPreset(cooldownMs: Long, maxInWin: Int) {
+            QuickCallStateRepository.setUnverifiedFloodLimit(
+                enabled = true,
+                cooldownMs = cooldownMs,
+                maxInWindow = maxInWin
+            )
+            saveFilterPreferences()
+        }
+        binding.btnUnverifiedFloodStrict.setOnClickListener { applyUnverifiedFloodPreset(4_000L, 1) }
+        binding.btnUnverifiedFloodStandard.setOnClickListener { applyUnverifiedFloodPreset(3_000L, 1) }
+        binding.btnUnverifiedFloodRelaxed.setOnClickListener { applyUnverifiedFloodPreset(1_500L, 3) }
+        binding.btnUnverifiedFloodResetCount.setOnClickListener {
+            QuickCallStateRepository.resetUnverifiedFloodBlockedCount()
         }
 
         binding.switchBlacklistEnabled.setOnCheckedChangeListener { _, isChecked ->
@@ -1179,6 +1309,41 @@ class MainActivity : AppCompatActivity() {
             QuickCallStateRepository.resetUrgentFloodBlockedCount()
         }
 
+        binding.btnAutoTouchSpeedInstant.setOnClickListener {
+            QuickCallStateRepository.setAutoTouchSpeedMode(AutoTouchSpeedMode.INSTANT)
+            saveFilterPreferences()
+        }
+        binding.btnAutoTouchSpeedFast.setOnClickListener {
+            QuickCallStateRepository.setAutoTouchSpeedMode(AutoTouchSpeedMode.FAST)
+            saveFilterPreferences()
+        }
+        binding.btnAutoTouchSpeedAverage.setOnClickListener {
+            QuickCallStateRepository.setAutoTouchSpeedMode(AutoTouchSpeedMode.AVERAGE)
+            saveFilterPreferences()
+        }
+        binding.btnAutoTouchSpeedSafe.setOnClickListener {
+            QuickCallStateRepository.setAutoTouchSpeedMode(AutoTouchSpeedMode.SAFE)
+            saveFilterPreferences()
+        }
+        binding.switchAutoTouchBurst.setOnCheckedChangeListener { _, isChecked ->
+            if (restoringPrefs) return@setOnCheckedChangeListener
+            val curCount = QuickCallStateRepository.uiState.value.autoTouchBurstCount
+            QuickCallStateRepository.setAutoTouchBurst(isChecked, curCount)
+            saveFilterPreferences()
+        }
+        binding.btnBurstCount1.setOnClickListener {
+            QuickCallStateRepository.setAutoTouchBurst(QuickCallStateRepository.uiState.value.autoTouchBurstEnabled, 1)
+            saveFilterPreferences()
+        }
+        binding.btnBurstCount2.setOnClickListener {
+            QuickCallStateRepository.setAutoTouchBurst(QuickCallStateRepository.uiState.value.autoTouchBurstEnabled, 2)
+            saveFilterPreferences()
+        }
+        binding.btnBurstCount3.setOnClickListener {
+            QuickCallStateRepository.setAutoTouchBurst(QuickCallStateRepository.uiState.value.autoTouchBurstEnabled, 3)
+            saveFilterPreferences()
+        }
+
         binding.btnOpenNotifListenerSettings.setOnClickListener {
             try {
                 startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
@@ -1199,6 +1364,11 @@ class MainActivity : AppCompatActivity() {
             QuickCallStateRepository.setScreenOffWakeEnabled(isChecked)
             saveFilterPreferences()
         }
+        binding.switchScreenOffSmallPrice.setOnCheckedChangeListener { _, isChecked ->
+            if (restoringPrefs) return@setOnCheckedChangeListener
+            QuickCallStateRepository.setScreenOffSmallPriceEnabled(isChecked)
+            saveFilterPreferences()
+        }
         binding.switchScreenOffAutoAcceptAction.setOnCheckedChangeListener { _, isChecked ->
             if (restoringPrefs) return@setOnCheckedChangeListener
             QuickCallStateRepository.setScreenOffAutoAcceptAction(isChecked)
@@ -1207,6 +1377,11 @@ class MainActivity : AppCompatActivity() {
         binding.switchScreenOffAutoOpenOnWake.setOnCheckedChangeListener { _, isChecked ->
             if (restoringPrefs) return@setOnCheckedChangeListener
             QuickCallStateRepository.setScreenOffAutoOpenOnWake(isChecked)
+            saveFilterPreferences()
+        }
+        binding.switchScreenOffUnlockedDirectAccept.setOnCheckedChangeListener { _, isChecked ->
+            if (restoringPrefs) return@setOnCheckedChangeListener
+            QuickCallStateRepository.setScreenOffUnlockedDirectAccept(isChecked)
             saveFilterPreferences()
         }
 
@@ -1288,6 +1463,10 @@ class MainActivity : AppCompatActivity() {
             val accessibility = QuickCallAccessibilityService.getInstance()
             if (detection == null || !detection.acceptButton.isVerified) {
                 QuickCallStateRepository.addLog("수락 버튼이 확인되지 않아 클릭할 수 없습니다.", isError = true)
+                return@setOnClickListener
+            }
+            if (!detection.conditionMatched) {
+                QuickCallStateRepository.addLog("선택한 퀵 유형/물품 크기/기피 조건에 맞지 않아 클릭을 차단했습니다.", isError = true)
                 return@setOnClickListener
             }
             if (!detection.priceConditionMet) {
@@ -1811,6 +1990,33 @@ class MainActivity : AppCompatActivity() {
             .setSingleChoiceItems(labels, checkedIndex) { dialog, which ->
                 val chosenSec = categoryCooldownOptions[which]
                 QuickCallStateRepository.setCategoryCooldownSeconds(category, chosenSec)
+                saveFilterPreferences()
+                dialog.dismiss()
+            }
+            .setNegativeButton("취소", null)
+            .show()
+    }
+
+    private fun showDisplayDurationPickerDialog(targetKind: String) {
+        val state = QuickCallStateRepository.uiState.value
+        val (title, curSec) = when (targetKind) {
+            "CONFIRM" -> "확인 배너 표출 시간" to state.confirmDisplaySeconds
+            "SMALL_PRICE" -> "소액 배너 표출 시간" to state.smallPriceDisplaySeconds
+            else -> "불확실 배너 표출 시간" to state.unverifiedDisplaySeconds
+        }
+        val labels = urgentDurationOptions.map { sec ->
+            "${formatDurationLabelKo(sec)} (${sec}초 동안 배너 표시)"
+        }.toTypedArray()
+        val checkedIndex = urgentDurationOptions.indexOf(curSec).coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setSingleChoiceItems(labels, checkedIndex) { dialog, which ->
+                val chosenSec = urgentDurationOptions[which]
+                when (targetKind) {
+                    "CONFIRM" -> QuickCallStateRepository.setConfirmDisplaySeconds(chosenSec)
+                    "SMALL_PRICE" -> QuickCallStateRepository.setSmallPriceDisplaySeconds(chosenSec)
+                    else -> QuickCallStateRepository.setUnverifiedDisplaySeconds(chosenSec)
+                }
                 saveFilterPreferences()
                 dialog.dismiss()
             }
@@ -2414,8 +2620,14 @@ class MainActivity : AppCompatActivity() {
             binding.switchUrgentAlarmEnabled.isChecked = state.urgentAlarmEnabled
             restoringPrefs = false
         }
+        val urgentMinText = if (state.priceFilterEnabled) {
+            "${PriceParser.formatWon(state.minPriceWon)}+"
+        } else {
+            "단가제한 끔"
+        }
+        binding.tvUrgentAlarmTitle.text = "1. 긴급알람 ($urgentMinText / 3조건)"
         binding.tvUrgentAlarmStatus.text = if (state.urgentAlarmEnabled) {
-            "긴급알람 켜짐 (6,000원 이상 / 3조건 충족 시 오더별 1회 알림)"
+            "긴급알람 켜짐 ($urgentMinText 또는 단가포함 3조건 충족 시 오더별 1회)"
         } else {
             "긴급알람 꺼짐 (확인알람·소액알람과 별개로 중단됨)"
         }
@@ -2481,6 +2693,16 @@ class MainActivity : AppCompatActivity() {
         }
         binding.tvUrgentDurationLabel.text = "긴급 배너 표출 시간: $durLabel · 다중 배너도 준수 · 순차 종료"
         renderUrgentDurationGrid(state)
+        if (binding.switchUrgentKeepAfterAccept.isChecked != state.urgentKeepBannerAfterAccept) {
+            restoringPrefs = true
+            binding.switchUrgentKeepAfterAccept.isChecked = state.urgentKeepBannerAfterAccept
+            restoringPrefs = false
+        }
+        binding.tvUrgentKeepAfterAcceptHint.text = if (state.urgentKeepBannerAfterAccept) {
+            "유지 ON · 수락 완료 후에도 ${durLabel}까지 배너 노출 후 자동 종료 (탭 시 즉시 닫힘)"
+        } else {
+            "즉시 닫힘 OFF · 자동수락·배정 완료 시 긴급 배너 즉시 닫힘"
+        }
         binding.btnUrgentCooldownCycle.text = "긴급 쿨타임: $urgentCdShort (울린 후 재울림 억제 · 탭하여 변경)"
         styleTabButton(binding.btnUrgentCooldownCycle, state.urgentCooldownSeconds > 0, cyanSoft, cyanStroke)
 
@@ -2765,14 +2987,21 @@ class MainActivity : AppCompatActivity() {
         }
         binding.btnCheckCooldownSelect.text = "$checkCdShort 변경"
 
+        val checkDurShort = formatDurationLabelKo(state.confirmDisplaySeconds)
+        binding.tvCheckDisplayDurationValue.text = "현재: $checkDurShort (${state.confirmDisplaySeconds}초간 확인 배너 유지)"
+        binding.btnCheckDisplayDurationSelect.text = "$checkDurShort 변경"
+
         // 3. 소액 퀵 알람
         if (binding.switchSmallPriceAlarm.isChecked != state.smallPriceAlarmEnabled) {
             restoringPrefs = true
             binding.switchSmallPriceAlarm.isChecked = state.smallPriceAlarmEnabled
             restoringPrefs = false
         }
+        val smallThresholdLabel = PriceParser.formatWon(state.smallPriceThresholdWon)
+        binding.tvSmallAlarmTitle.text = "3. 소액 퀵 알람 ($smallThresholdLabel 미만)"
+        binding.tvSmallPriceThresholdSummary.text = "소액 기준: $smallThresholdLabel 미만 (기본 6,000원)"
         binding.tvSmallPriceAlarmStatus.text = if (state.smallPriceAlarmEnabled) {
-            "소액 퀵 알림 켜짐 (3,000원·4,000원대 등 6,000원 미만 전체)"
+            "소액 퀵 알림 켜짐 ($smallThresholdLabel 미만 전체)"
         } else {
             "소액 퀵 알림 꺼짐"
         }
@@ -2789,6 +3018,21 @@ class MainActivity : AppCompatActivity() {
         binding.tvSmallPriceTargetApps.text = "소액 퀵 적용 앱: ${state.smallPriceTargetAppSummary}"
         binding.btnSmallPriceResetApps.isEnabled = !state.smallPriceTargetAllApps
 
+        if (binding.switchSmallPriceFloodGuard.isChecked != state.smallPriceFloodGuardEnabled) {
+            restoringPrefs = true
+            binding.switchSmallPriceFloodGuard.isChecked = state.smallPriceFloodGuardEnabled
+            restoringPrefs = false
+        }
+        styleTabButton(binding.btnSmallFloodStrict, state.smallPriceFloodGuardEnabled && state.smallPriceFloodCooldownMs >= 3_500L && state.smallPriceFloodMaxInWindow == 1, redSoft, redStroke)
+        styleTabButton(binding.btnSmallFloodStandard, state.smallPriceFloodGuardEnabled && state.smallPriceFloodCooldownMs in 2_000L..3_000L && state.smallPriceFloodMaxInWindow == 2, cyanSoft, cyanStroke)
+        styleTabButton(binding.btnSmallFloodRelaxed, state.smallPriceFloodGuardEnabled && state.smallPriceFloodCooldownMs <= 1_500L && state.smallPriceFloodMaxInWindow >= 4, cyanSoft, cyanStroke)
+        binding.tvSmallFloodSummary.text = if (state.smallPriceFloodGuardEnabled) {
+            val secStr = String.format(java.util.Locale.US, "%.1f초", state.smallPriceFloodCooldownMs / 1000.0)
+            "소액 폭주 제한: 켜짐 (최소 간격 $secStr · 20초 최대 ${state.smallPriceFloodMaxInWindow}건 · 차단 ${state.smallPriceFloodBlockedCount}건)"
+        } else {
+            "소액 폭주 제한: 꺼짐 (연속 소액알람 허용 · 차단 ${state.smallPriceFloodBlockedCount}건)"
+        }
+
         val smallCdShort = if (state.smallPriceCooldownSeconds <= 0) "끔" else formatDurationLabelKo(state.smallPriceCooldownSeconds)
         binding.tvSmallCooldownValue.text = if (state.smallPriceCooldownSeconds <= 0) {
             "현재: 쿨타임 끔 (울린 후 즉시 재알림 허용)"
@@ -2796,6 +3040,36 @@ class MainActivity : AppCompatActivity() {
             "현재: ${formatDurationLabelKo(state.smallPriceCooldownSeconds)} (${state.smallPriceCooldownSeconds}초간 소액알림 억제)"
         }
         binding.btnSmallCooldownSelect.text = "$smallCdShort 변경"
+
+        val smallDurShort = formatDurationLabelKo(state.smallPriceDisplaySeconds)
+        binding.tvSmallDisplayDurationValue.text = "현재: $smallDurShort (${state.smallPriceDisplaySeconds}초간 소액 배너 유지)"
+        binding.btnSmallDisplayDurationSelect.text = "$smallDurShort 변경"
+
+        // 4. 불확실(저신뢰) 배너
+        val unvDurShort = formatDurationLabelKo(state.unverifiedDisplaySeconds)
+        binding.tvUnverifiedDisplayDurationValue.text = "현재: $unvDurShort (${state.unverifiedDisplaySeconds}초간 불확실 배너 유지)"
+        binding.btnUnverifiedDisplayDurationSelect.text = "$unvDurShort 변경"
+        if (binding.switchUnverifiedFloodGuard.isChecked != state.unverifiedFloodGuardEnabled) {
+            restoringPrefs = true
+            binding.switchUnverifiedFloodGuard.isChecked = state.unverifiedFloodGuardEnabled
+            restoringPrefs = false
+        }
+        styleTabButton(binding.btnUnverifiedFloodStrict, state.unverifiedFloodGuardEnabled && state.unverifiedFloodCooldownMs >= 3_500L && state.unverifiedFloodMaxInWindow == 1, redSoft, redStroke)
+        styleTabButton(binding.btnUnverifiedFloodStandard, state.unverifiedFloodGuardEnabled && state.unverifiedFloodCooldownMs in 2_500L..3_499L && state.unverifiedFloodMaxInWindow == 1, cyanSoft, cyanStroke)
+        styleTabButton(binding.btnUnverifiedFloodRelaxed, state.unverifiedFloodGuardEnabled && state.unverifiedFloodCooldownMs <= 1_800L && state.unverifiedFloodMaxInWindow >= 3, cyanSoft, cyanStroke)
+        binding.tvUnverifiedFloodSummary.text = if (state.unverifiedFloodGuardEnabled) {
+            val secStr = String.format(java.util.Locale.US, "%.1f초", state.unverifiedFloodCooldownMs / 1000.0)
+            "불확실 폭주 제한: 켜짐 (최소 간격 $secStr · 20초 최대 ${state.unverifiedFloodMaxInWindow}건 · 차단 ${state.unverifiedFloodBlockedCount}건)"
+        } else {
+            "불확실 폭주 제한: 꺼짐 (차단 ${state.unverifiedFloodBlockedCount}건)"
+        }
+
+        // 화면 꺼짐 스위치 동기화
+        if (binding.switchScreenOffSmallPrice.isChecked != state.screenOffSmallPriceEnabled) {
+            restoringPrefs = true
+            binding.switchScreenOffSmallPrice.isChecked = state.screenOffSmallPriceEnabled
+            restoringPrefs = false
+        }
 
         if (binding.switchAutoTouch.isChecked != state.autoTouchEnabled) {
             restoringPrefs = true
@@ -2814,6 +3088,26 @@ class MainActivity : AppCompatActivity() {
         }
         binding.tvAutoTouchBannerModeStatus.text =
             "배너 위치: ${state.autoTouchBannerMode.labelKo}${floodInfo}"
+
+        styleTabButton(binding.btnAutoTouchSpeedInstant, state.autoTouchSpeedMode == AutoTouchSpeedMode.INSTANT, redSoft, redStroke)
+        styleTabButton(binding.btnAutoTouchSpeedFast, state.autoTouchSpeedMode == AutoTouchSpeedMode.FAST, cyanSoft, cyanStroke)
+        styleTabButton(binding.btnAutoTouchSpeedAverage, state.autoTouchSpeedMode == AutoTouchSpeedMode.AVERAGE, cyanSoft, cyanStroke)
+        styleTabButton(binding.btnAutoTouchSpeedSafe, state.autoTouchSpeedMode == AutoTouchSpeedMode.SAFE, cyanSoft, cyanStroke)
+        binding.tvAutoTouchSpeedSummary.text = "터치 속도: ${state.autoTouchSpeedMode.labelKo} (수락/수락하기 · 기준단가 충족 시)"
+
+        if (binding.switchAutoTouchBurst.isChecked != state.autoTouchBurstEnabled) {
+            restoringPrefs = true
+            binding.switchAutoTouchBurst.isChecked = state.autoTouchBurstEnabled
+            restoringPrefs = false
+        }
+        styleTabButton(binding.btnBurstCount1, state.autoTouchBurstCount == 1, cyanSoft, cyanStroke)
+        styleTabButton(binding.btnBurstCount2, state.autoTouchBurstCount == 2, cyanSoft, cyanStroke)
+        styleTabButton(binding.btnBurstCount3, state.autoTouchBurstCount == 3, cyanSoft, cyanStroke)
+        binding.tvAutoTouchBurstSummary.text = if (state.autoTouchBurstEnabled) {
+            "연속터치 켜짐 · 수락 버튼 감지 시 ${state.autoTouchBurstCount}회 즉시 연속 실행"
+        } else {
+            "연속터치 꺼짐 (설정된 속도 간격 유지 · ${state.autoTouchBurstCount}회 대기)"
+        }
 
         if (binding.switchUrgentFloodGuard.isChecked != state.urgentFloodGuardEnabled) {
             restoringPrefs = true
@@ -2837,7 +3131,7 @@ class MainActivity : AppCompatActivity() {
         binding.btnResetAllApps.isEnabled = !state.targetAllApps
 
         binding.tvPriceFilterSummary.text = if (state.priceFilterEnabled) {
-            "알림 조건: 최종 수익 ${PriceParser.formatWon(state.minPriceWon)} 이상일 때만 알림 (착불·유의사항 제외)"
+            "알림·수락 조건: 최종 수익 ${PriceParser.formatWon(state.minPriceWon)} 이상일 때만 긴급알림 및 수락/수락하기 자동터치 실행"
         } else {
             "알림 조건: 금액 제한 꺼짐 (유형·검색어 일치 시 알림)"
         }
@@ -2892,6 +3186,7 @@ class MainActivity : AppCompatActivity() {
 
             binding.btnConfirmAndClick.isEnabled =
                 state.runState == OcrRunState.RUNNING &&
+                    detection.conditionMatched &&
                     detection.priceConditionMet &&
                     btn.isVerified &&
                     !btn.popupBlocked &&

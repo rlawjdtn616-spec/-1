@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.PowerManager
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import com.quickcall.manager.accessibility.QuickCallAccessibilityService
 import com.quickcall.manager.model.AlarmCategory
 import com.quickcall.manager.model.QuickCallStateRepository
 import com.quickcall.manager.ocr.KeywordMatcher
@@ -94,6 +95,8 @@ class QuickCallNotificationListenerService : NotificationListenerService() {
             priceSatisfied = priceEval.meetsCondition,
             primaryPriceWon = priceEval.primaryPriceWon,
             minPriceThresholdWon = uiState.minPriceWon,
+            priceFilterEnabled = uiState.priceFilterEnabled,
+            smallPriceThresholdWon = uiState.smallPriceThresholdWon,
             nowEpochMs = now,
             recordCooldown = false,
             excludedKeywords = uiState.excludedKeywords,
@@ -103,14 +106,19 @@ class QuickCallNotificationListenerService : NotificationListenerService() {
         )
 
         // 짧은 푸시 문구("카카오 T 픽커 - 8,700원 오더 수락")는 [퀵] 배지나 화물 크기 단어가
-        // 생략되어 오므로 단가·문구 기준으로 긴급/소액/확인 카테고리를 안전하게 직접 분류한다.
+        // 생략되어 오므로 기준단가 및 소액 기준에 맞춰 긴급/소액/확인 카테고리를 분류한다.
         val isShortOrderPush = joinedText.contains("오더") ||
             joinedText.contains("수락") ||
             joinedText.contains("배정") ||
             joinedText.contains("콜")
         val primaryPrice = priceEval.primaryPriceWon
+        val effectiveUrgentFloor = if (uiState.minPriceWon > 0) uiState.minPriceWon else PriceParser.DEFAULT_MIN_PRICE_WON
         val meetsPriceThreshold = !uiState.priceFilterEnabled ||
             (primaryPrice != null && primaryPrice >= uiState.minPriceWon)
+        val smallThreshold = uiState.smallPriceThresholdWon.coerceAtLeast(100)
+        val matchesSmallPriceRange = primaryPrice != null &&
+            primaryPrice in 100 until smallThreshold &&
+            (!uiState.priceFilterEnabled || primaryPrice < uiState.minPriceWon)
 
         val category = when {
             match.isBlacklisted && !match.isBlacklistExceptionHighProfit -> return
@@ -118,15 +126,23 @@ class QuickCallNotificationListenerService : NotificationListenerService() {
             uiState.urgentAlarmEnabled && (
                 match.isUrgentCandidate ||
                     match.shouldTriggerNewAlert ||
-                    (isShortOrderPush && meetsPriceThreshold && primaryPrice != null)
+                    (isShortOrderPush && meetsPriceThreshold && primaryPrice != null && primaryPrice >= effectiveUrgentFloor)
                 ) -> AlarmCategory.URGENT
             uiState.smallPriceAlarmEnabled && (
                 match.isSmallPriceCandidate ||
                     match.shouldTriggerSmallPriceAlert ||
-                    (isShortOrderPush && primaryPrice != null && primaryPrice < uiState.minPriceWon)
+                    (isShortOrderPush && matchesSmallPriceRange)
                 ) -> AlarmCategory.SMALL_PRICE
             uiState.checkAlarmEnabled -> AlarmCategory.CHECK
             else -> return
+        }
+
+        // 화면 꺼짐 상태에서 긴급알림은 유지하고 소액 퀵 알림만 선택적으로 차단
+        if (category == AlarmCategory.SMALL_PRICE && !uiState.screenOffSmallPriceEnabled) {
+            QuickCallStateRepository.addLog(
+                "[화면 꺼짐 소액 제외] 설정에 따라 소액 퀵 푸시(${primaryPrice?.let { PriceParser.formatWon(it) } ?: "단가 미확인"}) 화면 깨우기·알림 생략"
+            )
+            return
         }
 
         val cargoJoined = match.matchedCargoKeywords.joinToString("·")
@@ -149,26 +165,41 @@ class QuickCallNotificationListenerService : NotificationListenerService() {
             isAutoTouchActive = uiState.autoTouchEnabled
         )
 
+        when (decision.reasonCode) {
+            AlertFilterGate.GateReasonCode.URGENT_FLOOD_GUARD -> {
+                QuickCallStateRepository.recordUrgentFloodBlocked(AlertFilterGate.getUrgentFloodBlockedCount())
+                return
+            }
+            AlertFilterGate.GateReasonCode.CHECK_FLOOD_GUARD -> {
+                QuickCallStateRepository.recordCheckFloodBlocked(AlertFilterGate.getCheckFloodBlockedCount())
+                return
+            }
+            AlertFilterGate.GateReasonCode.SMALL_PRICE_FLOOD_GUARD -> {
+                QuickCallStateRepository.recordSmallPriceFloodBlocked(AlertFilterGate.getSmallPriceFloodBlockedCount())
+                return
+            }
+            AlertFilterGate.GateReasonCode.UNVERIFIED_FLOOD_GUARD -> {
+                QuickCallStateRepository.recordUnverifiedFloodBlocked(AlertFilterGate.getUnverifiedFloodBlockedCount())
+                return
+            }
+            else -> {}
+        }
         if (!decision.showBanner && category != AlarmCategory.URGENT) return
-        if (decision.reasonCode == AlertFilterGate.GateReasonCode.URGENT_FLOOD_GUARD) {
-            QuickCallStateRepository.recordUrgentFloodBlocked(AlertFilterGate.getUrgentFloodBlockedCount())
-            return
-        }
-        if (decision.reasonCode == AlertFilterGate.GateReasonCode.CHECK_FLOOD_GUARD) {
-            QuickCallStateRepository.recordCheckFloodBlocked(AlertFilterGate.getCheckFloodBlockedCount())
-            return
-        }
 
         val appLabel = ScreenOffOrderBridge.resolveAppLabel(applicationContext, pkg)
         val acceptAction = ScreenOffOrderBridge.findAcceptAction(notification)
         var autoAccepted = false
 
-        if (uiState.screenOffAutoAcceptAction &&
+        val canAutoAcceptPush = uiState.screenOffAutoAcceptAction &&
             category == AlarmCategory.URGENT &&
-            acceptAction != null
-        ) {
+            acceptAction != null &&
+            priceEval.meetsCondition &&
+            (match.conditionMatched || isShortOrderPush) &&
+            (!uiState.priceFilterEnabled || (primaryPrice != null && primaryPrice >= uiState.minPriceWon))
+
+        if (canAutoAcceptPush) {
             try {
-                acceptAction.pendingIntent.send()
+                acceptAction!!.pendingIntent.send()
                 autoAccepted = true
                 QuickCallStateRepository.addLog(
                     "[화면 꺼짐 자동수락] $appLabel 알림 [${acceptAction.title}] 버튼 즉시 실행 성공 (${primaryPrice?.let { PriceParser.formatWon(it) } ?: "단가 미확인"})"
@@ -186,6 +217,13 @@ class QuickCallNotificationListenerService : NotificationListenerService() {
             AlarmCategory.CHECK -> "확인 오더"
         }
 
+        val categoryDisplaySeconds = when {
+            decision.showUncertainBanner -> uiState.unverifiedDisplaySeconds
+            category == AlarmCategory.URGENT -> uiState.urgentDisplaySeconds
+            category == AlarmCategory.SMALL_PRICE -> uiState.smallPriceDisplaySeconds
+            else -> uiState.confirmDisplaySeconds
+        }.coerceIn(5, 300)
+
         val payload = ScreenOffOrderBridge.ScreenOffPayload(
             id = "sbn_${sbn.key?.hashCode() ?: 0}_$now",
             packageName = pkg,
@@ -202,23 +240,54 @@ class QuickCallNotificationListenerService : NotificationListenerService() {
             confidenceScore = decision.confidenceScore.coerceAtLeast(if (isShortOrderPush) 85 else 60),
             autoAccepted = autoAccepted,
             isTest = false,
-            displaySeconds = uiState.urgentDisplaySeconds.coerceIn(5, 300)
+            displaySeconds = categoryDisplaySeconds
         )
 
         QuickCallStateRepository.addLog(
             "[화면 꺼짐 알림 감지] $appLabel · $categoryLabel · ${primaryPrice?.let { PriceParser.formatWon(it) } ?: "단가 확인"} · \"$joinedText\""
         )
 
+        val isUnlockedOrSwipe = ScreenOffOrderBridge.isUnlockedOrSwipeOnly(applicationContext)
+        val shouldDirectWakeAndAutoAccept = uiState.screenOffUnlockedDirectAccept &&
+            uiState.autoTouchEnabled &&
+            !autoAccepted &&
+            isUnlockedOrSwipe &&
+            (category == AlarmCategory.URGENT || (category == AlarmCategory.CHECK && priceEval.meetsCondition))
+
         // 잠금해제 시 자동터치가 바로 이어지도록 60초 윈도우 준비
-        if (uiState.screenOffAutoOpenOnWake || uiState.autoTouchEnabled) {
+        if (uiState.screenOffAutoOpenOnWake || uiState.autoTouchEnabled || shouldDirectWakeAndAutoAccept) {
             ScreenOffOrderBridge.armUnlockAutoTouch()
+        }
+
+        if (shouldDirectWakeAndAutoAccept) {
+            QuickCallAccessibilityService.getInstance()?.onUnlockedScreenWakeForOrder(pkg)
+            QuickCallStateRepository.addLog(
+                "[잠금해제 즉시 자동수락] 잠금 없음·해제 상태 확인 -> 화면 깨움 + $appLabel 즉시 열기 + 자동터치 최우선 실행"
+            )
+            ScreenOffOrderBridge.wakeScreenAndPostFullScreenAlert(
+                context = applicationContext,
+                payload = payload,
+                autoWake = uiState.screenOffWakeEnabled,
+                playSound = true,
+                directOpenAndFinish = true
+            )
+            if (!uiState.screenOffWakeEnabled) {
+                notification.contentIntent?.let { ci ->
+                    try {
+                        ci.send()
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+            return
         }
 
         ScreenOffOrderBridge.wakeScreenAndPostFullScreenAlert(
             context = applicationContext,
             payload = payload,
             autoWake = uiState.screenOffWakeEnabled,
-            playSound = true
+            playSound = true,
+            directOpenAndFinish = false
         )
 
         // 옵션: 화면 깨움과 동시에 알림 열기 시도 (보안 잠금 시 시스템이 잠금해제를 요청)

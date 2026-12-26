@@ -406,6 +406,7 @@ class ScreenCaptureOcrService : Service() {
             blacklistEnabled = uiSnapshot.blacklistEnabled,
             blacklistExceptionPriceWon = uiSnapshot.blacklistExceptionPriceWon,
             smallPriceAlarmEnabled = uiSnapshot.smallPriceAlarmEnabled,
+            smallPriceThresholdWon = uiSnapshot.smallPriceThresholdWon,
             excludeOverlayRects = accessibility?.getActiveOverlayExcludeRectsOnScreen().orEmpty()
         )
 
@@ -468,6 +469,7 @@ class ScreenCaptureOcrService : Service() {
                     primaryPriceWon = priceEval.primaryPriceWon,
                     priceSourceLabel = priceEval.primarySourceLabel,
                     priceConditionMet = priceEval.meetsCondition,
+                    conditionMatched = match.conditionMatched,
                     priceSummaryKorean = priceEval.summaryKorean,
                     detectedAtEpochMs = now,
                     screenFingerprint = match.screenFingerprint,
@@ -629,6 +631,7 @@ class ScreenCaptureOcrService : Service() {
                         primaryPriceWon = order.priceEval.primaryPriceWon,
                         priceSourceLabel = order.priceEval.primarySourceLabel,
                         priceConditionMet = order.priceEval.meetsCondition,
+                        conditionMatched = order.match.conditionMatched,
                         priceSummaryKorean = order.priceEval.summaryKorean,
                         detectedAtEpochMs = now,
                         screenFingerprint = order.match.screenFingerprint,
@@ -730,33 +733,41 @@ class ScreenCaptureOcrService : Service() {
                         source = "MEDIA_PROJECTION_OCR"
                     )
                 )
-                if (decision.showBanner) {
-                    QuickCallStateRepository.addLog(
-                        "[OCR 소액 알람(${decision.confidenceScore}% · ${decision.reasonCode})] ${order.match.summaryLabel} (${order.priceEval.summaryKorean})"
-                    )
-                    accessibility?.showSpecBanner(
-                        BannerSpecRenderer.SpecBannerData(
-                            id = "${decision.fingerprint}|MICRO|$now",
-                            orderId = decision.fingerprint,
-                            kind = if (decision.showUncertainBanner) BannerSpecRenderer.BannerKind.UNVERIFIED else BannerSpecRenderer.BannerKind.MICRO,
-                            priceWon = order.priceEval.primaryPriceWon,
-                            typeCargoLine = order.match.summaryLabel,
-                            metaPrefix = "SRC",
-                            metaText = order.priceEval.primarySourceLabel.ifBlank { "소액 단가" },
-                            confidenceScore = decision.confidenceScore,
-                            confidenceGrade = decision.confidenceGrade,
-                            vibrateOnly = decision.outputMode == AlertFilterGate.OutputMode.BANNER_AND_VIBRATE_ONLY,
-                            silentOnly = decision.outputMode == AlertFilterGate.OutputMode.SILENT_UNCERTAIN_BANNER,
-                            prioritySoundSkipped = decision.reasonCode == AlertFilterGate.GateReasonCode.SOUND_SKIPPED_BY_PRIORITY
+                when (decision.reasonCode) {
+                    AlertFilterGate.GateReasonCode.SMALL_PRICE_FLOOD_GUARD -> {
+                        QuickCallStateRepository.recordSmallPriceFloodBlocked(AlertFilterGate.getSmallPriceFloodBlockedCount())
+                    }
+                    AlertFilterGate.GateReasonCode.UNVERIFIED_FLOOD_GUARD -> {
+                        QuickCallStateRepository.recordUnverifiedFloodBlocked(AlertFilterGate.getUnverifiedFloodBlockedCount())
+                    }
+                    else -> if (decision.showBanner) {
+                        QuickCallStateRepository.addLog(
+                            "[OCR 소액 알람(${decision.confidenceScore}% · ${decision.reasonCode})] ${order.match.summaryLabel} (${order.priceEval.summaryKorean})"
                         )
-                    )
-                    triggerSmallPriceAlert(
-                        summaryLabel = order.match.summaryLabel,
-                        primaryPriceWon = order.priceEval.primaryPriceWon,
-                        vibrateOnly = !decision.allowSound && decision.allowVibrate,
-                        silentBannerOnly = !decision.allowSound && !decision.allowVibrate
-                    )
-                    firedAny = true
+                        accessibility?.showSpecBanner(
+                            BannerSpecRenderer.SpecBannerData(
+                                id = "${decision.fingerprint}|MICRO|$now",
+                                orderId = decision.fingerprint,
+                                kind = if (decision.showUncertainBanner) BannerSpecRenderer.BannerKind.UNVERIFIED else BannerSpecRenderer.BannerKind.MICRO,
+                                priceWon = order.priceEval.primaryPriceWon,
+                                typeCargoLine = order.match.summaryLabel,
+                                metaPrefix = "SRC",
+                                metaText = order.priceEval.primarySourceLabel.ifBlank { "소액 단가" },
+                                confidenceScore = decision.confidenceScore,
+                                confidenceGrade = decision.confidenceGrade,
+                                vibrateOnly = decision.outputMode == AlertFilterGate.OutputMode.BANNER_AND_VIBRATE_ONLY,
+                                silentOnly = decision.outputMode == AlertFilterGate.OutputMode.SILENT_UNCERTAIN_BANNER,
+                                prioritySoundSkipped = decision.reasonCode == AlertFilterGate.GateReasonCode.SOUND_SKIPPED_BY_PRIORITY
+                            )
+                        )
+                        triggerSmallPriceAlert(
+                            summaryLabel = order.match.summaryLabel,
+                            primaryPriceWon = order.priceEval.primaryPriceWon,
+                            vibrateOnly = !decision.allowSound && decision.allowVibrate,
+                            silentBannerOnly = !decision.allowSound && !decision.allowVibrate
+                        )
+                        firedAny = true
+                    }
                 }
             }
 
@@ -793,32 +804,38 @@ class ScreenCaptureOcrService : Service() {
                         source = "MEDIA_PROJECTION_OCR"
                     )
                 )
-                if (decision.reasonCode == AlertFilterGate.GateReasonCode.CHECK_FLOOD_GUARD) {
-                    QuickCallStateRepository.recordCheckFloodBlocked(AlertFilterGate.getCheckFloodBlockedCount())
-                } else if (decision.showBanner) {
-                    QuickCallStateRepository.addLog("[OCR 확인 알람(${decision.confidenceScore}% · ${decision.reasonCode})] $checkReason")
-                    accessibility?.showSpecBanner(
-                        BannerSpecRenderer.SpecBannerData(
-                            id = "${decision.fingerprint}|CONFIRM|$now",
-                            orderId = decision.fingerprint,
-                            kind = if (decision.showUncertainBanner) BannerSpecRenderer.BannerKind.UNVERIFIED else BannerSpecRenderer.BannerKind.CONFIRM,
-                            priceWon = order.priceEval.primaryPriceWon,
-                            typeCargoLine = order.match.summaryLabel,
-                            metaPrefix = "MATCH",
-                            metaText = checkReason,
-                            confidenceScore = decision.confidenceScore,
-                            confidenceGrade = decision.confidenceGrade,
-                            vibrateOnly = decision.outputMode == AlertFilterGate.OutputMode.BANNER_AND_VIBRATE_ONLY,
-                            silentOnly = decision.outputMode == AlertFilterGate.OutputMode.SILENT_UNCERTAIN_BANNER,
-                            prioritySoundSkipped = decision.reasonCode == AlertFilterGate.GateReasonCode.SOUND_SKIPPED_BY_PRIORITY
+                when (decision.reasonCode) {
+                    AlertFilterGate.GateReasonCode.CHECK_FLOOD_GUARD -> {
+                        QuickCallStateRepository.recordCheckFloodBlocked(AlertFilterGate.getCheckFloodBlockedCount())
+                    }
+                    AlertFilterGate.GateReasonCode.UNVERIFIED_FLOOD_GUARD -> {
+                        QuickCallStateRepository.recordUnverifiedFloodBlocked(AlertFilterGate.getUnverifiedFloodBlockedCount())
+                    }
+                    else -> if (decision.showBanner) {
+                        QuickCallStateRepository.addLog("[OCR 확인 알람(${decision.confidenceScore}% · ${decision.reasonCode})] $checkReason")
+                        accessibility?.showSpecBanner(
+                            BannerSpecRenderer.SpecBannerData(
+                                id = "${decision.fingerprint}|CONFIRM|$now",
+                                orderId = decision.fingerprint,
+                                kind = if (decision.showUncertainBanner) BannerSpecRenderer.BannerKind.UNVERIFIED else BannerSpecRenderer.BannerKind.CONFIRM,
+                                priceWon = order.priceEval.primaryPriceWon,
+                                typeCargoLine = order.match.summaryLabel,
+                                metaPrefix = "MATCH",
+                                metaText = checkReason,
+                                confidenceScore = decision.confidenceScore,
+                                confidenceGrade = decision.confidenceGrade,
+                                vibrateOnly = decision.outputMode == AlertFilterGate.OutputMode.BANNER_AND_VIBRATE_ONLY,
+                                silentOnly = decision.outputMode == AlertFilterGate.OutputMode.SILENT_UNCERTAIN_BANNER,
+                                prioritySoundSkipped = decision.reasonCode == AlertFilterGate.GateReasonCode.SOUND_SKIPPED_BY_PRIORITY
+                            )
                         )
-                    )
-                    triggerCheckAlert(
-                        reasonText = checkReason,
-                        vibrateOnly = !decision.allowSound && decision.allowVibrate,
-                        silentBannerOnly = !decision.allowSound && !decision.allowVibrate
-                    )
-                    firedAny = true
+                        triggerCheckAlert(
+                            reasonText = checkReason,
+                            vibrateOnly = !decision.allowSound && decision.allowVibrate,
+                            silentBannerOnly = !decision.allowSound && !decision.allowVibrate
+                        )
+                        firedAny = true
+                    }
                 }
             }
         }

@@ -55,6 +55,7 @@ import com.quickcall.manager.alert.OrderDeepLearningEngine
 import com.quickcall.manager.alert.ScreenOffOrderBridge
 import com.quickcall.manager.model.AlarmCategory
 import com.quickcall.manager.model.AutoTouchBannerMode
+import com.quickcall.manager.model.AutoTouchSpeedMode
 import com.quickcall.manager.model.DetectionEvent
 import com.quickcall.manager.model.OcrRunState
 import com.quickcall.manager.model.QuickCallStateRepository
@@ -97,7 +98,8 @@ class QuickCallAccessibilityService : AccessibilityService() {
         val nextTapDueEpochMs: Long,
         val tapCount: Int,
         val targetSummary: String,
-        val cardKey: String = ""
+        val cardKey: String = "",
+        val burstRemaining: Int = 0
     )
 
     companion object {
@@ -212,6 +214,17 @@ class QuickCallAccessibilityService : AccessibilityService() {
             ) {
                 scanHandler?.post { scheduleStandalonePassIfIdle() }
             }
+        }
+    }
+
+    fun onUnlockedScreenWakeForOrder(targetPackage: String) {
+        if (targetPackage.isNotBlank()) {
+            lastNonSystemAppPackage = targetPackage
+        }
+        ScreenOffOrderBridge.armUnlockAutoTouch()
+        QuickCallStateRepository.addLog("[잠금해제 깨움 스캔] 오더 화면 열림 감지 · 자동터치 연속 버스트 스캔 시작")
+        listOf(0L, 140L, 340L, 680L, 1150L, 1750L).forEach { delayMs ->
+            scanHandler?.postDelayed({ scheduleStandalonePassIfIdle() }, delayMs)
         }
     }
 
@@ -524,11 +537,15 @@ class QuickCallAccessibilityService : AccessibilityService() {
             val savedSmallSoundUri = prefs.getString("small_price_sound_uri", null)
             val savedSmallSoundTitle = prefs.getString("small_price_sound_title", "시스템 알림 설정 따름") ?: "시스템 알림 설정 따름"
             val savedUrgentStyle = UrgentAlertStyle.fromPref(prefs.getString("urgent_alert_style", UrgentAlertStyle.PREMIUM_HUD.prefValue))
-            val savedUrgentIntro = false
-            val savedUrgentBand = false
-            val savedUrgentGlow = prefs.getFloat("urgent_band_glow", 1.0f)
+            val savedUrgentIntro = prefs.getBoolean("urgent_intro_enabled", false)
+            val savedUrgentBand = prefs.getBoolean("urgent_screen_band_enabled", true)
+            val savedUrgentGlow = prefs.getFloat("urgent_band_glow", 1.0f).coerceIn(0.2f, 1.0f)
             val savedUrgentDurRaw = prefs.getInt("urgent_display_seconds", 60)
             val savedUrgentDur = savedUrgentDurRaw.coerceIn(5, 300)
+            val savedUrgentKeepAfterAccept = prefs.getBoolean("urgent_keep_banner_after_accept", true)
+            val savedConfirmDur = prefs.getInt("confirm_display_seconds", 30).coerceIn(5, 300)
+            val savedSmallDur = prefs.getInt("small_price_display_seconds", 30).coerceIn(5, 300)
+            val savedUnverifiedDur = prefs.getInt("unverified_display_seconds", 20).coerceIn(5, 300)
             val savedUrgentCalm = prefs.getBoolean("urgent_calm_mode", false)
             val savedUrgentAutoCapDl = prefs.getBoolean("urgent_auto_capture_dl_enabled", true)
             val savedHudMinimized = prefs.getBoolean("auto_touch_banner_minimized", true)
@@ -536,12 +553,22 @@ class QuickCallAccessibilityService : AccessibilityService() {
                 prefs.getString("auto_touch_banner_mode", null),
                 savedHudMinimized
             )
+            val savedSmallThreshold = prefs.getInt("small_price_threshold_won", PriceParser.DEFAULT_MIN_PRICE_WON).coerceAtLeast(100)
+            val savedTouchSpeed = AutoTouchSpeedMode.fromPref(prefs.getString("auto_touch_speed_mode", AutoTouchSpeedMode.AVERAGE.prefValue))
+            val savedBurstEnabled = prefs.getBoolean("auto_touch_burst_enabled", false)
+            val savedBurstCount = prefs.getInt("auto_touch_burst_count", 2).coerceIn(1, 3)
             val savedFloodEnabled = prefs.getBoolean("urgent_flood_guard_enabled", true)
             val savedFloodCooldown = prefs.getLong("urgent_flood_cooldown_ms", 2_500L)
             val savedFloodMax = prefs.getInt("urgent_flood_max_in_window", 2)
             val savedCheckFloodEnabled = prefs.getBoolean("check_flood_guard_enabled", true)
             val savedCheckFloodCooldown = prefs.getLong("check_flood_cooldown_ms", 2_500L)
             val savedCheckFloodMax = prefs.getInt("check_flood_max_in_window", 2)
+            val savedSmallFloodEnabled = prefs.getBoolean("small_price_flood_guard_enabled", true)
+            val savedSmallFloodCooldown = prefs.getLong("small_price_flood_cooldown_ms", 2_500L)
+            val savedSmallFloodMax = prefs.getInt("small_price_flood_max_in_window", 2)
+            val savedUnverifiedFloodEnabled = prefs.getBoolean("unverified_flood_guard_enabled", true)
+            val savedUnverifiedFloodCooldown = prefs.getLong("unverified_flood_cooldown_ms", 3_000L)
+            val savedUnverifiedFloodMax = prefs.getInt("unverified_flood_max_in_window", 1)
             val savedOptEnabled = prefs.getBoolean("optical_bar_enabled", true)
             val savedOptPreset = prefs.getString("optical_preset", "police_rb") ?: "police_rb"
             val savedOptPattern = prefs.getString("optical_pattern", "police_rb") ?: "police_rb"
@@ -572,6 +599,8 @@ class QuickCallAccessibilityService : AccessibilityService() {
             val savedScreenOffWake = prefs.getBoolean("screen_off_wake_enabled", true)
             val savedScreenOffAutoAccept = prefs.getBoolean("screen_off_auto_accept_action", true)
             val savedScreenOffAutoOpen = prefs.getBoolean("screen_off_auto_open_on_wake", false)
+            val savedScreenOffSmallPrice = prefs.getBoolean("screen_off_small_price_enabled", true)
+            val savedScreenOffUnlockedDirect = prefs.getBoolean("screen_off_unlocked_direct_accept", true)
 
             QuickCallStateRepository.restoreFilterSelection(
                 quickTypes = savedTypes,
@@ -614,6 +643,7 @@ class QuickCallAccessibilityService : AccessibilityService() {
                 urgentScreenBandEnabled = savedUrgentBand,
                 urgentBandGlow = savedUrgentGlow,
                 urgentDisplaySeconds = savedUrgentDur,
+                urgentKeepBannerAfterAccept = savedUrgentKeepAfterAccept,
                 urgentCalmMode = savedUrgentCalm,
                 urgentAutoCaptureLearningEnabled = savedUrgentAutoCapDl,
                 autoTouchBannerMinimized = savedHudMode != AutoTouchBannerMode.EXPANDED,
@@ -653,7 +683,22 @@ class QuickCallAccessibilityService : AccessibilityService() {
                 screenOffListenerEnabled = savedScreenOffListener,
                 screenOffWakeEnabled = savedScreenOffWake,
                 screenOffAutoAcceptAction = savedScreenOffAutoAccept,
-                screenOffAutoOpenOnWake = savedScreenOffAutoOpen
+                screenOffAutoOpenOnWake = savedScreenOffAutoOpen,
+                smallPriceThresholdWon = savedSmallThreshold,
+                autoTouchSpeedMode = savedTouchSpeed,
+                autoTouchBurstEnabled = savedBurstEnabled,
+                autoTouchBurstCount = savedBurstCount,
+                smallPriceFloodGuardEnabled = savedSmallFloodEnabled,
+                smallPriceFloodCooldownMs = savedSmallFloodCooldown,
+                smallPriceFloodMaxInWindow = savedSmallFloodMax,
+                unverifiedFloodGuardEnabled = savedUnverifiedFloodEnabled,
+                unverifiedFloodCooldownMs = savedUnverifiedFloodCooldown,
+                unverifiedFloodMaxInWindow = savedUnverifiedFloodMax,
+                confirmDisplaySeconds = savedConfirmDur,
+                smallPriceDisplaySeconds = savedSmallDur,
+                unverifiedDisplaySeconds = savedUnverifiedDur,
+                screenOffSmallPriceEnabled = savedScreenOffSmallPrice,
+                screenOffUnlockedDirectAccept = savedScreenOffUnlockedDirect
             )
         }
     }
@@ -726,6 +771,8 @@ class QuickCallAccessibilityService : AccessibilityService() {
             priceSatisfied = priceEval.meetsCondition,
             primaryPriceWon = priceEval.primaryPriceWon,
             minPriceThresholdWon = uiState.minPriceWon,
+            priceFilterEnabled = uiState.priceFilterEnabled,
+            smallPriceThresholdWon = uiState.smallPriceThresholdWon,
             nowEpochMs = now,
             recordCooldown = true,
             excludedKeywords = uiState.excludedKeywords,
@@ -737,7 +784,9 @@ class QuickCallAccessibilityService : AccessibilityService() {
 
         val tagPrefix = if (isScreenOff) "[화면 꺼짐 팝업]" else "[알림 감지]"
         val urgentAllowed = uiState.urgentAlarmEnabled && isAlarmTargetAppAllowed(AlarmCategory.URGENT, uiState, pkgSet)
-        val smallAllowed = uiState.smallPriceAlarmEnabled && isAlarmTargetAppAllowed(AlarmCategory.SMALL_PRICE, uiState, pkgSet)
+        val smallAllowed = uiState.smallPriceAlarmEnabled &&
+            (!isScreenOff || uiState.screenOffSmallPriceEnabled) &&
+            isAlarmTargetAppAllowed(AlarmCategory.SMALL_PRICE, uiState, pkgSet)
         val checkAllowed = uiState.checkAlarmEnabled && isAlarmTargetAppAllowed(AlarmCategory.CHECK, uiState, pkgSet)
 
         val urgentCand = urgentAllowed && (match.isUrgentCandidate || match.shouldTriggerNewAlert)
@@ -866,33 +915,43 @@ class QuickCallAccessibilityService : AccessibilityService() {
                     source = "NOTIFICATION"
                 )
             )
-            if (decision.showBanner) {
-                wakeScreenBrieflyIfNeeded()
-                QuickCallStateRepository.addLog("$tagPrefix 소액 퀵(${decision.confidenceScore}% · ${decision.reasonCode}): ${match.summaryLabel} · ${priceEval.summaryKorean}")
-                showSpecBanner(
-                    BannerSpecRenderer.SpecBannerData(
-                        id = "${decision.fingerprint}|MICRO|$now",
-                        orderId = decision.fingerprint,
-                        kind = if (decision.showUncertainBanner) BannerSpecRenderer.BannerKind.UNVERIFIED else BannerSpecRenderer.BannerKind.MICRO,
-                        priceWon = priceEval.primaryPriceWon,
-                        typeCargoLine = match.summaryLabel,
-                        metaPrefix = "SRC",
-                        metaText = priceEval.primarySourceLabel.ifBlank { "알림 감지" },
-                        confidenceScore = decision.confidenceScore,
-                        confidenceGrade = decision.confidenceGrade,
-                        vibrateOnly = decision.outputMode == AlertFilterGate.OutputMode.BANNER_AND_VIBRATE_ONLY,
-                        silentOnly = decision.outputMode == AlertFilterGate.OutputMode.SILENT_UNCERTAIN_BANNER,
-                        prioritySoundSkipped = decision.reasonCode == AlertFilterGate.GateReasonCode.SOUND_SKIPPED_BY_PRIORITY
+            when (decision.reasonCode) {
+                AlertFilterGate.GateReasonCode.SMALL_PRICE_FLOOD_GUARD -> {
+                    QuickCallStateRepository.recordSmallPriceFloodBlocked(AlertFilterGate.getSmallPriceFloodBlockedCount())
+                    updateStatusHud()
+                }
+                AlertFilterGate.GateReasonCode.UNVERIFIED_FLOOD_GUARD -> {
+                    QuickCallStateRepository.recordUnverifiedFloodBlocked(AlertFilterGate.getUnverifiedFloodBlockedCount())
+                    updateStatusHud()
+                }
+                else -> if (decision.showBanner) {
+                    wakeScreenBrieflyIfNeeded()
+                    QuickCallStateRepository.addLog("$tagPrefix 소액 퀵(${decision.confidenceScore}% · ${decision.reasonCode}): ${match.summaryLabel} · ${priceEval.summaryKorean}")
+                    showSpecBanner(
+                        BannerSpecRenderer.SpecBannerData(
+                            id = "${decision.fingerprint}|MICRO|$now",
+                            orderId = decision.fingerprint,
+                            kind = if (decision.showUncertainBanner) BannerSpecRenderer.BannerKind.UNVERIFIED else BannerSpecRenderer.BannerKind.MICRO,
+                            priceWon = priceEval.primaryPriceWon,
+                            typeCargoLine = match.summaryLabel,
+                            metaPrefix = "SRC",
+                            metaText = priceEval.primarySourceLabel.ifBlank { "알림 감지" },
+                            confidenceScore = decision.confidenceScore,
+                            confidenceGrade = decision.confidenceGrade,
+                            vibrateOnly = decision.outputMode == AlertFilterGate.OutputMode.BANNER_AND_VIBRATE_ONLY,
+                            silentOnly = decision.outputMode == AlertFilterGate.OutputMode.SILENT_UNCERTAIN_BANNER,
+                            prioritySoundSkipped = decision.reasonCode == AlertFilterGate.GateReasonCode.SOUND_SKIPPED_BY_PRIORITY
+                        )
                     )
-                )
-                triggerStandaloneSmallPriceAlert(
-                    summaryLabel = match.summaryLabel,
-                    priceWon = priceEval.primaryPriceWon,
-                    isOcrSource = false,
-                    emitOverlayBanner = false,
-                    vibrateOnly = !decision.allowSound && decision.allowVibrate,
-                    silentBannerOnly = !decision.allowSound && !decision.allowVibrate
-                )
+                    triggerStandaloneSmallPriceAlert(
+                        summaryLabel = match.summaryLabel,
+                        priceWon = priceEval.primaryPriceWon,
+                        isOcrSource = false,
+                        emitOverlayBanner = false,
+                        vibrateOnly = !decision.allowSound && decision.allowVibrate,
+                        silentBannerOnly = !decision.allowSound && !decision.allowVibrate
+                    )
+                }
             }
         }
         if (checkCand) {
@@ -929,6 +988,9 @@ class QuickCallAccessibilityService : AccessibilityService() {
             )
             if (decision.reasonCode == AlertFilterGate.GateReasonCode.CHECK_FLOOD_GUARD) {
                 QuickCallStateRepository.recordCheckFloodBlocked(AlertFilterGate.getCheckFloodBlockedCount())
+                updateStatusHud()
+            } else if (decision.reasonCode == AlertFilterGate.GateReasonCode.UNVERIFIED_FLOOD_GUARD) {
+                QuickCallStateRepository.recordUnverifiedFloodBlocked(AlertFilterGate.getUnverifiedFloodBlockedCount())
                 updateStatusHud()
             } else if (decision.showBanner) {
                 wakeScreenBrieflyIfNeeded()
@@ -1038,7 +1100,8 @@ class QuickCallAccessibilityService : AccessibilityService() {
                 excludedKeywords = uiState.excludedKeywords,
                 blacklistEnabled = uiState.blacklistEnabled,
                 blacklistExceptionPriceWon = uiState.blacklistExceptionPriceWon,
-                smallPriceAlarmEnabled = uiState.smallPriceAlarmEnabled
+                smallPriceAlarmEnabled = uiState.smallPriceAlarmEnabled,
+                smallPriceThresholdWon = uiState.smallPriceThresholdWon
             )
 
             // 접근성 노드에서 조건에 맞는 '수락' 카드가 잡히거나, 목록 화면 긴급알람/소액알람/확인알람/팝업/배정전환이 감지되면 즉시 반영
@@ -1168,6 +1231,7 @@ class QuickCallAccessibilityService : AccessibilityService() {
                                         blacklistEnabled = latestUi.blacklistEnabled,
                                         blacklistExceptionPriceWon = latestUi.blacklistExceptionPriceWon,
                                         smallPriceAlarmEnabled = latestUi.smallPriceAlarmEnabled,
+                                        smallPriceThresholdWon = latestUi.smallPriceThresholdWon,
                                         excludeOverlayRects = getActiveOverlayExcludeRectsOnScreen()
                                     )
                                     processEvaluatedBundle(
@@ -1236,15 +1300,29 @@ class QuickCallAccessibilityService : AccessibilityService() {
                         val tapCountDone = activeSession.tapCount
                         activeAutoTouchSession = null
                         isTapGestureInFlight = false
+                        val acceptedTransition = uiState.autoTouchEnabled && !chosenButton.popupBlocked
+                        val hasActiveUrgent = activeSpecBanners.any {
+                            it.data.kind == BannerSpecRenderer.BannerKind.URGENT
+                        }
+                        if (acceptedTransition && !uiState.urgentKeepBannerAfterAccept && hasActiveUrgent) {
+                            dismissUrgentBannersOnAutoAccept()
+                        }
+                        val keepNote = if (acceptedTransition && uiState.urgentKeepBannerAfterAccept && hasActiveUrgent) {
+                            " · 긴급배너 ${uiState.urgentDisplaySeconds}초까지 유지 후 자동 종료"
+                        } else if (acceptedTransition && !uiState.urgentKeepBannerAfterAccept && hasActiveUrgent) {
+                            " · 수락 완료로 긴급배너 즉시 닫힘"
+                        } else {
+                            ""
+                        }
                         val stopReason = when {
                             !uiState.autoTouchEnabled ->
                                 "자동 터치 꺼짐(${tapCountDone}회 실행 후 중지)"
                             chosenButton.popupBlocked ->
                                 "안내 팝업 감지(${tapCountDone}회 터치) — 현재 카드 중지 (옵션 유지, 다음 오더 대기)"
                             bundle.hasAssignmentTransition ->
-                                "배정/화면 전환 감지(${tapCountDone}회 터치) — 옵션 유지 중, 다음 오더 대기"
+                                "배정/화면 전환 감지(${tapCountDone}회 터치) — 옵션 유지 중, 다음 오더 대기$keepNote"
                             else ->
-                                "오더카드 '수락' 사라짐(${tapCountDone}회 터치 완료) — 옵션 유지 중, 다음 오더 대기"
+                                "오더카드 '수락' 사라짐(${tapCountDone}회 터치 완료) — 옵션 유지 중, 다음 오더 대기$keepNote"
                         }
                         QuickCallStateRepository.finishCurrentCardAutoTouch(stopReason)
                         mainHandler.post {
@@ -1253,6 +1331,11 @@ class QuickCallAccessibilityService : AccessibilityService() {
                             updateStatusHud()
                         }
                     }
+                } else if (bundle.hasAssignmentTransition && !uiState.urgentKeepBannerAfterAccept &&
+                    (now - lastTapGestureDispatchedMs) in 0L..6_000L &&
+                    activeSpecBanners.any { it.data.kind == BannerSpecRenderer.BannerKind.URGENT }
+                ) {
+                    dismissUrgentBannersOnAutoAccept()
                 }
 
                 val isOcrSource = source == FrameSource.A11Y_SCREENSHOT_OCR || source == FrameSource.MEDIA_PROJECTION_OCR
@@ -1297,7 +1380,13 @@ class QuickCallAccessibilityService : AccessibilityService() {
                 }
 
                 val event = buildDetectionEvent(now, bundle)
-                val firstInterval = computeHumanIntervalWithBreath(nextTapCount = 1)
+                val speedMode = uiState.autoTouchSpeedMode
+                val initialBurstRemaining = if (uiState.autoTouchBurstEnabled) {
+                    (uiState.autoTouchBurstCount.coerceIn(1, 3) - 1).coerceAtLeast(0)
+                } else {
+                    0
+                }
+                val firstInterval = computeHumanIntervalWithBreath(nextTapCount = 1, speedMode = speedMode)
                 activeAutoTouchSession = AutoTouchSession(
                     source = source,
                     startedAtEpochMs = now,
@@ -1305,13 +1394,15 @@ class QuickCallAccessibilityService : AccessibilityService() {
                     nextTapDueEpochMs = now + firstInterval,
                     tapCount = 1,
                     targetSummary = match.summaryLabel,
-                    cardKey = candidateCardKey
+                    cardKey = candidateCardKey,
+                    burstRemaining = initialBurstRemaining
                 )
                 isTapGestureInFlight = true
                 lastTapGestureDispatchedMs = now
 
                 val sourceTag = if (source == FrameSource.MEDIA_PROJECTION_OCR) "OCR" else "접근성"
-                val firstMsg = "[$sourceTag] 자동터치 최우선 시작 (1/15회) — 긴급알림 중에도 우선 실행"
+                val burstTag = if (uiState.autoTouchBurstEnabled) " · ${uiState.autoTouchBurstCount}연타" else ""
+                val firstMsg = "[$sourceTag] 자동터치 최우선 즉시 실행 (1/15회 · ${speedMode.labelKo}$burstTag)"
                 QuickCallStateRepository.updateDetection(
                     event,
                     "$firstMsg [${match.summaryLabel}] · ${priceEval.summaryKorean}"
@@ -1320,6 +1411,16 @@ class QuickCallAccessibilityService : AccessibilityService() {
                     statusMessage = firstMsg,
                     logMessage = null
                 )
+
+                // 1순위: 어떠한 알림 배너·사운드보다 수락 자동터치를 무조건 먼저 실행
+                executeSafeAcceptClick(event = event, isAutoTouch = true, attemptNumber = 1) { dispatched ->
+                    if (dispatched && initialBurstRemaining > 0) {
+                        scheduleBurstFollowUpTap(candidateCardKey, event)
+                    } else {
+                        isTapGestureInFlight = false
+                        syncTopHudTouchability()
+                    }
+                }
 
                 if (source != FrameSource.MEDIA_PROJECTION_OCR) {
                     val isOcrSource = source == FrameSource.A11Y_SCREENSHOT_OCR
@@ -1333,11 +1434,6 @@ class QuickCallAccessibilityService : AccessibilityService() {
                     )
                 }
 
-                executeSafeAcceptClick(event = event, isAutoTouch = true, attemptNumber = 1) {
-                    isTapGestureInFlight = false
-                    syncTopHudTouchability()
-                }
-
                 updateStatusHud(
                     activeTapCount = 1,
                     activePriceWon = priceEval.primaryPriceWon
@@ -1345,7 +1441,7 @@ class QuickCallAccessibilityService : AccessibilityService() {
                 return
             }
 
-            // '수락'이 계속 보이고 조건이 여전히 부합하면 사람 같은 간격이 되었을 때 다음 터치 실행 (건당 최대 15회 제한)
+            // '수락'이 계속 보이고 조건이 여전히 부합하면 선택 속도 간격이 되었을 때 다음 터치 실행 (건당 최대 15회 제한)
             if (!isTapGestureInFlight && now >= activeSession.nextTapDueEpochMs) {
                 val nextTapCount = activeSession.tapCount + 1
                 if (nextTapCount > 15) {
@@ -1366,18 +1462,20 @@ class QuickCallAccessibilityService : AccessibilityService() {
                 }
 
                 val event = buildDetectionEvent(now, bundle)
-                val nextInterval = computeHumanIntervalWithBreath(nextTapCount)
+                val speedMode = uiState.autoTouchSpeedMode
+                val nextInterval = computeHumanIntervalWithBreath(nextTapCount, speedMode)
 
                 activeAutoTouchSession = activeSession.copy(
                     source = if (source != FrameSource.ACCESSIBILITY_NODES) source else activeSession.source,
                     lastTapStartedEpochMs = now,
                     nextTapDueEpochMs = now + nextInterval,
-                    tapCount = nextTapCount
+                    tapCount = nextTapCount,
+                    burstRemaining = 0
                 )
                 isTapGestureInFlight = true
                 lastTapGestureDispatchedMs = now
 
-                val retryMsg = "오더카드 자동 수락 연속 터치 (${nextTapCount}/15회 · '수락' 유지 중)"
+                val retryMsg = "오더카드 자동 수락 터치 (${nextTapCount}/15회 · ${speedMode.labelKo})"
                 QuickCallStateRepository.updateDetection(event, logMessage = null)
                 QuickCallStateRepository.updateAutoTouchProgress(
                     statusMessage = retryMsg,
@@ -1399,9 +1497,65 @@ class QuickCallAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun computeHumanIntervalWithBreath(nextTapCount: Int): Long {
-        val base = AutoAcceptEvaluator.nextHumanTouchDelayMs()
-        return if (nextTapCount % 25 == 0) {
+    private fun scheduleBurstFollowUpTap(
+        expectedCardKey: String,
+        baseEvent: DetectionEvent
+    ) {
+        mainHandler.postDelayed({
+            val latestUi = QuickCallStateRepository.uiState.value
+            val nextAttemptInfo: Pair<Int, Int>? = synchronized(sessionLock) {
+                val cur = activeAutoTouchSession ?: return@synchronized null
+                if (!latestUi.autoTouchEnabled ||
+                    cur.cardKey != expectedCardKey ||
+                    cur.burstRemaining <= 0 ||
+                    cur.tapCount >= 15
+                ) {
+                    isTapGestureInFlight = false
+                    return@synchronized null
+                }
+                val nextTap = cur.tapCount + 1
+                val remAfter = cur.burstRemaining - 1
+                val burstNow = System.currentTimeMillis()
+                val nextInterval = computeHumanIntervalWithBreath(nextTap, latestUi.autoTouchSpeedMode)
+                activeAutoTouchSession = cur.copy(
+                    lastTapStartedEpochMs = burstNow,
+                    nextTapDueEpochMs = burstNow + nextInterval,
+                    tapCount = nextTap,
+                    burstRemaining = remAfter
+                )
+                lastTapGestureDispatchedMs = burstNow
+                nextTap to remAfter
+            }
+            if (nextAttemptInfo == null) {
+                syncTopHudTouchability()
+                return@postDelayed
+            }
+            val (nextTapCount, remainingAfter) = nextAttemptInfo
+            QuickCallStateRepository.updateAutoTouchProgress(
+                statusMessage = "오더카드 연속터치 실행 ($nextTapCount/${latestUi.autoTouchBurstCount}연타)",
+                logMessage = "[연속터치 ${nextTapCount}회] 수락 버튼 추가 즉시 탭 실행"
+            )
+            updateStatusHud(
+                activeTapCount = nextTapCount,
+                activePriceWon = baseEvent.primaryPriceWon
+            )
+            executeSafeAcceptClick(event = baseEvent, isAutoTouch = true, attemptNumber = nextTapCount) { dispatched ->
+                if (dispatched && remainingAfter > 0) {
+                    scheduleBurstFollowUpTap(expectedCardKey, baseEvent)
+                } else {
+                    isTapGestureInFlight = false
+                    syncTopHudTouchability()
+                }
+            }
+        }, 22L)
+    }
+
+    private fun computeHumanIntervalWithBreath(
+        nextTapCount: Int,
+        speedMode: AutoTouchSpeedMode = AutoTouchSpeedMode.AVERAGE
+    ): Long {
+        val base = AutoAcceptEvaluator.nextHumanTouchDelayMs(speedMode)
+        return if (speedMode != AutoTouchSpeedMode.INSTANT && nextTapCount % 25 == 0) {
             base + Random.nextLong(220L, 380L)
         } else {
             base
@@ -1422,6 +1576,7 @@ class QuickCallAccessibilityService : AccessibilityService() {
             primaryPriceWon = bundle.priceEval.primaryPriceWon,
             priceSourceLabel = bundle.priceEval.primarySourceLabel,
             priceConditionMet = bundle.priceEval.meetsCondition,
+            conditionMatched = bundle.match.conditionMatched,
             priceSummaryKorean = bundle.priceEval.summaryKorean,
             detectedAtEpochMs = now,
             screenFingerprint = bundle.match.screenFingerprint,
@@ -1731,34 +1886,44 @@ class QuickCallAccessibilityService : AccessibilityService() {
                         source = sourceLabel
                     )
                 )
-                if (decision.showBanner) {
-                    val smallTag = if (isOcrSource) "[OCR 소액 알람]" else "[소액 알람]"
-                    QuickCallStateRepository.addLog("$smallTag(${decision.confidenceScore}% · ${decision.reasonCode}) ${order.match.summaryLabel} (${order.priceEval.summaryKorean})")
-                    showSpecBanner(
-                        BannerSpecRenderer.SpecBannerData(
-                            id = "${decision.fingerprint}|MICRO|$now",
-                            orderId = decision.fingerprint,
-                            kind = if (decision.showUncertainBanner) BannerSpecRenderer.BannerKind.UNVERIFIED else BannerSpecRenderer.BannerKind.MICRO,
-                            priceWon = order.priceEval.primaryPriceWon,
-                            typeCargoLine = order.match.summaryLabel,
-                            metaPrefix = "SRC",
-                            metaText = order.priceEval.primarySourceLabel.ifBlank { "소액 단가" },
-                            confidenceScore = decision.confidenceScore,
-                            confidenceGrade = decision.confidenceGrade,
-                            vibrateOnly = decision.outputMode == AlertFilterGate.OutputMode.BANNER_AND_VIBRATE_ONLY,
-                            silentOnly = decision.outputMode == AlertFilterGate.OutputMode.SILENT_UNCERTAIN_BANNER,
-                            prioritySoundSkipped = decision.reasonCode == AlertFilterGate.GateReasonCode.SOUND_SKIPPED_BY_PRIORITY
+                when (decision.reasonCode) {
+                    AlertFilterGate.GateReasonCode.SMALL_PRICE_FLOOD_GUARD -> {
+                        QuickCallStateRepository.recordSmallPriceFloodBlocked(AlertFilterGate.getSmallPriceFloodBlockedCount())
+                        updateStatusHud()
+                    }
+                    AlertFilterGate.GateReasonCode.UNVERIFIED_FLOOD_GUARD -> {
+                        QuickCallStateRepository.recordUnverifiedFloodBlocked(AlertFilterGate.getUnverifiedFloodBlockedCount())
+                        updateStatusHud()
+                    }
+                    else -> if (decision.showBanner) {
+                        val smallTag = if (isOcrSource) "[OCR 소액 알람]" else "[소액 알람]"
+                        QuickCallStateRepository.addLog("$smallTag(${decision.confidenceScore}% · ${decision.reasonCode}) ${order.match.summaryLabel} (${order.priceEval.summaryKorean})")
+                        showSpecBanner(
+                            BannerSpecRenderer.SpecBannerData(
+                                id = "${decision.fingerprint}|MICRO|$now",
+                                orderId = decision.fingerprint,
+                                kind = if (decision.showUncertainBanner) BannerSpecRenderer.BannerKind.UNVERIFIED else BannerSpecRenderer.BannerKind.MICRO,
+                                priceWon = order.priceEval.primaryPriceWon,
+                                typeCargoLine = order.match.summaryLabel,
+                                metaPrefix = "SRC",
+                                metaText = order.priceEval.primarySourceLabel.ifBlank { "소액 단가" },
+                                confidenceScore = decision.confidenceScore,
+                                confidenceGrade = decision.confidenceGrade,
+                                vibrateOnly = decision.outputMode == AlertFilterGate.OutputMode.BANNER_AND_VIBRATE_ONLY,
+                                silentOnly = decision.outputMode == AlertFilterGate.OutputMode.SILENT_UNCERTAIN_BANNER,
+                                prioritySoundSkipped = decision.reasonCode == AlertFilterGate.GateReasonCode.SOUND_SKIPPED_BY_PRIORITY
+                            )
                         )
-                    )
-                    triggerStandaloneSmallPriceAlert(
-                        summaryLabel = order.match.summaryLabel,
-                        priceWon = order.priceEval.primaryPriceWon,
-                        isOcrSource = isOcrSource,
-                        emitOverlayBanner = false,
-                        vibrateOnly = !decision.allowSound && decision.allowVibrate,
-                        silentBannerOnly = !decision.allowSound && !decision.allowVibrate
-                    )
-                    dispatchedCount++
+                        triggerStandaloneSmallPriceAlert(
+                            summaryLabel = order.match.summaryLabel,
+                            priceWon = order.priceEval.primaryPriceWon,
+                            isOcrSource = isOcrSource,
+                            emitOverlayBanner = false,
+                            vibrateOnly = !decision.allowSound && decision.allowVibrate,
+                            silentBannerOnly = !decision.allowSound && !decision.allowVibrate
+                        )
+                        dispatchedCount++
+                    }
                 }
             }
 
@@ -1797,6 +1962,9 @@ class QuickCallAccessibilityService : AccessibilityService() {
                 )
                 if (decision.reasonCode == AlertFilterGate.GateReasonCode.CHECK_FLOOD_GUARD) {
                     QuickCallStateRepository.recordCheckFloodBlocked(AlertFilterGate.getCheckFloodBlockedCount())
+                    updateStatusHud()
+                } else if (decision.reasonCode == AlertFilterGate.GateReasonCode.UNVERIFIED_FLOOD_GUARD) {
+                    QuickCallStateRepository.recordUnverifiedFloodBlocked(AlertFilterGate.getUnverifiedFloodBlockedCount())
                     updateStatusHud()
                 } else if (decision.showBanner) {
                     val checkTag = if (isOcrSource) "[OCR 확인 알람]" else "[확인 알람]"
@@ -2400,6 +2568,8 @@ class QuickCallAccessibilityService : AccessibilityService() {
         val stack = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
+            clipChildren = false
+            clipToPadding = false
             setPadding(dpToPx(8), 0, dpToPx(8), 0)
             visibility = View.GONE
         }
@@ -2407,10 +2577,14 @@ class QuickCallAccessibilityService : AccessibilityService() {
         val hudSlot = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
+            clipChildren = false
+            clipToPadding = false
             visibility = View.GONE
         }
         val bannerSlot = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
         }
 
         stack.addView(
@@ -2534,6 +2708,26 @@ class QuickCallAccessibilityService : AccessibilityService() {
         updateStatusHud()
     }
 
+    private fun dismissUrgentBannersOnAutoAccept() {
+        mainHandler.post {
+            stopMultiOrderCarouselTimer()
+            val urgentEntries = activeSpecBanners.filter {
+                it.data.kind == BannerSpecRenderer.BannerKind.URGENT
+            }
+            if (urgentEntries.isEmpty()) return@post
+            urgentEntries.forEach { entry ->
+                mainHandler.removeCallbacks(entry.dismissRunnable)
+                entry.settleRunnable?.let { mainHandler.removeCallbacks(it) }
+                entry.handle.cleanup()
+                activeSpecBanners.remove(entry)
+            }
+            carouselPageIndex = 0
+            carouselExpiresAtMs = activeSpecBanners.maxOfOrNull { it.expiresAtMs } ?: 0L
+            syncTopContainerLayout()
+            updateStatusHud()
+        }
+    }
+
     private fun syncTopContainerLayout(slideDirection: Int = 0) {
         val hudVisible = hudSlotContainer?.visibility == View.VISIBLE
         val container = bannerStackContainer
@@ -2597,6 +2791,8 @@ class QuickCallAccessibilityService : AccessibilityService() {
 
                 val pageSlot = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
+                    clipChildren = false
+                    clipToPadding = false
                 }
                 val pageEntries = groupedByOrder[carouselPageIndex].take(2)
                 pageEntries.forEachIndexed { idx, entry ->
@@ -2732,13 +2928,12 @@ class QuickCallAccessibilityService : AccessibilityService() {
         mainHandler.post {
             if (!ensureTopHudAndAlertContainer()) return@post
             val uiState = QuickCallStateRepository.uiState.value
-            val isUrgent = data.kind == BannerSpecRenderer.BannerKind.URGENT
-
-            // 사용자 설정 배너 표출 시간 엄수 (5초 ~ 5분, 강제 3분 덮어쓰기 없음)
-            val userUrgentSec = uiState.urgentDisplaySeconds.coerceIn(5, 300)
-            val baseDurationMs = when {
-                isUrgent -> userUrgentSec * 1000L
-                else -> durationMs.coerceIn(5_000L, 300_000L)
+            // 카테고리별 사용자 설정 배너 표출 시간 엄수 (긴급·확인·소액·불확실 각 5초 ~ 5분)
+            val baseDurationMs = when (data.kind) {
+                BannerSpecRenderer.BannerKind.URGENT -> uiState.urgentDisplaySeconds.coerceIn(5, 300) * 1000L
+                BannerSpecRenderer.BannerKind.CONFIRM -> uiState.confirmDisplaySeconds.coerceIn(5, 300) * 1000L
+                BannerSpecRenderer.BannerKind.MICRO -> uiState.smallPriceDisplaySeconds.coerceIn(5, 300) * 1000L
+                BannerSpecRenderer.BannerKind.UNVERIFIED -> uiState.unverifiedDisplaySeconds.coerceIn(5, 300) * 1000L
             }
             val effectiveDurationMs = baseDurationMs + expiryStaggerMs.coerceAtLeast(0L)
             val nowMs = System.currentTimeMillis()
@@ -2793,6 +2988,7 @@ class QuickCallAccessibilityService : AccessibilityService() {
                 updateStatusHud()
             }
 
+            val isUrgent = data.kind == BannerSpecRenderer.BannerKind.URGENT
             val dismissAction = {
                 dismissAllActiveBanners(markDismissed = true)
             }
@@ -3264,10 +3460,21 @@ class QuickCallAccessibilityService : AccessibilityService() {
             return
         }
 
-        if (!event.priceConditionMet) {
+        val livePriceBlocked = currentState.priceFilterEnabled &&
+            (event.primaryPriceWon == null || event.primaryPriceWon < currentState.minPriceWon)
+        if (!event.conditionMatched) {
             QuickCallStateRepository.markClickConsumed(
                 event.tokenId,
-                "최소 단가 조건(${PriceParser.formatWon(currentState.minPriceWon)} 이상)을 충족하지 않아 클릭을 중단했습니다.",
+                "터치 조건(퀵 유형·물품 크기·기피단어)과 맞지 않아 수락/수락하기 터치를 차단했습니다.",
+                isError = true
+            )
+            onResult?.invoke(false)
+            return
+        }
+        if (!event.priceConditionMet || livePriceBlocked) {
+            QuickCallStateRepository.markClickConsumed(
+                event.tokenId,
+                "기준 단가 조건(${PriceParser.formatWon(currentState.minPriceWon)} 이상)을 충족하지 않아 수락/수락하기 터치를 차단했습니다.",
                 isError = true
             )
             onResult?.invoke(false)
@@ -3368,7 +3575,7 @@ class QuickCallAccessibilityService : AccessibilityService() {
             PointF(targetRect.centerX().toFloat(), targetRect.centerY().toFloat())
         }
         val durationMs = if (isAutoTouch) {
-            AutoAcceptEvaluator.nextHumanStrokeDurationMs()
+            AutoAcceptEvaluator.nextHumanStrokeDurationMs(currentState.autoTouchSpeedMode)
         } else {
             70L
         }

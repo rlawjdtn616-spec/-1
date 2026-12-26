@@ -54,7 +54,7 @@ object AlertFilterGate {
         private set
 
     @Volatile
-    var checkFloodGuardEnabled: Boolean = false
+    var checkFloodGuardEnabled: Boolean = true
         private set
 
     @Volatile
@@ -63,6 +63,38 @@ object AlertFilterGate {
 
     @Volatile
     var checkFloodBurstMaxInWindow: Int = 2
+        private set
+
+    @Volatile
+    var smallPriceFloodGuardEnabled: Boolean = true
+        private set
+
+    @Volatile
+    var smallPriceFloodCooldownMs: Long = 2_500L
+        private set
+
+    @Volatile
+    var smallPriceFloodBurstMaxInWindow: Int = 2
+        private set
+
+    @Volatile
+    var unverifiedFloodGuardEnabled: Boolean = true
+        private set
+
+    @Volatile
+    var unverifiedFloodCooldownMs: Long = 3_000L
+        private set
+
+    @Volatile
+    var unverifiedFloodBurstMaxInWindow: Int = 1
+        private set
+
+    @Volatile
+    var configuredMinPriceWon: Int = 6_000
+        private set
+
+    @Volatile
+    var configuredSmallPriceThresholdWon: Int = 6_000
         private set
 
     @Volatile
@@ -103,6 +135,8 @@ object AlertFilterGate {
         WARMUP_GUARD,
         URGENT_FLOOD_GUARD,
         CHECK_FLOOD_GUARD,
+        SMALL_PRICE_FLOOD_GUARD,
+        UNVERIFIED_FLOOD_GUARD,
         CATEGORY_COOLDOWN
     }
 
@@ -173,6 +207,14 @@ object AlertFilterGate {
     private var lastCheckDispatchMs: Long = 0L
     private var checkFloodBlockedCount: Int = 0
 
+    private val smallPriceBurstHistoryMs = ArrayDeque<Long>()
+    private var lastSmallPriceDispatchMs: Long = 0L
+    private var smallPriceFloodBlockedCount: Int = 0
+
+    private val unverifiedBurstHistoryMs = ArrayDeque<Long>()
+    private var lastUnverifiedDispatchMs: Long = 0L
+    private var unverifiedFloodBlockedCount: Int = 0
+
     private val lastCategoryRingMs = mutableMapOf<AlarmCategory, Long>()
 
     fun resetAll(nowMs: Long = 0L) {
@@ -187,10 +229,18 @@ object AlertFilterGate {
             urgentBurstHistoryMs.clear()
             lastUrgentDispatchMs = 0L
             urgentFloodBlockedCount = 0
-            checkFloodGuardEnabled = false
+            checkFloodGuardEnabled = true
             checkBurstHistoryMs.clear()
             lastCheckDispatchMs = 0L
             checkFloodBlockedCount = 0
+            smallPriceFloodGuardEnabled = true
+            smallPriceBurstHistoryMs.clear()
+            lastSmallPriceDispatchMs = 0L
+            smallPriceFloodBlockedCount = 0
+            unverifiedFloodGuardEnabled = true
+            unverifiedBurstHistoryMs.clear()
+            lastUnverifiedDispatchMs = 0L
+            unverifiedFloodBlockedCount = 0
             urgentPostAlertCooldownMs = 0L
             checkPostAlertCooldownMs = 0L
             smallPricePostAlertCooldownMs = 0L
@@ -201,6 +251,17 @@ object AlertFilterGate {
     fun getUrgentFloodBlockedCount(): Int = synchronized(lock) { urgentFloodBlockedCount }
 
     fun getCheckFloodBlockedCount(): Int = synchronized(lock) { checkFloodBlockedCount }
+
+    fun getSmallPriceFloodBlockedCount(): Int = synchronized(lock) { smallPriceFloodBlockedCount }
+
+    fun getUnverifiedFloodBlockedCount(): Int = synchronized(lock) { unverifiedFloodBlockedCount }
+
+    fun configurePriceThresholds(minPriceWon: Int, smallPriceThresholdWon: Int) {
+        synchronized(lock) {
+            configuredMinPriceWon = minPriceWon.coerceIn(0, 1_000_000)
+            configuredSmallPriceThresholdWon = smallPriceThresholdWon.coerceIn(100, 1_000_000)
+        }
+    }
 
     fun configureUrgentFloodLimit(enabled: Boolean, cooldownMs: Long, maxInWindow: Int) {
         synchronized(lock) {
@@ -215,6 +276,22 @@ object AlertFilterGate {
             checkFloodGuardEnabled = enabled
             checkFloodCooldownMs = cooldownMs.coerceIn(500L, 15_000L)
             checkFloodBurstMaxInWindow = maxInWindow.coerceIn(1, 10)
+        }
+    }
+
+    fun configureSmallPriceFloodLimit(enabled: Boolean, cooldownMs: Long, maxInWindow: Int) {
+        synchronized(lock) {
+            smallPriceFloodGuardEnabled = enabled
+            smallPriceFloodCooldownMs = cooldownMs.coerceIn(500L, 15_000L)
+            smallPriceFloodBurstMaxInWindow = maxInWindow.coerceIn(1, 10)
+        }
+    }
+
+    fun configureUnverifiedFloodLimit(enabled: Boolean, cooldownMs: Long, maxInWindow: Int) {
+        synchronized(lock) {
+            unverifiedFloodGuardEnabled = enabled
+            unverifiedFloodCooldownMs = cooldownMs.coerceIn(500L, 15_000L)
+            unverifiedFloodBurstMaxInWindow = maxInWindow.coerceIn(1, 10)
         }
     }
 
@@ -245,6 +322,22 @@ object AlertFilterGate {
             checkFloodBlockedCount = 0
             checkBurstHistoryMs.clear()
             lastCheckDispatchMs = 0L
+        }
+    }
+
+    fun resetSmallPriceFloodBlockedCount() {
+        synchronized(lock) {
+            smallPriceFloodBlockedCount = 0
+            smallPriceBurstHistoryMs.clear()
+            lastSmallPriceDispatchMs = 0L
+        }
+    }
+
+    fun resetUnverifiedFloodBlockedCount() {
+        synchronized(lock) {
+            unverifiedFloodBlockedCount = 0
+            unverifiedBurstHistoryMs.clear()
+            lastUnverifiedDispatchMs = 0L
         }
     }
 
@@ -548,8 +641,31 @@ object AlertFilterGate {
                 urgentBurstHistoryMs.addLast(nowMs)
             }
 
+            // --- 불확실(저신뢰) 배너 폭주 방지 게이트 ---
+            if (!isUrgent && grade == ConfidenceGrade.LOW && unverifiedFloodGuardEnabled) {
+                while (unverifiedBurstHistoryMs.isNotEmpty() && nowMs - unverifiedBurstHistoryMs.first() > URGENT_BURST_WINDOW_MS) {
+                    unverifiedBurstHistoryMs.removeFirst()
+                }
+                val cdMs = unverifiedFloodCooldownMs
+                val maxCap = unverifiedFloodBurstMaxInWindow
+                val inUnverifiedCooldown = lastUnverifiedDispatchMs > 0L && (nowMs - lastUnverifiedDispatchMs) in 0L until cdMs
+                val overUnverifiedLimit = unverifiedBurstHistoryMs.size >= maxCap
+                if (inUnverifiedCooldown || overUnverifiedLimit) {
+                    unverifiedFloodBlockedCount += 1
+                    return suppressDecision(
+                        effectiveFingerprint,
+                        candidate.category,
+                        confidence,
+                        grade,
+                        GateReasonCode.UNVERIFIED_FLOOD_GUARD
+                    )
+                }
+                lastUnverifiedDispatchMs = nowMs
+                unverifiedBurstHistoryMs.addLast(nowMs)
+            }
+
             // --- 확인알람 폭주 방지 게이트 (독립 설정: 최소 간격 + 20초 윈도우 최대 허용 건수) ---
-            if (candidate.category == AlarmCategory.CHECK && checkFloodGuardEnabled) {
+            if (candidate.category == AlarmCategory.CHECK && grade != ConfidenceGrade.LOW && checkFloodGuardEnabled) {
                 while (checkBurstHistoryMs.isNotEmpty() && nowMs - checkBurstHistoryMs.first() > URGENT_BURST_WINDOW_MS) {
                     checkBurstHistoryMs.removeFirst()
                 }
@@ -569,6 +685,29 @@ object AlertFilterGate {
                 }
                 lastCheckDispatchMs = nowMs
                 checkBurstHistoryMs.addLast(nowMs)
+            }
+
+            // --- 소액알람 폭주 방지 게이트 (독립 설정: 최소 간격 + 20초 윈도우 최대 허용 건수) ---
+            if (candidate.category == AlarmCategory.SMALL_PRICE && grade != ConfidenceGrade.LOW && smallPriceFloodGuardEnabled) {
+                while (smallPriceBurstHistoryMs.isNotEmpty() && nowMs - smallPriceBurstHistoryMs.first() > URGENT_BURST_WINDOW_MS) {
+                    smallPriceBurstHistoryMs.removeFirst()
+                }
+                val cdMs = smallPriceFloodCooldownMs
+                val maxCap = smallPriceFloodBurstMaxInWindow
+                val inSmallCooldown = lastSmallPriceDispatchMs > 0L && (nowMs - lastSmallPriceDispatchMs) in 0L until cdMs
+                val overSmallLimit = smallPriceBurstHistoryMs.size >= maxCap
+                if (inSmallCooldown || overSmallLimit) {
+                    smallPriceFloodBlockedCount += 1
+                    return suppressDecision(
+                        effectiveFingerprint,
+                        candidate.category,
+                        confidence,
+                        grade,
+                        GateReasonCode.SMALL_PRICE_FLOOD_GUARD
+                    )
+                }
+                lastSmallPriceDispatchMs = nowMs
+                smallPriceBurstHistoryMs.addLast(nowMs)
             }
 
             // 발동 대상 확정 → 중복 방지 및 재알림 횟수 + 카테고리별 마지막 울림 시각 기록

@@ -72,6 +72,7 @@ export interface UrgentAlertOptions {
   screenBandEnabled: boolean;
   bandGlow: number; // 0.2 .. 1.0
   displaySeconds: AlertDisplaySec;
+  keepBannerAfterAccept: boolean;
   calmMode: boolean;
   autoCaptureLearningEnabled: boolean;
   ledPattern: LedPatternId;
@@ -3548,6 +3549,31 @@ export const UrgentOptionsAndLearningPanel: React.FC<{
                 );
               })}
             </div>
+            <button
+              type="button"
+              aria-pressed={options.keepBannerAfterAccept}
+              onClick={() => onChangeOptions({ keepBannerAfterAccept: !options.keepBannerAfterAccept })}
+              className={`w-full mt-1.5 min-h-[36px] px-2.5 py-1.5 text-left border flex items-center justify-between gap-2 transition-colors ${
+                options.keepBannerAfterAccept
+                  ? 'border-[#ff2a3d] bg-[#1f060c] text-white'
+                  : 'border-[#1d3345] bg-[#0a1018] text-[#94a3b8]'
+              }`}
+            >
+              <span className="text-[10.5px] font-bold leading-snug">
+                수락 완료 후에도 설정 표출시간까지 배너 유지 후 자동 종료
+              </span>
+              <span
+                className={`shrink-0 px-1.5 py-0.5 text-[10px] font-bold rounded ${
+                  options.keepBannerAfterAccept
+                    ? 'bg-[#ff2a3d] text-white'
+                    : 'bg-[#1e293b] text-[#94a3b8]'
+                }`}
+              >
+                {options.keepBannerAfterAccept
+                  ? `유지 ON (${formatUrgentDurationLabel(options.displaySeconds)})`
+                  : '즉시 닫힘 OFF'}
+              </span>
+            </button>
           </div>
 
           <button
