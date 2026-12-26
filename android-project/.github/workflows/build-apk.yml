@@ -70,20 +70,32 @@ jobs:
           RC=${PIPESTATUS[0]}
           set -e
           if [ "$RC" -ne 0 ]; then
-            ERR_SUMMARY=$(grep -nE "^(e: |FAILURE:|\* What went wrong:|> |ERROR:|AAPT:|Execution failed|Caused by:|Could not |.*Unresolved|.*Type mismatch|.*Modifier |.*Cannot |.*Expecting |.*Conflicting |.*Overload |.*Compilation error|.*Exception|.*OutOfMemory)" /tmp/gradle-build.log | tail -n 80 || true)
+            ERR_SUMMARY=$(grep -E "^(e: |FAILURE:|\* What went wrong:|> |ERROR:|AAPT:|Execution failed|Caused by:|Could not |.*Unresolved|.*Type mismatch|.*Modifier |.*Cannot |.*Expecting |.*Conflicting |.*Overload |.*Compilation error|.*Exception|.*OutOfMemory)" /tmp/gradle-build.log \
+              | grep -vE "^(> Run with |> Get more help)" \
+              | sed -E 's|file:///[^ ]+/|file:|g; s|/home/runner/work/[^ ]+/||g' \
+              | head -n 25 || true)
             if [ -z "$ERR_SUMMARY" ]; then
-              ERR_SUMMARY=$(tail -n 80 /tmp/gradle-build.log)
+              ERR_SUMMARY=$(grep -vE "^(> Run with |> Get more help|\* Try:)" /tmp/gradle-build.log | tail -n 20 || true)
             fi
-            echo ""
-            echo "================ BUILD ERROR SUMMARY ================"
-            echo "$ERR_SUMMARY"
-            echo "====================================================="
+            while IFS= read -r line; do
+              [ -n "$line" ] && echo "::error title=Gradle Build Error::$line"
+            done <<< "$(echo "$ERR_SUMMARY" | head -n 10)"
             {
-              echo "### Android APK Build Error Summary"
+              echo "### Android APK Build Error"
               echo '```text'
               echo "$ERR_SUMMARY"
               echo '```'
+              echo "<details><summary>Raw tail (last 50 lines)</summary>"
+              echo ""
+              echo '```text'
+              tail -n 50 /tmp/gradle-build.log
+              echo '```'
+              echo "</details>"
             } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+            echo ""
+            echo "=== EXACT ERROR ==="
+            echo "$ERR_SUMMARY" | head -n 15
+            echo "==================="
             exit "$RC"
           fi
 
