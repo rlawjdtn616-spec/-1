@@ -36,6 +36,10 @@ import opticalLensIconViewKt from '../../android-project/app/src/main/java/com/q
 import alertFilterGateKt from '../../android-project/app/src/main/java/com/quickcall/manager/alert/AlertFilterGate.kt?raw';
 import alertSampleLoggerKt from '../../android-project/app/src/main/java/com/quickcall/manager/alert/AlertSampleLogger.kt?raw';
 import orderDeepLearningEngineKt from '../../android-project/app/src/main/java/com/quickcall/manager/alert/OrderDeepLearningEngine.kt?raw';
+import quickCallNotificationListenerKt from '../../android-project/app/src/main/java/com/quickcall/manager/alert/QuickCallNotificationListenerService.kt?raw';
+import screenOffOrderBridgeKt from '../../android-project/app/src/main/java/com/quickcall/manager/alert/ScreenOffOrderBridge.kt?raw';
+import screenOffAlertActivityKt from '../../android-project/app/src/main/java/com/quickcall/manager/ScreenOffAlertActivity.kt?raw';
+import activityScreenOffAlertXml from '../../android-project/app/src/main/res/layout/activity_screen_off_alert.xml?raw';
 import apkUpdaterKt from '../../android-project/app/src/main/java/com/quickcall/manager/updater/ApkUpdater.kt?raw';
 import filePathsXml from '../../android-project/app/src/main/res/xml/file_paths.xml?raw';
 import keywordMatcherTestKt from '../../android-project/app/src/test/java/com/quickcall/manager/KeywordMatcherTest.kt?raw';
@@ -172,7 +176,28 @@ export const ANDROID_PROJECT_FILES: AndroidProjectFile[] = [
     category: 'Kotlin 소스',
     language: 'kotlin',
     content: orderDeepLearningEngineKt,
-    summary: '온디바이스 긴급 오더 자동 캡처 & 16→12→8→1 MLP 딥러닝 신뢰 정확도 학습 엔진',
+    summary: '온디바이스 퀵오더 자동 캡처 · MediaStore 갤러리 저장 & 16→12→8→1 MLP 딥러닝·JSON/CSV 분석 엔진',
+  },
+  {
+    path: 'app/src/main/java/com/quickcall/manager/alert/QuickCallNotificationListenerService.kt',
+    category: 'Kotlin 소스',
+    language: 'kotlin',
+    content: quickCallNotificationListenerKt,
+    summary: '화면 꺼짐(AOD/잠금화면) 퀵 오더 푸시 알림 실시간 감지 및 수락 액션 연동 서비스',
+  },
+  {
+    path: 'app/src/main/java/com/quickcall/manager/alert/ScreenOffOrderBridge.kt',
+    category: 'Kotlin 소스',
+    language: 'kotlin',
+    content: screenOffOrderBridgeKt,
+    summary: '화면 꺼짐 알림 중복 억제·풀스크린 웨이크업 인텐트 및 잠금해제 60초 자동터치 연동 브리지',
+  },
+  {
+    path: 'app/src/main/java/com/quickcall/manager/ScreenOffAlertActivity.kt',
+    category: 'Kotlin 소스',
+    language: 'kotlin',
+    content: screenOffAlertActivityKt,
+    summary: '잠금화면/AOD 전용 전술 HUD 화면 깨우기 액티비티 및 즉시 수락/앱 열기 제어',
   },
   {
     path: 'app/src/main/java/com/quickcall/manager/updater/ApkUpdater.kt',
@@ -208,6 +233,13 @@ export const ANDROID_PROJECT_FILES: AndroidProjectFile[] = [
     language: 'xml',
     content: overlayBannerXml,
     summary: '다른 앱 위 사용자 확인 클릭 배너 레이아웃(선택 권한)',
+  },
+  {
+    path: 'app/src/main/res/layout/activity_screen_off_alert.xml',
+    category: 'XML 리소스',
+    language: 'xml',
+    content: activityScreenOffAlertXml,
+    summary: '화면 꺼짐(AOD/잠금화면) 전술 HUD 알림 액티비티 레이아웃',
   },
   {
     path: 'app/src/main/res/xml/accessibility_service_config.xml',

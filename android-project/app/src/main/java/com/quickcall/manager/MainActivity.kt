@@ -1008,7 +1008,7 @@ class MainActivity : AppCompatActivity() {
             saveFilterPreferences()
         }
         binding.btnManualCaptureDl.setOnClickListener {
-            val svc = QuickCallAccessibilityService.instance
+            val svc = QuickCallAccessibilityService.getInstance()
             if (svc == null) {
                 Toast.makeText(this, "접근성 서비스를 먼저 켜면 화면 캡처·갤러리 저장이 즉시 실행됩니다.", Toast.LENGTH_LONG).show()
                 return@setOnClickListener

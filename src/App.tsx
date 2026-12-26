@@ -292,7 +292,7 @@ export default function App() {
               </div>
               <p className="text-xs text-slate-500">
                 {isPrebuiltOutdated
-                  ? `v${APP_VERSION}의 폭주 제한 설정·상태바 HUD·배너 디자인 통일·폴드5 수정분은 [v${APP_VERSION} 최신 소스 ZIP]에 100% 반영되어 있으며, 구버전 프리빌드(v${prebuiltVersion}) APK는 필요 시 수동으로 받을 수 있습니다.`
+                  ? `v${APP_VERSION}의 전체 Android Kotlin 소스(누락 파일 0개, 갤러리 자동 저장·5대 분류·걸러진 알림 분석·JSON/CSV 다운로드·자동터치/경보 기능 포함)는 [v${APP_VERSION} 최신 소스 ZIP]에 100% 반영되어 있으며, 구버전 프리빌드(v${prebuiltVersion}) APK는 필요 시 수동으로 받을 수 있습니다.`
                   : `갤럭시 Z 폴드5용 최신 설치 APK(${activeApkFilename})를 내려받을 수 있습니다.`}
               </p>
             </div>
