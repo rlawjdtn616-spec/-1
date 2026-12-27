@@ -4,7 +4,6 @@ import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
-import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -505,23 +504,8 @@ object OrderDeepLearningEngine {
                 resolver.update(itemUri, values, null, null)
                 "$relativePath/$fileName"
             } else {
-                @Suppress("DEPRECATION")
-                val pubDir = File(
-                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
-                    GALLERY_ALBUM_NAME
-                )
-                if (!pubDir.exists()) pubDir.mkdirs()
-                val outFile = File(pubDir, fileName)
-                FileOutputStream(outFile).use { out ->
-                    bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)
-                }
-                MediaScannerConnection.scanFile(
-                    context,
-                    arrayOf(outFile.absolutePath),
-                    arrayOf("image/jpeg"),
-                    null
-                )
-                "$relativePath/$fileName"
+                // Android 9 이하 레거시 외부 저장소(WRITE_EXTERNAL_STORAGE)는 안정화 전 미적용
+                null
             }
         } catch (_: Exception) {
             null

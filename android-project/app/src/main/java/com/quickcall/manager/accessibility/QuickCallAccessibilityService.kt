@@ -552,7 +552,7 @@ class QuickCallAccessibilityService : AccessibilityService() {
             val savedUnverifiedDur = prefs.getInt("unverified_display_seconds", 20).coerceIn(5, 300)
             val savedUrgentCalm = prefs.getBoolean("urgent_calm_mode", false)
             val savedUrgentAutoCapDl = prefs.getBoolean("urgent_auto_capture_dl_enabled", true)
-            val savedUrgentAutoCapGallery = prefs.getBoolean("urgent_auto_capture_gallery_enabled", true)
+            val savedUrgentAutoCapGallery = prefs.getBoolean("urgent_auto_capture_gallery_enabled", false)
             val savedHudMinimized = prefs.getBoolean("auto_touch_banner_minimized", true)
             val savedHudMode = AutoTouchBannerMode.fromPref(
                 prefs.getString("auto_touch_banner_mode", null),
