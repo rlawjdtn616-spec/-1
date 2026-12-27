@@ -70,10 +70,12 @@ jobs:
           RC=${PIPESTATUS[0]}
           set -e
           if [ "$RC" -ne 0 ]; then
-            ERR_SUMMARY=$(grep -E "^(e: |FAILURE:|\* What went wrong:|> |ERROR:|AAPT:|Execution failed|Caused by:|Could not |.*Unresolved|.*Type mismatch|.*Modifier |.*Cannot |.*Expecting |.*Conflicting |.*Overload |.*Compilation error|.*Exception|.*OutOfMemory)" /tmp/gradle-build.log \
+            ERR_PRIMARY=$(grep -E "^(e: |ERROR:|AAPT:|FAILURE:|\* What went wrong:|Execution failed|Caused by:|Could not |.*Unresolved|.*Type mismatch|.*Modifier |.*Cannot |.*Expecting |.*Conflicting |.*Overload |.*Compilation error|.*OutOfMemory|.*Exception)" /tmp/gradle-build.log \
               | grep -vE "^(> Run with |> Get more help)" \
               | sed -E 's|file:///[^ ]+/|file:|g; s|/home/runner/work/[^ ]+/||g' \
-              | head -n 25 || true)
+              | head -n 20 || true)
+            ERR_TASKS=$(grep -E "^> Task .* FAILED$" /tmp/gradle-build.log || true)
+            ERR_SUMMARY=$(printf "%s\n%s\n" "$ERR_TASKS" "$ERR_PRIMARY" | sed '/^$/d' | head -n 25)
             if [ -z "$ERR_SUMMARY" ]; then
               ERR_SUMMARY=$(grep -vE "^(> Run with |> Get more help|\* Try:)" /tmp/gradle-build.log | tail -n 20 || true)
             fi
@@ -94,7 +96,7 @@ jobs:
             } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
             echo ""
             echo "=== EXACT ERROR ==="
-            echo "$ERR_SUMMARY" | head -n 15
+            echo "$ERR_SUMMARY" | head -n 12
             echo "==================="
             exit "$RC"
           fi
