@@ -57,7 +57,7 @@
                         android:background="@drawable/bg_version_badge"
                         android:paddingHorizontal="10dp"
                         android:paddingVertical="4dp"
-                        android:text="v2.7.0"
+                        android:text="v2.8.0"
                         android:textColor="@color/qc_header_accent"
                         android:textSize="12sp"
                         android:textStyle="bold" />
@@ -69,7 +69,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:lineSpacingExtra="2dp"
-                    android:text="v2.7.0 기록: 퀵오더 갤러리(Pictures/QuickCall_Orders) 자동저장 연동, 자동터치 ON 중 비동기 병행캡처, 5대 정교 분류·걸러짐 사유 분석, 누적 JSON/CSV 리포트 다운로드"
+                    android:text="v2.8.0 기록: Android 9 레거시 저장소 권한 제거, 외부 갤러리 자동저장 기본 OFF(안정화 보류), Gradle 3GB·daemon 전환, CI 핵심 오류 최우선 출력"
                     android:textColor="#BAE6FD"
                     android:textSize="12sp" />
 

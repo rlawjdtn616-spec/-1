@@ -6,20 +6,33 @@ export interface VersionHistoryEntry {
   summaryInline: string;
 }
 
-export const APP_VERSION = '2.7.0';
-export const APP_VERSION_CODE = 24;
+export const APP_VERSION = '2.8.0';
+export const APP_VERSION_CODE = 25;
 export const APK_LATEST_FILENAME = `QuickCallManager-v${APP_VERSION}-debug.apk`;
 export const ZIP_LATEST_FILENAME = `QuickCallManager_v${APP_VERSION}_GalaxyZFold5.zip`;
 
 export const VERSION_CHANGELOG_INLINE =
-  'v2.7.0(휴대폰 갤러리 자동 저장 · 딥러닝 정교 분류체계 & 걸러진 알림 이유 분석 · JSON/CSV 분석 리포트 다운로드 · 누적 분석량 영구 보존 및 초기화)';
+  'v2.8.0(Android 9 레거시 저장소 권한 제거 · 외부 갤러리 자동저장 기본 OFF 보류 · Gradle 3GB/daemon 전환 · CI 핵심 오류 최우선 출력)';
 
 export const VERSION_HISTORY: VersionHistoryEntry[] = [
+  {
+    version: '2.8.0',
+    versionCode: 25,
+    date: '2026-12-28',
+    summaryInline: VERSION_CHANGELOG_INLINE,
+    changes: [
+      'Android 9 이하 레거시 외부 저장소 권한(WRITE_EXTERNAL_STORAGE) 및 구형 MediaScannerConnection 분기 제거',
+      '실제 휴대폰 갤러리 자동 저장(Pictures/QuickCall_Orders)은 빌드 안정화 확인 전까지 기본 OFF로 보류(앱 내부 딥러닝 캡처·분석은 정상 유지)',
+      '대용량 Kotlin 파일 컴파일 메모리 부족 방지를 위해 Gradle 메모리 상향(-Xmx3072m / MaxMetaspaceSize=1024m) 및 Kotlin daemon 모드 전환',
+      'GitHub Actions CI 빌드 실패 시 일반 로그를 제외하고 실패 작업과 e:/AAPT:/FAILURE: 핵심 오류 줄을 맨 아래(=== EXACT ERROR ===) 및 Summary 빨간 배너에 최우선 표시',
+    ],
+  },
   {
     version: '2.7.0',
     versionCode: 24,
     date: '2026-12-26',
-    summaryInline: VERSION_CHANGELOG_INLINE,
+    summaryInline:
+      'v2.7.0(휴대폰 갤러리 자동 저장 · 딥러닝 정교 분류체계 & 걸러진 알림 이유 분석 · JSON/CSV 분석 리포트 다운로드 · 누적 분석량 영구 보존 및 초기화)',
     changes: [
       '실제 휴대폰 갤러리 자동 저장 연동(Android MediaStore Pictures/QuickCall_Orders): 퀵오더 카드 표출 시 자동터치 최우선 실행 후 비동기로 화면 캡처를 휴대폰 갤러리 앨범에 자동 저장 (Android 10+ 무권한 저장, Android 9 이하 미디어 스캐너 폴백)',
       '자동터치 ON 상태에서도 딥러닝 자동캡처·학습이 정상 작동하도록 차단 조건 해제 (1순위 자동터치 제스처 발송 직후 백그라운드 비동기 캡처·학습)',

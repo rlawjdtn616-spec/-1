@@ -254,10 +254,10 @@ enum class AlarmCategory {
 }
 
 object QuickCallStateRepository {
-    const val APP_VERSION = "2.7.0"
-    const val APP_VERSION_CODE = 24
+    const val APP_VERSION = "2.8.0"
+    const val APP_VERSION_CODE = 25
     const val VERSION_CHANGELOG_INLINE =
-        "v2.7.0: 퀵오더 갤러리(Pictures/QuickCall_Orders) 자동저장 연동, 자동터치 ON 중 비동기 병행캡처, 5대 정교 분류·걸러짐 사유 분석, 누적 JSON/CSV 리포트 다운로드"
+        "v2.8.0: Android 9 레거시 저장소 권한 제거, 외부 갤러리 자동저장 기본 OFF(안정화 보류), Gradle 3GB·daemon 전환, CI 핵심 오류 최우선 출력"
 
     private val _uiState = MutableStateFlow(QuickCallUiState())
     val uiState: StateFlow<QuickCallUiState> = _uiState.asStateFlow()

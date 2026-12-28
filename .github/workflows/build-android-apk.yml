@@ -64,8 +64,8 @@ jobs:
         run: |
           VER_NAME=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -n 1 || true)
           VER_CODE=$(grep -oP 'versionCode\s*=\s*\K[0-9]+' app/build.gradle.kts | head -n 1 || true)
-          echo "name=${VER_NAME:-2.7.0}" >> "$GITHUB_OUTPUT"
-          echo "code=${VER_CODE:-24}" >> "$GITHUB_OUTPUT"
+          echo "name=${VER_NAME:-2.8.0}" >> "$GITHUB_OUTPUT"
+          echo "code=${VER_CODE:-25}" >> "$GITHUB_OUTPUT"
 
       - name: Build Debug APK
         shell: bash
